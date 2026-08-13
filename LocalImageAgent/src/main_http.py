@@ -1071,7 +1071,25 @@ def get_log(lines: int = 50) -> dict:
 
 @mcp.tool()
 def fix_rdp() -> dict:
-    """Re-enable Remote Desktop and open Windows Firewall port 3389."""
+    """
+    Idempotent RDP recovery tool. Call this whenever the remote RDP session drops
+    unexpectedly and you need to restore connectivity.
+
+    Checks current state first — if RDP is already fully configured and port 3389
+    is listening it returns immediately with result='already_ready' (no changes made).
+
+    Otherwise it runs the full recovery sequence:
+      - Enables RDP via registry (fDenyTSConnections = 0)
+      - Opens the Windows Firewall rule group for Remote Desktop
+      - Creates an explicit inbound rule for TCP 3389 if the named group is missing
+      - Sets TermService + UmRdpService to auto-start and restarts them
+      - Verifies port 3389 is listening before returning
+
+    Returns a dict with per-step results and a final result key:
+      'already_ready' — no changes needed
+      'restored'      — recovery applied, port confirmed listening, safe to connect
+      'partial'       — steps applied but port not yet confirmed (wait a few seconds)
+    """
     return _sys.fix_rdp()
 
 

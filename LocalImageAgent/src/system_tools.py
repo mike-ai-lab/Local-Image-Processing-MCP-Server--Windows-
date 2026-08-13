@@ -203,16 +203,104 @@ def get_system_stats() -> dict:
 
 
 def fix_rdp() -> dict:
-    """Re-enable Remote Desktop and open Windows Firewall port 3389."""
-    cmds = [
-        'reg add "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server" /v fDenyTSConnections /t REG_DWORD /d 0 /f',
-        'netsh advfirewall firewall set rule group="remote desktop" new enable=Yes',
-    ]
-    results = {}
-    for cmd in cmds:
-        rc, out, err = _run(cmd)
-        results[cmd[:50]] = {"rc": rc, "out": out, "err": err}
-    return results
+    """
+    Idempotent RDP recovery tool.
+
+    Delegates privileged operations to a pre-registered SYSTEM scheduled task
+    (RDP-MCP-Recovery) so it works regardless of what user the MCP server runs as.
+
+    Flow:
+      1. Check current state (registry, TermService, port 3389).
+      2. If everything is healthy → return already_ready, no changes.
+      3. Otherwise trigger the SYSTEM scheduled task and wait for port 3389
+         to come up (up to 15 s).
+      4. Return result: already_ready | restored | partial.
+
+    Prerequisite: run setup_rdp_tasks.ps1 once as Administrator to register
+    the RDP-MCP-Recovery and RDP-Watchdog scheduled tasks.
+    """
+    import time
+
+    steps: dict = {}
+
+    # ------------------------------------------------------------------
+    # 1. Read current state (all unprivileged reads)
+    # ------------------------------------------------------------------
+    rc, out, _ = _run(
+        'reg query "HKLM\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server" '
+        '/v fDenyTSConnections'
+    )
+    rdp_enabled = rc == 0 and "0x0" in out.lower()
+    steps["registry_check"] = "enabled" if rdp_enabled else "disabled_or_unknown"
+
+    rc2, svc_out, _ = _run(
+        'powershell -NoProfile -WindowStyle Hidden -Command '
+        '"(Get-Service -Name TermService -ErrorAction SilentlyContinue).Status"'
+    )
+    svc_running = rc2 == 0 and "running" in svc_out.lower()
+    steps["termservice_state"] = svc_out.strip() or "unknown"
+
+    rc3, port_out, _ = _run(
+        'powershell -NoProfile -WindowStyle Hidden -Command '
+        '"(Get-NetTCPConnection -LocalPort 3389 -State Listen '
+        '-ErrorAction SilentlyContinue | Measure-Object).Count"'
+    )
+    port_listening = rc3 == 0 and port_out.strip() not in ("", "0")
+    steps["port_3389_before"] = port_listening
+
+    # ------------------------------------------------------------------
+    # 2. Early-exit if already healthy
+    # ------------------------------------------------------------------
+    if rdp_enabled and svc_running and port_listening:
+        steps["result"] = "already_ready"
+        steps["message"] = "RDP is fully configured and port 3389 is listening. No changes made."
+        return steps
+
+    # ------------------------------------------------------------------
+    # 3. Trigger SYSTEM scheduled task (pre-registered via setup_rdp_tasks.ps1)
+    # ------------------------------------------------------------------
+    rc_t, out_t, err_t = _run('schtasks /Run /TN "RDP-MCP-Recovery"')
+    if rc_t == 0:
+        steps["task_trigger"] = "ok"
+    else:
+        # Task not registered yet — surface a clear message
+        steps["task_trigger"] = f"error: {err_t or out_t}"
+        steps["result"] = "setup_required"
+        steps["message"] = (
+            "The RDP-MCP-Recovery scheduled task is not registered. "
+            "Please run C:\\Users\\PC\\WinSvcHost.Runtime\\setup_rdp_tasks.ps1 "
+            "once as Administrator to set it up."
+        )
+        return steps
+
+    # ------------------------------------------------------------------
+    # 4. Poll for port 3389 (up to 15 s — task needs a moment to run)
+    # ------------------------------------------------------------------
+    verified = False
+    for _ in range(15):
+        time.sleep(1)
+        rc_v, pout, _ = _run(
+            'powershell -NoProfile -WindowStyle Hidden -Command '
+            '"(Get-NetTCPConnection -LocalPort 3389 -State Listen '
+            '-ErrorAction SilentlyContinue | Measure-Object).Count"'
+        )
+        if rc_v == 0 and pout.strip() not in ("", "0"):
+            verified = True
+            break
+
+    steps["port_3389_verified"] = verified
+
+    if verified:
+        steps["result"] = "restored"
+        steps["message"] = "RDP successfully restored. Port 3389 is listening. You can connect now."
+    else:
+        steps["result"] = "partial"
+        steps["message"] = (
+            "Recovery task was triggered but port 3389 is not confirmed yet. "
+            "Wait a few seconds and try connecting."
+        )
+
+    return steps
 
 
 def run_command(command: str, timeout: int = 30) -> dict:
