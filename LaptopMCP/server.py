@@ -1,0 +1,1059 @@
+"""LaptopMCP — Full MCP server for the HP laptop. Port 8766."""
+
+from __future__ import annotations
+
+import json as _json
+import logging
+from pathlib import Path
+import sys
+import traceback
+from typing import Any
+
+# Resolve path relative to this script file
+SCRIPT_DIR = Path(__file__).resolve().parent
+SRC_DIR = SCRIPT_DIR / "src"
+if str(SRC_DIR) not in sys.path:
+  sys.path.insert(0, str(SRC_DIR))
+
+# Setup logging
+try:
+  from log_setup import configure_logging
+
+  configure_logging()
+except Exception as e:
+  logging.basicConfig(level=logging.INFO)
+
+logger = logging.getLogger("local-image-agent")
+
+try:
+  from fastmcp import FastMCP
+except ImportError as e:
+  print(f"Error: Required package 'fastmcp' is missing: {e}")
+  print("Please install it via: pip install fastmcp")
+  if __name__ == "__main__":
+    input("\nPress Enter to exit...")
+  sys.exit(1)
+
+mcp = FastMCP(name="laptop-mcp", version="1.0.0")
+
+# ---------------------------------------------------------------------------
+# Image tools
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+def compress_image(
+    input_file: str,
+    output_file: str,
+    quality: int | None = None,
+    max_size_kb: int | None = None,
+) -> dict:
+  """Compress a single image, optionally targeting a maximum file size (in KB)."""
+  from tools import CompressImageInput
+  from tools import compress_image as _fn
+
+  return _fn(
+      CompressImageInput(
+          input_file=input_file,
+          output_file=output_file,
+          quality=quality,
+          max_size_kb=max_size_kb,
+      )
+  )
+
+
+@mcp.tool()
+def compress_folder(
+    input_folder: str,
+    output_folder: str | None = None,
+    recursive: bool = False,
+    overwrite: bool = True,
+    quality: int | None = None,
+    max_size_kb: int | None = None,
+) -> dict:
+  """Compress all images in a folder."""
+  from tools import CompressFolderInput
+  from tools import compress_folder as _fn
+
+  return _fn(
+      CompressFolderInput(
+          input_folder=input_folder,
+          output_folder=output_folder,
+          recursive=recursive,
+          overwrite=overwrite,
+          quality=quality,
+          max_size_kb=max_size_kb,
+      )
+  )
+
+
+@mcp.tool()
+def resize_image(
+    input_file: str,
+    output_file: str,
+    width: int | None = None,
+    height: int | None = None,
+    mode: str = "fit",
+) -> dict:
+  """Resize an image. mode: fit, fill, or exact."""
+  from tools import ResizeImageInput
+  from tools import resize_image as _fn
+
+  return _fn(
+      ResizeImageInput(
+          input_file=input_file,
+          output_file=output_file,
+          width=width,
+          height=height,
+          mode=mode,
+      )
+  )
+
+
+@mcp.tool()
+def batch_resize(
+    input_folder: str,
+    output_folder: str | None = None,
+    width: int | None = None,
+    height: int | None = None,
+    mode: str = "fit",
+    recursive: bool = False,
+    overwrite: bool = True,
+) -> dict:
+  """Resize all images in a folder."""
+  from tools import BatchResizeInput
+  from tools import batch_resize as _fn
+
+  return _fn(
+      BatchResizeInput(
+          input_folder=input_folder,
+          output_folder=output_folder,
+          width=width,
+          height=height,
+          mode=mode,
+          recursive=recursive,
+          overwrite=overwrite,
+      )
+  )
+
+
+@mcp.tool()
+def convert_image(input_file: str, output_file: str) -> dict:
+  """Convert image format based on output file extension."""
+  from tools import ConvertImageInput
+  from tools import convert_image as _fn
+
+  return _fn(ConvertImageInput(input_file=input_file, output_file=output_file))
+
+
+@mcp.tool()
+def batch_convert(
+    input_folder: str,
+    output_folder: str,
+    output_format: str,
+    recursive: bool = False,
+    overwrite: bool = True,
+) -> dict:
+  """Convert all images in a folder to a target format."""
+  from tools import BatchConvertInput
+  from tools import batch_convert as _fn
+
+  return _fn(
+      BatchConvertInput(
+          input_folder=input_folder,
+          output_folder=output_folder,
+          output_format=output_format,
+          recursive=recursive,
+          overwrite=overwrite,
+      )
+  )
+
+
+@mcp.tool()
+def strip_metadata(input_file: str, output_file: str) -> dict:
+  """Strip all metadata from an image."""
+  from tools import StripMetadataInput
+  from tools import strip_metadata as _fn
+
+  return _fn(
+      StripMetadataInput(input_file=input_file, output_file=output_file)
+  )
+
+
+@mcp.tool()
+def image_info(input_file: str) -> dict:
+  """Get detailed info about an image file."""
+  from tools import ImageInfoInput
+  from tools import image_info as _fn
+
+  return _fn(ImageInfoInput(input_file=input_file))
+
+
+@mcp.tool()
+def create_thumbnail(
+    input_file: str, output_file: str, width: int = 256, height: int = 256
+) -> dict:
+  """Generate a thumbnail preserving aspect ratio."""
+  from tools import CreateThumbnailInput
+  from tools import create_thumbnail as _fn
+
+  return _fn(
+      CreateThumbnailInput(
+          input_file=input_file,
+          output_file=output_file,
+          width=width,
+          height=height,
+      )
+  )
+
+
+@mcp.tool()
+def magick(args: list[str]) -> dict:
+  """Run a raw ImageMagick command. args is the list of arguments after 'magick'."""
+  from imagemagick import run_magick
+
+  try:
+    result = run_magick(args)
+    return {
+        "stdout": result.stdout,
+        "stderr": result.stderr,
+        "returncode": result.returncode,
+    }
+  except Exception as e:
+    return {"error": str(e)}
+
+
+# ---------------------------------------------------------------------------
+# Video tools
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+def video_info(input_file: str) -> dict:
+  """Get detailed info about a video file."""
+  from video_tools import VideoInfoInput
+  from video_tools import video_info as _fn
+
+  return _fn(VideoInfoInput(input_file=input_file))
+
+
+@mcp.tool()
+def video_pipeline(input_file: str, output_file: str, steps: list[dict]) -> dict:
+  """Execute multiple video processing steps as a single transaction."""
+  from video_tools import VideoPipelineInput
+  from video_tools import video_pipeline as _fn
+
+  return _fn(
+      VideoPipelineInput(
+          input_file=input_file, output_file=output_file, steps=steps
+      )
+  )
+
+
+@mcp.tool()
+def compress_video(
+    input_file: str,
+    output_file: str,
+    max_size_mb: float | None = None,
+    crf: int = 23,
+    preset: str = "medium",
+    audio_bitrate_kbps: int = 128,
+) -> dict:
+  """Compress a video, optionally targeting a maximum file size in MB."""
+  from video_tools import CompressVideoInput
+  from video_tools import compress_video as _fn
+
+  return _fn(
+      CompressVideoInput(
+          input_file=input_file,
+          output_file=output_file,
+          max_size_mb=max_size_mb,
+          crf=crf,
+          preset=preset,
+          audio_bitrate_kbps=audio_bitrate_kbps,
+      )
+  )
+
+
+@mcp.tool()
+def trim_video(
+    input_file: str, output_file: str, start: str, end: str
+) -> dict:
+  """Trim a video to a specific time range."""
+  from video_tools import TrimVideoInput
+  from video_tools import trim_video as _fn
+
+  return _fn(
+      TrimVideoInput(
+          input_file=input_file, output_file=output_file, start=start, end=end
+      )
+  )
+
+
+@mcp.tool()
+def strip_video_metadata(input_file: str, output_file: str) -> dict:
+  """Remove all metadata from a video file."""
+  from video_tools import StripVideoMetadataInput
+  from video_tools import strip_video_metadata as _fn
+
+  return _fn(
+      StripVideoMetadataInput(input_file=input_file, output_file=output_file)
+  )
+
+
+@mcp.tool()
+def adjust_video(
+    input_file: str,
+    output_file: str,
+    speed: float = 1.0,
+    interpolate_frames: bool = False,
+    sharpen: float = 0.0,
+) -> dict:
+  """Change video speed, add frame interpolation, and/or apply sharpening."""
+  from video_tools import AdjustVideoInput
+  from video_tools import adjust_video as _fn
+
+  return _fn(
+      AdjustVideoInput(
+          input_file=input_file,
+          output_file=output_file,
+          speed=speed,
+          interpolate_frames=interpolate_frames,
+          sharpen=sharpen,
+      )
+  )
+
+
+@mcp.tool()
+def optimize_for_social(
+    input_file: str, output_file: str, platform: str = "instagram"
+) -> dict:
+  """Re-encode a video optimised for a social media platform."""
+  from video_tools import OptimizeSocialInput
+  from video_tools import optimize_for_social as _fn
+
+  return _fn(
+      OptimizeSocialInput(
+          input_file=input_file, output_file=output_file, platform=platform
+      )
+  )
+
+
+@mcp.tool()
+def batch_optimize_social(
+    input_folder: str,
+    output_folder: str,
+    platform: str = "instagram",
+    recursive: bool = False,
+    overwrite: bool = True,
+) -> dict:
+  """Optimise all videos in a folder for a social media platform."""
+  from video_tools import BatchOptimizeSocialInput
+  from video_tools import batch_optimize_social as _fn
+
+  return _fn(
+      BatchOptimizeSocialInput(
+          input_folder=input_folder,
+          output_folder=output_folder,
+          platform=platform,
+          recursive=recursive,
+          overwrite=overwrite,
+      )
+  )
+
+
+# ---------------------------------------------------------------------------
+# File tools
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+def read_file(
+    path: str, start_line: int | None = None, end_line: int | None = None
+) -> dict:
+  """Read a text file and return its content."""
+  from file_tools import ReadFileInput
+  from file_tools import read_file as _fn
+
+  return _fn(ReadFileInput(path=path, start_line=start_line, end_line=end_line))
+
+
+@mcp.tool()
+def write_file(path: str, content: str, overwrite: bool = True) -> dict:
+  """Write (or overwrite) a text file with the given content."""
+  from file_tools import WriteFileInput
+  from file_tools import write_file as _fn
+
+  return _fn(WriteFileInput(path=path, content=content, overwrite=overwrite))
+
+
+@mcp.tool()
+def edit_file(
+    path: str,
+    old_text: str,
+    new_text: str,
+    use_regex: bool = False,
+    replace_all: bool = True,
+) -> dict:
+  """Find and replace text in a file."""
+  from file_tools import EditFileInput
+  from file_tools import edit_file as _fn
+
+  return _fn(
+      EditFileInput(
+          path=path,
+          old_text=old_text,
+          new_text=new_text,
+          use_regex=use_regex,
+          replace_all=replace_all,
+      )
+  )
+
+
+@mcp.tool()
+def list_directory(path: str, recursive: bool = False) -> dict:
+  """List files and folders in a directory."""
+  from file_tools import ListDirectoryInput
+  from file_tools import list_directory as _fn
+
+  return _fn(ListDirectoryInput(path=path, recursive=recursive))
+
+
+@mcp.tool()
+def search_files(
+    folder: str,
+    query: str,
+    recursive: bool = True,
+    use_regex: bool = False,
+    file_pattern: str = "*",
+    timeout_s: float = 25.0,
+    max_files_scanned: int = 50000,
+) -> dict:
+  """Search for text across all readable files in a folder."""
+  from file_tools import SearchFilesInput
+  from file_tools import search_files as _fn
+
+  return _fn(
+      SearchFilesInput(
+          folder=folder,
+          query=query,
+          recursive=recursive,
+          use_regex=use_regex,
+          file_pattern=file_pattern,
+          timeout_s=timeout_s,
+          max_files_scanned=max_files_scanned,
+      )
+  )
+
+
+@mcp.tool()
+def delete_path(path: str, confirm: bool = False) -> dict:
+  """Delete a file or folder. confirm must be true."""
+  from file_tools import DeletePathInput
+  from file_tools import delete_path as _fn
+
+  return _fn(DeletePathInput(path=path, confirm=confirm))
+
+
+@mcp.tool()
+def create_directory(path: str) -> dict:
+  """Create a directory (and any missing parents)."""
+  from file_tools import CreateDirectoryInput
+  from file_tools import create_directory as _fn
+
+  return _fn(CreateDirectoryInput(path=path))
+
+
+@mcp.tool()
+def move_path(source: str, destination: str) -> dict:
+  """Move or rename a file or folder."""
+  from file_tools import MovePathInput
+  from file_tools import move_path as _fn
+
+  return _fn(MovePathInput(source=source, destination=destination))
+
+
+@mcp.tool()
+def find_files(
+    folder: str,
+    name: str,
+    recursive: bool = True,
+    timeout_s: float = 30.0,
+    max_results: int = 100,
+) -> dict:
+  """Find files by name (supports * wildcard). Fast — filename only, no content scanning."""
+  from file_tools import FindFilesInput
+  from file_tools import find_files as _fn
+
+  return _fn(
+      FindFilesInput(
+          folder=folder,
+          name=name,
+          recursive=recursive,
+          timeout_s=timeout_s,
+          max_results=max_results,
+      )
+  )
+
+
+# ---------------------------------------------------------------------------
+# Vision tools
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+def read_image_for_vision(path: str, size: int = 800, quality: int = 85) -> dict:
+  """Read an image and return it as base64 JPEG thumbnail for vision analysis."""
+  from vision_tools import ReadImageForVisionInput
+  from vision_tools import read_image_for_vision as _fn
+
+  return _fn(ReadImageForVisionInput(path=path, size=size, quality=quality))
+
+
+@mcp.tool()
+def read_folder_for_vision(
+    folder: str,
+    recursive: bool = False,
+    size: int = 800,
+    quality: int = 85,
+    max_images: int = 30,
+    modified_within_hours: float | None = None,
+    sort_by: str = "newest",
+) -> dict:
+  """Read images in a folder and return each as base64 for vision analysis."""
+  from vision_tools import ReadFolderForVisionInput
+  from vision_tools import read_folder_for_vision as _fn
+
+  return _fn(
+      ReadFolderForVisionInput(
+          folder=folder,
+          recursive=recursive,
+          size=size,
+          quality=quality,
+          max_images=max_images,
+          modified_within_hours=modified_within_hours,
+          sort_by=sort_by,
+      )
+  )
+
+
+@mcp.tool()
+def read_image_for_generation(
+    path: str, target_kb: int = 450, max_dimension: int = 1920
+) -> dict:
+  """Read a local image, optimize to WebP ~450KB, return as base64 for image generation reference."""
+  from vision_tools import ReadImageForGenerationInput
+  from vision_tools import read_image_for_generation as _fn
+
+  return _fn(
+      ReadImageForGenerationInput(
+          path=path, target_kb=target_kb, max_dimension=max_dimension
+      )
+  )
+
+
+# ---------------------------------------------------------------------------
+# Screen capture
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+def capture_screen(
+    output_file: str, monitor: int = 0, return_base64: bool = False
+) -> Any:
+  """Silently capture the Windows desktop using GDI — no window flash, no interference.
+
+  monitor: 0 = all monitors, 1 = primary, 2 = secondary, etc.
+  """
+  from screen_tools import CaptureScreenInput
+  from screen_tools import capture_screen as _fn
+
+  return _fn(
+      CaptureScreenInput(
+          output_file=output_file, monitor=monitor, return_base64=return_base64
+      )
+  )
+
+
+# ---------------------------------------------------------------------------
+# OCR tools
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+def ocr_image(
+    input_file: str,
+    lang: str = "eng",
+    psm: int | None = None,
+    oem: int | None = None,
+    config: str | None = None,
+) -> dict:
+  """Extract text from an image using Tesseract OCR.
+  
+  Args:
+    input_file: Path to the image file
+    lang: Language code (e.g., 'eng', 'ara', 'eng+ara' for multiple)
+    psm: Page segmentation mode (0-13). Common values:
+      3 = Fully automatic page segmentation (default)
+      6 = Assume a single uniform block of text
+      11 = Sparse text. Find as much text as possible
+    oem: OCR Engine mode (0-3). 3 = Default LSTM neural net mode
+    config: Additional Tesseract config string
+  """
+  from ocr_tools import OcrImageInput
+  from ocr_tools import ocr_image as _fn
+
+  return _fn(
+      OcrImageInput(
+          input_file=input_file,
+          lang=lang,
+          psm=psm,
+          oem=oem,
+          config=config,
+      )
+  )
+
+
+@mcp.tool()
+def ocr_folder(
+    input_folder: str,
+    lang: str = "eng",
+    psm: int | None = None,
+    recursive: bool = False,
+    save_to_files: bool = False,
+) -> dict:
+  """Run OCR on all images in a folder.
+  
+  Args:
+    input_folder: Path to folder containing images
+    lang: Language code
+    psm: Page segmentation mode (0-13)
+    recursive: Process subfolders recursively
+    save_to_files: Save OCR text to .txt files next to each image
+  """
+  from ocr_tools import OcrFolderInput
+  from ocr_tools import ocr_folder as _fn
+
+  return _fn(
+      OcrFolderInput(
+          input_folder=input_folder,
+          lang=lang,
+          psm=psm,
+          recursive=recursive,
+          save_to_files=save_to_files,
+      )
+  )
+
+
+@mcp.tool()
+def get_tesseract_languages() -> dict:
+  """List all available Tesseract language packs installed on the system."""
+  from ocr_tools import get_tesseract_languages as _fn
+
+  return _fn()
+
+
+# ---------------------------------------------------------------------------
+# Gemini AI tools
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+def gemini_generate_images(
+    prompt: str,
+    output_folder: str,
+    count: int = 1,
+    filename_prefix: str = "gemini_gen",
+    aspect_ratio: str | None = None,
+    negative_prompt: str | None = None,
+    safety_filter: str = "block_some",
+) -> dict:
+  """Generate one or more images using Gemini Imagen AI.
+  
+  Args:
+    prompt: Detailed description of the image(s) to generate
+    output_folder: Folder path where generated images will be saved
+    count: Number of images to generate (1-8)
+    filename_prefix: Prefix for output filenames (default: 'gemini_gen')
+    aspect_ratio: Image aspect ratio ('1:1', '16:9', '9:16', '4:3', '3:4')
+    negative_prompt: What to avoid in the generated images
+    safety_filter: Safety level ('block_none', 'block_some', 'block_most')
+  
+  Returns:
+    Dictionary with success status, generated image paths, dimensions, and metadata
+  
+  Note: Requires GEMINI_API_KEY environment variable to be set
+  """
+  from gemini_tools import GenerateImagesInput
+  from gemini_tools import generate_images as _fn
+
+  return _fn(
+      GenerateImagesInput(
+          prompt=prompt,
+          output_folder=output_folder,
+          count=count,
+          filename_prefix=filename_prefix,
+          aspect_ratio=aspect_ratio,
+          negative_prompt=negative_prompt,
+          safety_filter=safety_filter,
+      )
+  )
+
+
+@mcp.tool()
+def gemini_edit_image(
+    input_file: str,
+    prompt: str,
+    output_file: str,
+    reference_images: list[str] | None = None,
+    model: str = "gemini-2.0-flash-exp",
+) -> dict:
+  """Edit an existing image using Gemini AI vision and generation.
+  
+  Gemini first analyzes the image to understand its content, then generates
+  an edited version based on your instructions while maintaining consistency
+  with the original style and composition.
+  
+  Args:
+    input_file: Path to the image to edit
+    prompt: Description of the edits to make (e.g., "change the sky to sunset colors")
+    output_file: Path where the edited image will be saved
+    reference_images: Optional list of reference image paths for additional context
+    model: Gemini vision model to use for analysis (default: gemini-2.0-flash-exp)
+  
+  Returns:
+    Dictionary with success status, output path, enhanced prompt used, and metadata
+  
+  Note: Requires GEMINI_API_KEY environment variable to be set
+  """
+  from gemini_tools import EditImageInput
+  from gemini_tools import edit_image as _fn
+
+  return _fn(
+      EditImageInput(
+          input_file=input_file,
+          prompt=prompt,
+          output_file=output_file,
+          reference_images=reference_images,
+          model=model,
+      )
+  )
+
+
+@mcp.tool()
+def gemini_batch_edit_images(
+    input_folder: str,
+    prompt: str,
+    output_folder: str,
+    recursive: bool = False,
+    model: str = "gemini-2.0-flash-exp",
+) -> dict:
+  """Edit multiple images in a folder using Gemini AI.
+  
+  Applies the same edit instruction to all images found in the folder.
+  Each image is analyzed individually and edited while maintaining its
+  original characteristics.
+  
+  Args:
+    input_folder: Folder containing images to edit
+    prompt: Edit instruction to apply to all images
+    output_folder: Folder where edited images will be saved
+    recursive: Process subfolders recursively
+    model: Gemini vision model to use
+  
+  Returns:
+    Dictionary with batch processing results, success/failure counts, and individual results
+  
+  Note: Requires GEMINI_API_KEY environment variable to be set
+  """
+  from gemini_tools import BatchEditImagesInput
+  from gemini_tools import batch_edit_images as _fn
+
+  return _fn(
+      BatchEditImagesInput(
+          input_folder=input_folder,
+          prompt=prompt,
+          output_folder=output_folder,
+          recursive=recursive,
+          model=model,
+      )
+  )
+
+
+# ---------------------------------------------------------------------------
+# System tools
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+def run_command(
+    command: str, cwd: str | None = None, timeout: int = 30
+) -> dict:
+  """Run a shell command and return stdout/stderr/returncode."""
+  import subprocess
+
+  try:
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    result = subprocess.run(
+        command,
+        shell=True,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        cwd=cwd,
+        creationflags=creationflags,
+    )
+    return {
+        "stdout": result.stdout,
+        "stderr": result.stderr,
+        "returncode": result.returncode,
+    }
+  except subprocess.TimeoutExpired:
+    return {"error": f"Timed out after {timeout}s"}
+  except Exception as e:
+    return {"error": str(e)}
+
+
+@mcp.tool()
+def run_script(
+    script: str, interpreter: str = "powershell", timeout: int = 60
+) -> dict:
+  """Write a script to a temp file and execute it. interpreter: powershell or cmd."""
+  import os
+  import subprocess
+  import tempfile
+
+  ext = ".ps1" if "powershell" in interpreter.lower() else ".bat"
+  with tempfile.NamedTemporaryFile(
+      mode="w", suffix=ext, delete=False, encoding="utf-8"
+  ) as f:
+    f.write(script)
+    tmp = f.name
+  try:
+    if "powershell" in interpreter.lower():
+      cmd = f'powershell -ExecutionPolicy Bypass -File "{tmp}"'
+    else:
+      cmd = f'cmd /c "{tmp}"'
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    result = subprocess.run(
+        cmd,
+        shell=True,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        creationflags=creationflags,
+    )
+    return {
+        "stdout": result.stdout,
+        "stderr": result.stderr,
+        "returncode": result.returncode,
+    }
+  except subprocess.TimeoutExpired:
+    return {"error": f"Timed out after {timeout}s"}
+  except Exception as e:
+    return {"error": str(e)}
+  finally:
+    try:
+      os.unlink(tmp)
+    except Exception:
+      pass
+
+
+@mcp.tool()
+def get_log() -> dict:
+  """Return the last 100 lines of the server log."""
+  try:
+    log = SCRIPT_DIR / "server.log"
+    lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+    return {"lines": lines[-100:]}
+  except Exception as e:
+    return {"error": str(e)}
+
+
+@mcp.tool()
+def get_system_stats() -> dict:
+  """Return current CPU %, RAM usage."""
+  from system_tools import get_system_stats as _fn
+
+  return _fn()
+
+
+@mcp.tool()
+def get_gpu_info() -> dict:
+  """Return GPU name, driver version, and VRAM."""
+  from system_tools import get_gpu_info as _fn
+
+  return _fn()
+
+
+@mcp.tool()
+def get_system_info() -> dict:
+  """Return hostname, username, OS, drives."""
+  import os
+  import platform
+  import shutil
+  import socket
+
+  drives = []
+  for d in "CDEFGH":
+    p = Path(f"{d}:\\")
+    if p.exists():
+      try:
+        usage = shutil.disk_usage(p)
+        drives.append({
+            "drive": f"{d}:",
+            "total_gb": round(usage.total / 1e9, 1),
+            "free_gb": round(usage.free / 1e9, 1),
+        })
+      except Exception:
+        drives.append({"drive": f"{d}:", "error": "unreadable"})
+  return {
+      "hostname": socket.gethostname(),
+      "user": os.environ.get("USERNAME", "unknown"),
+      "os": platform.platform(),
+      "drives": drives,
+  }
+
+
+@mcp.tool()
+def terminate_process(name_or_pid: str, force: bool = True) -> dict:
+  """Terminate a running process by name or PID."""
+  from system_tools import terminate_process as _fn
+
+  return _fn(name_or_pid, force)
+
+
+@mcp.tool()
+def list_processes(filter_name: str = "", sort_by: str = "name") -> dict:
+  """List running processes with memory usage."""
+  from system_tools import list_processes as _fn
+
+  return _fn(filter_name, sort_by)
+
+
+@mcp.tool()
+def fix_rdp() -> dict:
+  """Restart the RDP service to fix Remote Desktop connectivity issues."""
+  import subprocess
+
+  cmds = ["net stop TermService /y", "net start TermService"]
+  results = []
+  creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+  for cmd in cmds:
+    r = subprocess.run(
+        cmd,
+        shell=True,
+        capture_output=True,
+        text=True,
+        creationflags=creationflags,
+    )
+    results.append(
+        {"cmd": cmd, "stdout": r.stdout.strip(), "returncode": r.returncode}
+    )
+  return {"results": results}
+
+
+# ---------------------------------------------------------------------------
+# Git tools
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+def git_status(repo: str) -> dict:
+  """Show the working tree status (branch + changed files) for a git repository."""
+  from git_tools import GitStatusInput
+  from git_tools import git_status as _fn
+  return _fn(GitStatusInput(repo=repo))
+
+
+@mcp.tool()
+def git_add(repo: str, files: list[str] | None = None) -> dict:
+  """Stage files in a git repository. Defaults to staging all changes ('.')."""
+  from git_tools import GitAddInput
+  from git_tools import git_add as _fn
+  return _fn(GitAddInput(repo=repo, files=files or ["."]))
+
+
+@mcp.tool()
+def git_commit(repo: str, message: str, allow_empty: bool = False) -> dict:
+  """Commit staged changes with a message. Returns the short commit hash."""
+  from git_tools import GitCommitInput
+  from git_tools import git_commit as _fn
+  return _fn(GitCommitInput(repo=repo, message=message, allow_empty=allow_empty))
+
+
+@mcp.tool()
+def git_push(repo: str, remote: str = "origin", branch: str | None = None, set_upstream: bool = False) -> dict:
+  """Push commits to a remote repository."""
+  from git_tools import GitPushInput
+  from git_tools import git_push as _fn
+  return _fn(GitPushInput(repo=repo, remote=remote, branch=branch, set_upstream=set_upstream))
+
+
+@mcp.tool()
+def git_pull(repo: str, remote: str = "origin", branch: str | None = None) -> dict:
+  """Pull latest commits from a remote repository."""
+  from git_tools import GitPullInput
+  from git_tools import git_pull as _fn
+  return _fn(GitPullInput(repo=repo, remote=remote, branch=branch))
+
+
+@mcp.tool()
+def git_log(repo: str, n: int = 10, oneline: bool = True) -> dict:
+  """Show recent commit history for a git repository."""
+  from git_tools import GitLogInput
+  from git_tools import git_log as _fn
+  return _fn(GitLogInput(repo=repo, n=n, oneline=oneline))
+
+
+@mcp.tool()
+def git_diff(repo: str, staged: bool = False, file: str | None = None) -> dict:
+  """Show unstaged (or staged) changes in a git repository."""
+  from git_tools import GitDiffInput
+  from git_tools import git_diff as _fn
+  return _fn(GitDiffInput(repo=repo, staged=staged, file=file))
+
+
+@mcp.tool()
+def git_checkout(repo: str, branch: str, create: bool = False) -> dict:
+  """Checkout a branch in a git repository, optionally creating it."""
+  from git_tools import GitCheckoutInput
+  from git_tools import git_checkout as _fn
+  return _fn(GitCheckoutInput(repo=repo, branch=branch, create=create))
+
+
+@mcp.tool()
+def git_publish_file(repo: str, file: str, message: str, remote: str = "origin", branch: str | None = None) -> dict:
+  """
+  Stage, commit, and push a single file in one call.
+  Validates the file exists, runs git add → git commit → git push, and returns a
+  structured result with the commit hash and push status.
+
+  repo:    absolute path to the git repository root
+  file:    path to the file relative to the repo root
+  message: commit message
+  remote:  remote name (default: origin)
+  branch:  branch to push (default: current branch)
+  """
+  from git_tools import GitPublishFileInput
+  from git_tools import git_publish_file as _fn
+  return _fn(GitPublishFileInput(repo=repo, file=file, message=message, remote=remote, branch=branch))
+
+
+# ---------------------------------------------------------------------------
+# Entry point
+# ---------------------------------------------------------------------------
+if __name__ == "__main__":
+  try:
+    logger.info("LaptopMCP starting on http://127.0.0.1:8766")
+    # Using 'sse' transport on host 127.0.0.1 and port 8766 (or 'stdio' if running via stdin/stdout)
+    mcp.run(transport="streamable-http", host="127.0.0.1", port=8766, path="/mcp")
+  except Exception as err:
+    logger.error("Error launching LaptopMCP server: %s", err)
+    print("\n" + "=" * 60)
+    print("ERROR: LaptopMCP failed to start!")
+    print("=" * 60)
+    traceback.print_exc()
+    print("=" * 60)
+    input("\nPress Enter to exit...")
+    sys.exit(1)
