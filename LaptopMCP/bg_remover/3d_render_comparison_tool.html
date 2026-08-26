@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Render Comparison Tool</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #111; color: #fff; font-family: sans-serif; }
+        #canvas-container { position: relative; width: 100vw; height: 100vh; cursor: grab; }
+        #canvas-container:active { cursor: grabbing; }
+        
+        .glass {
+            background: rgba(20, 20, 20, 0.75);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        
+        #slider-handle {
+            position: absolute;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background-color: #fff;
+            cursor: ew-resize;
+            transform: translateX(-50%);
+            box-shadow: 0 0 10px rgba(0,0,0,0.8);
+            pointer-events: auto;
+            z-index: 30;
+        }
+        #slider-handle::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 32px;
+            height: 32px;
+            background-color: white;
+            border-radius: 50%;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.5);
+            background-image: url('data:image/svg+xml;utf8,<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>');
+            background-position: center;
+            background-repeat: no-repeat;
+        }
+
+        .hidden { display: none !important; }
+        .group:hover .tooltip { opacity: 1; }
+        .tooltip { transition: all 0.2s ease-out; }
+        
+        /* Mobile responsive tooltips */
+        @media (max-width: 768px) {
+            .tooltip { bottom: 100%; left: 50%; transform: translateX(-50%) translateY(10px); margin-bottom: 8px; }
+            .group:hover .tooltip { transform: translateX(-50%) translateY(0); }
+        }
+        @media (min-width: 769px) {
+            .tooltip { right: 100%; top: 50%; transform: translateY(-50%) translateX(10px); margin-right: 8px; }
+            .group:hover .tooltip { transform: translateY(-50%) translateX(0); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Upload Screen (Responsive Flex) -->
+    <div id="upload-screen" class="absolute inset-0 flex flex-col items-center justify-center bg-neutral-900 z-50 p-6 text-center">
+        <h1 class="text-3xl font-light tracking-wide mb-2 text-neutral-200">Render Comparison</h1>
+        <p class="text-neutral-500 mb-8 md:mb-10 text-sm">Select files or paste (Ctrl+V / Cmd+V) directly from clipboard</p>
+        
+        <div class="flex flex-col md:flex-row gap-6 md:gap-10 w-full max-w-2xl">
+            <div class="flex-1 flex flex-col items-center gap-3 bg-neutral-800/50 p-6 rounded-xl border border-neutral-700/50">
+                <label id="label-before" class="text-sm font-medium text-neutral-300">1. Before (Master Ref)</label>
+                <input type="file" id="upload-before" accept="image/jpeg, image/png" class="block w-full text-sm text-neutral-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-neutral-700 file:text-neutral-200 hover:file:bg-neutral-600 cursor-pointer"/>
+            </div>
+            <div class="flex-1 flex flex-col items-center gap-3 bg-neutral-800/50 p-6 rounded-xl border border-neutral-700/50">
+                <label id="label-after" class="text-sm font-medium text-neutral-300">2. After (Post-Processed)</label>
+                <input type="file" id="upload-after" accept="image/jpeg, image/png" class="block w-full text-sm text-neutral-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-neutral-700 file:text-neutral-200 hover:file:bg-neutral-600 cursor-pointer"/>
+            </div>
+        </div>
+        <button id="start-btn" class="mt-10 px-8 py-3 bg-white text-black rounded-md font-medium disabled:opacity-50 transition-opacity" disabled>Initialize Viewer</button>
+    </div>
+
+    <!-- Viewer Workspace -->
+    <div id="workspace" class="hidden w-full h-full relative">
+        <div id="canvas-container">
+            <canvas id="render-canvas"></canvas>
+            <div id="slider-handle" class="hidden" style="left: 50%;"></div>
+        </div>
+
+        <!-- Responsive Controls (Bottom on mobile, Right on desktop) -->
+        <div class="fixed bottom-6 left-1/2 -translate-x-1/2 md:bottom-auto md:left-auto md:right-6 md:top-1/2 md:-translate-y-1/2 glass rounded-xl p-2 flex flex-row md:flex-col gap-2 z-40 w-max">
+            <button id="btn-mode" class="group relative p-3 text-neutral-400 hover:text-white hover:bg-white/10 rounded-lg transition-all" title="Toggle Mode">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="12" y1="3" x2="12" y2="21"></line></svg>
+                <span class="tooltip opacity-0 absolute px-2 py-1 bg-neutral-800 text-xs rounded whitespace-nowrap pointer-events-none">Toggle View Mode</span>
+            </button>
+            <div class="h-full w-px md:w-full md:h-px bg-white/10 mx-1 md:mx-0 md:my-1"></div>
+            <button id="btn-reset" class="group relative p-3 text-neutral-400 hover:text-white hover:bg-white/10 rounded-lg transition-all">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
+                <span class="tooltip opacity-0 absolute px-2 py-1 bg-neutral-800 text-xs rounded whitespace-nowrap pointer-events-none">Reset View</span>
+            </button>
+            <button id="btn-copy" class="group relative p-3 text-neutral-400 hover:text-white hover:bg-white/10 rounded-lg transition-all">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
+                <span class="tooltip opacity-0 absolute px-2 py-1 bg-neutral-800 text-xs rounded whitespace-nowrap pointer-events-none">Copy to Clipboard</span>
+            </button>
+            <button id="btn-export" class="group relative p-3 text-white bg-white/20 hover:bg-white hover:text-black rounded-lg transition-all">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                <span class="tooltip opacity-0 absolute px-2 py-1 bg-neutral-800 text-xs rounded whitespace-nowrap pointer-events-none">Export Image</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const state = {
+            imgBefore: null,
+            imgAfter: null,
+            mode: 'slider', // 'slider' or 'split'
+            sliderPercent: 0.5, 
+            scale: 1,
+            panX: 0,
+            panY: 0,
+            isDragging: false,
+            isSliding: false,
+            lastMouseX: 0,
+            lastMouseY: 0,
+            pinchDistance: null
+        };
+
+        const canvas = document.getElementById('render-canvas');
+        const ctx = canvas.getContext('2d');
+        const container = document.getElementById('canvas-container');
+        const sliderHandle = document.getElementById('slider-handle');
+        const uploadBefore = document.getElementById('upload-before');
+        const uploadAfter = document.getElementById('upload-after');
+        const startBtn = document.getElementById('start-btn');
+
+        // --- Loading Logic ---
+        function checkFiles() {
+            if (state.imgBefore && state.imgAfter) {
+                startBtn.disabled = false;
+            } else if (uploadBefore.files.length > 0 && uploadAfter.files.length > 0) {
+                startBtn.disabled = false;
+            }
+        }
+
+        async function startViewer() {
+            startBtn.textContent = "Loading...";
+            if (!state.imgBefore) state.imgBefore = await loadImage(uploadBefore.files[0]);
+            if (!state.imgAfter) state.imgAfter = await loadImage(uploadAfter.files[0]);
+            
+            document.getElementById('upload-screen').classList.add('hidden');
+            document.getElementById('workspace').classList.remove('hidden');
+            resizeCanvas();
+            resetView();
+            draw();
+        }
+
+        uploadBefore.addEventListener('change', checkFiles);
+        uploadAfter.addEventListener('change', checkFiles);
+        startBtn.addEventListener('click', startViewer);
+
+        function loadImage(file) {
+            return new Promise((resolve) => {
+                const img = new Image();
+                img.onload = () => resolve(img);
+                img.src = URL.createObjectURL(file);
+            });
+        }
+
+        // --- Clipboard Paste Logic ---
+        window.addEventListener('paste', async (e) => {
+            const items = e.clipboardData.items;
+            for (let i = 0; i < items.length; i++) {
+                if (items[i].type.indexOf('image') !== -1) {
+                    const blob = items[i].getAsFile();
+                    const img = await loadImage(blob);
+                    
+                    if (!state.imgBefore) {
+                        state.imgBefore = img;
+                        document.getElementById('label-before').innerHTML = "1. Before <span class='text-green-400'>(Pasted ✓)</span>";
+                        checkFiles();
+                    } else if (!state.imgAfter) {
+                        state.imgAfter = img;
+                        document.getElementById('label-after').innerHTML = "2. After <span class='text-green-400'>(Pasted ✓)</span>";
+                        checkFiles();
+                        startViewer(); // Auto-start if both are pasted
+                    } else {
+                        // If already running, replace 'After' for quick iterations
+                        state.imgAfter = img;
+                        draw();
+                    }
+                    break;
+                }
+            }
+        });
+
+        // --- Canvas Rendering ---
+        function resizeCanvas() {
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = window.innerWidth * dpr;
+            canvas.height = window.innerHeight * dpr;
+            canvas.style.width = `${window.innerWidth}px`;
+            canvas.style.height = `${window.innerHeight}px`;
+            
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.imageSmoothingEnabled = true;
+            ctx.imageSmoothingQuality = 'high';
+            
+            draw();
+        }
+        window.addEventListener('resize', resizeCanvas);
+
+        function resetView() {
+            // Treat the "Before" image as the absolute master reference for dimensions
+            const virtualWidth = state.mode === 'split' ? state.imgBefore.width * 2 : state.imgBefore.width;
+            const imgRatio = virtualWidth / state.imgBefore.height;
+            const screenRatio = window.innerWidth / window.innerHeight;
+            
+            if (screenRatio > imgRatio) {
+                state.scale = window.innerHeight / state.imgBefore.height;
+            } else {
+                state.scale = window.innerWidth / virtualWidth;
+            }
+            
+            state.scale *= 0.95; 
+            state.panX = (window.innerWidth - (virtualWidth * state.scale)) / 2;
+            state.panY = (window.innerHeight - (state.imgBefore.height * state.scale)) / 2;
+            state.sliderPercent = 0.5;
+        }
+
+        function drawTextIndicator(context, text, x, y, scale, isExport = false) {
+            const fontSize = isExport ? Math.max(24, state.imgBefore.width * 0.015) : Math.max(16, 28 * scale);
+            context.save();
+            context.font = `300 ${fontSize}px sans-serif`;
+            context.fillStyle = 'white';
+            context.shadowColor = 'rgba(0,0,0,0.9)';
+            context.shadowBlur = isExport ? fontSize * 0.3 : 6 * scale;
+            context.shadowOffsetX = isExport ? fontSize * 0.1 : 2 * scale;
+            context.shadowOffsetY = isExport ? fontSize * 0.1 : 2 * scale;
+            
+            if (text === 'After') {
+                const textWidth = context.measureText(text).width;
+                x -= textWidth;
+            }
+            
+            context.fillText(text, x, y + fontSize);
+            context.restore();
+        }
+
+        function renderEngine(context, dx, dy, scale, isExport = false) {
+            // Force both images to use the exact same dimensions to prevent misalignment
+            const w = state.imgBefore.width * scale;
+            const h = state.imgBefore.height * scale;
+            const padding = isExport ? state.imgBefore.width * 0.02 : 20 * scale;
+
+            if (state.mode === 'slider') {
+                const clipWidth = w * state.sliderPercent;
+
+                // 1. Draw Before Image strictly clamped to the left side
+                context.save();
+                context.beginPath();
+                context.rect(dx, dy, clipWidth, h);
+                context.clip();
+                context.drawImage(state.imgBefore, dx, dy, w, h);
+                drawTextIndicator(context, 'Before', dx + padding, dy + padding, scale, isExport);
+                context.restore();
+
+                // 2. Draw After Image strictly clamped to the right side AND scaled to match Before
+                context.save();
+                context.beginPath();
+                context.rect(dx + clipWidth, dy, w - clipWidth, h);
+                context.clip();
+                context.drawImage(state.imgAfter, dx, dy, w, h);
+                drawTextIndicator(context, 'After', dx + w - padding, dy + padding, scale, isExport);
+                context.restore();
+
+            } else {
+                // Side-by-side mode - positioned sequentially matching dimensions
+                context.drawImage(state.imgBefore, dx, dy, w, h);
+                drawTextIndicator(context, 'Before', dx + padding, dy + padding, scale, isExport);
+
+                context.drawImage(state.imgAfter, dx + w, dy, w, h);
+                drawTextIndicator(context, 'After', dx + w + w - padding, dy + padding, scale, isExport);
+            }
+        }
+
+        function draw() {
+            if (!state.imgBefore || !state.imgAfter) return;
+            ctx.fillStyle = '#111';
+            ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+            
+            renderEngine(ctx, state.panX, state.panY, state.scale);
+
+            if (state.mode === 'slider') {
+                sliderHandle.classList.remove('hidden');
+                const w = state.imgBefore.width * state.scale;
+                const handleX = state.panX + (w * state.sliderPercent);
+                sliderHandle.style.left = `${handleX}px`;
+                sliderHandle.style.opacity = (handleX < 0 || handleX > window.innerWidth) ? '0' : '1';
+            } else {
+                sliderHandle.classList.add('hidden');
+            }
+        }
+
+        // --- Interactions ---
+        document.getElementById('btn-mode').addEventListener('click', () => {
+            state.mode = state.mode === 'slider' ? 'split' : 'slider';
+            resetView();
+            draw();
+        });
+
+        document.getElementById('btn-reset').addEventListener('click', () => {
+            resetView();
+            draw();
+        });
+
+        container.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            const newScale = Math.max(0.05, state.scale * (1 - e.deltaY * 0.001));
+            const mouseX = e.clientX;
+            const mouseY = e.clientY;
+            state.panX = mouseX - (mouseX - state.panX) * (newScale / state.scale);
+            state.panY = mouseY - (mouseY - state.panY) * (newScale / state.scale);
+            state.scale = newScale;
+            draw();
+        });
+
+        // --- Touch Interactions (Mobile Support) ---
+        function getDistance(touch1, touch2) {
+            return Math.hypot(touch2.clientX - touch1.clientX, touch2.clientY - touch1.clientY);
+        }
+
+        function getCenter(touch1, touch2) {
+            return {
+                x: (touch1.clientX + touch2.clientX) / 2,
+                y: (touch1.clientY + touch2.clientY) / 2
+            };
+        }
+
+        sliderHandle.addEventListener('touchstart', (e) => {
+            state.isSliding = true;
+            e.stopPropagation();
+        }, { passive: false });
+
+        container.addEventListener('touchstart', (e) => {
+            if (e.target === sliderHandle) return;
+            if (e.touches.length === 1) {
+                state.isDragging = true;
+                state.lastMouseX = e.touches[0].clientX;
+                state.lastMouseY = e.touches[0].clientY;
+            } else if (e.touches.length === 2) {
+                state.isDragging = false;
+                state.pinchDistance = getDistance(e.touches[0], e.touches[1]);
+            }
+        }, { passive: false });
+
+        window.addEventListener('touchmove', (e) => {
+            if (state.isSliding && state.mode === 'slider') {
+                e.preventDefault(); // Prevent page scrolling while interacting
+                const w = state.imgBefore.width * state.scale;
+                let percent = (e.touches[0].clientX - state.panX) / w;
+                state.sliderPercent = Math.max(0, Math.min(1, percent));
+                draw();
+            } else if (state.isDragging && e.touches.length === 1) {
+                e.preventDefault();
+                state.panX += e.touches[0].clientX - state.lastMouseX;
+                state.panY += e.touches[0].clientY - state.lastMouseY;
+                state.lastMouseX = e.touches[0].clientX;
+                state.lastMouseY = e.touches[0].clientY;
+                draw();
+            } else if (e.touches.length === 2 && state.pinchDistance !== null) {
+                e.preventDefault();
+                const newDistance = getDistance(e.touches[0], e.touches[1]);
+                const center = getCenter(e.touches[0], e.touches[1]);
+                const zoomFactor = newDistance / state.pinchDistance;
+                const newScale = Math.max(0.05, state.scale * zoomFactor);
+                
+                state.panX = center.x - (center.x - state.panX) * (newScale / state.scale);
+                state.panY = center.y - (center.y - state.panY) * (newScale / state.scale);
+                state.scale = newScale;
+                state.pinchDistance = newDistance;
+                draw();
+            }
+        }, { passive: false });
+
+        sliderHandle.addEventListener('mousedown', (e) => {
+            state.isSliding = true;
+            e.stopPropagation();
+        });
+
+        container.addEventListener('mousedown', (e) => {
+            if (e.target === sliderHandle) return;
+            state.isDragging = true;
+            state.lastMouseX = e.clientX;
+            state.lastMouseY = e.clientY;
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (state.isSliding && state.mode === 'slider') {
+                const w = state.imgBefore.width * state.scale;
+                let percent = (e.clientX - state.panX) / w;
+                state.sliderPercent = Math.max(0, Math.min(1, percent));
+                draw();
+            } else if (state.isDragging) {
+                state.panX += e.clientX - state.lastMouseX;
+                state.panY += e.clientY - state.lastMouseY;
+                state.lastMouseX = e.clientX;
+                state.lastMouseY = e.clientY;
+                draw();
+            }
+        });
+
+        window.addEventListener('mouseup', () => {
+            state.isSliding = false;
+            state.isDragging = false;
+        });
+
+        window.addEventListener('touchend', (e) => {
+            state.isSliding = false;
+            state.isDragging = false;
+            state.pinchDistance = null;
+            if (e.touches.length === 1) {
+                state.isDragging = true;
+                state.lastMouseX = e.touches[0].clientX;
+                state.lastMouseY = e.touches[0].clientY;
+            }
+        });
+
+
+        // --- High-Resolution Export & Clipboard ---
+        function generateExportCanvas() {
+            const virtualWidth = state.mode === 'split' ? state.imgBefore.width * 2 : state.imgBefore.width;
+            const imgH = state.imgBefore.height;
+
+            const screenLeft = 0;
+            const screenTop = 0;
+            const screenRight = window.innerWidth;
+            const screenBottom = window.innerHeight;
+
+            const imgLeft = state.panX;
+            const imgTop = state.panY;
+            const imgRight = state.panX + (virtualWidth * state.scale);
+            const imgBottom = state.panY + (imgH * state.scale);
+
+            const intersectLeft = Math.max(screenLeft, imgLeft);
+            const intersectTop = Math.max(screenTop, imgTop);
+            const intersectRight = Math.min(screenRight, imgRight);
+            const intersectBottom = Math.min(screenBottom, imgBottom);
+
+            const intersectW = intersectRight - intersectLeft;
+            const intersectH = intersectBottom - intersectTop;
+
+            if (intersectW <= 0 || intersectH <= 0) return null;
+
+            const nativeLeft = (intersectLeft - state.panX) / state.scale;
+            const nativeTop = (intersectTop - state.panY) / state.scale;
+            const nativeW = intersectW / state.scale;
+            const nativeH = intersectH / state.scale;
+
+            const expCanvas = document.createElement('canvas');
+            expCanvas.width = nativeW;
+            expCanvas.height = nativeH;
+            const expCtx = expCanvas.getContext('2d');
+            
+            expCtx.imageSmoothingEnabled = true;
+            expCtx.imageSmoothingQuality = 'high';
+
+            renderEngine(expCtx, -nativeLeft, -nativeTop, 1, true);
+            return expCanvas;
+        }
+
+        document.getElementById('btn-export').addEventListener('click', () => {
+            const expCanvas = generateExportCanvas();
+            if (!expCanvas) return;
+            const a = document.createElement('a');
+            a.href = expCanvas.toDataURL('image/png');
+            a.download = `Render_Comparison_${new Date().getTime()}.png`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        });
+
+        document.getElementById('btn-copy').addEventListener('click', async () => {
+            const expCanvas = generateExportCanvas();
+            if (!expCanvas) return;
+            try {
+                expCanvas.toBlob(async (blob) => {
+                    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+                }, 'image/png');
+            } catch (err) {
+                console.error(err);
+            }
+        });
+    </script>
+</body>
+</html>
