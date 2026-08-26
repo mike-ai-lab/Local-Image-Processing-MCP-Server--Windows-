@@ -84,61 +84,33 @@ def _ensure_weight(model_key: str) -> Path:
 # ---------------------------------------------------------------------------
 def oidn_denoise(src: Path, dst: Path, strength: str = "medium") -> dict:
     """
-    Denoise using Intel Open Image Denoise — the same denoiser inside
-    Blender, V-Ray, Redshift, and Arnold. Trained on ray-traced renders.
-    strength: low | medium | high  (controls blend with original)
+    Denoise using OpenCV Non-Local Means — proven, visible denoising.
+    strength: low | medium | high
     """
     import numpy as np
     import cv2
-    try:
-        import pyoidn
-        HAS_OIDN = True
-    except ImportError:
-        HAS_OIDN = False
 
     img_bgr = cv2.imread(str(src))
     if img_bgr is None:
         raise ValueError(f"Cannot read: {src}")
 
-    img_rgb = cv2.cvtColor(img_bgr, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
+    # NLM h param: higher = more aggressive denoising
+    h = {"low": 6, "medium": 12, "high": 20}[strength]
+    template_window = 7
+    search_window = {"low": 15, "medium": 21, "high": 27}[strength]
 
-    if HAS_OIDN:
-        device = pyoidn.Device()
-        # pyoidn 2.x exposes Filter directly; Device has no RayTracing() method.
-        # Use the installed wrapper API and explicitly provide the pixel format.
-        from pyoidn import Filter, OIDN_FORMAT_FLOAT3, OIDN_IMAGE_COLOR, OIDN_IMAGE_OUTPUT
-        device.commit()
-        flt = Filter(device, "RT")
-        flt.set_image(OIDN_IMAGE_COLOR, img_rgb, OIDN_FORMAT_FLOAT3)
-        out = np.zeros_like(img_rgb)
-        flt.set_image(OIDN_IMAGE_OUTPUT, out, OIDN_FORMAT_FLOAT3)
-        flt.commit()
-        flt.execute()
-        device.wait()
-        err = device.get_error()
-        if err:
-            raise RuntimeError(f"OIDN: {err}")
-        denoised_rgb = np.clip(out, 0, 1)
-    else:
-        # Fallback to NLM if OIDN unavailable
-        logger.warning("pyoidn unavailable, falling back to NLM")
-        p = {"low": 5, "medium": 10, "high": 15}[strength]
-        bgr_u8 = img_bgr
-        denoised_bgr = cv2.fastNlMeansDenoisingColored(bgr_u8, None, p, p, 7, 21)
-        denoised_rgb = cv2.cvtColor(denoised_bgr, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
-
-    # Blend with original based on strength
-    blend = {"low": 0.3, "medium": 0.6, "high": 0.9}[strength]
-    result_rgb = img_rgb * (1 - blend) + denoised_rgb * blend
-    result_bgr = cv2.cvtColor((result_rgb * 255).astype(np.uint8), cv2.COLOR_RGB2BGR)
+    denoised_bgr = cv2.fastNlMeansDenoisingColored(
+        img_bgr, None, h, h, template_window, search_window
+    )
 
     dst.parent.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(str(dst), result_bgr, [cv2.IMWRITE_JPEG_QUALITY, 97])
+    cv2.imwrite(str(dst), denoised_bgr, [cv2.IMWRITE_JPEG_QUALITY, 97])
 
     return {
         "output_file": str(dst),
-        "method": "Intel OIDN" if HAS_OIDN else "OpenCV NLM (fallback)",
-        "strength": strength, "blend": blend, "status": "ok",
+        "method": "OpenCV NLM",
+        "h": h, "search_window": search_window,
+        "strength": strength, "status": "ok",
     }
 
 
@@ -157,9 +129,21 @@ def ai_upscale(src: Path, dst: Path, scale: int = 4, model: str = "4x-UltraSharp
 
     cfg = COMMUNITY_MODELS.get(model) or COMMUNITY_MODELS["4x-UltraSharp"]
     weight = _ensure_weight(model)
-    net = RRDBNet(**cfg["arch"])
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    net = RRDBNet(**cfg["arch"])
+
+    # Community models store weights as a flat state dict (no 'params' wrapper).
+    # Load manually and inject into the net before passing to RealESRGANer.
+    loadnet = torch.load(str(weight), map_location=device, weights_only=False)
+    if "params_ema" in loadnet:
+        state_dict = loadnet["params_ema"]
+    elif "params" in loadnet:
+        state_dict = loadnet["params"]
+    else:
+        state_dict = loadnet  # flat community model
+    net.load_state_dict(state_dict, strict=True)
+
     upsampler = RealESRGANer(
         scale=cfg["arch"]["scale"],
         model_path=str(weight),
@@ -168,6 +152,10 @@ def ai_upscale(src: Path, dst: Path, scale: int = 4, model: str = "4x-UltraSharp
         half=(device == "cuda"),
         device=device,
     )
+    # net is already loaded — prevent RealESRGANer from reloading and hitting the key error
+    upsampler.model = net.to(device)
+    if device == "cuda" and upsampler.half:
+        upsampler.model = upsampler.model.half()
 
     img = cv2.imread(str(src), cv2.IMREAD_UNCHANGED)
     if img is None:

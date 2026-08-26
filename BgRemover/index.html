@@ -1205,25 +1205,37 @@ function sharpenJS(rgba,w,h,k){
   return o;
 }
 function boxFilter(src,w,h,r){
-  const tmp=new Float32Array(src.length),dst=new Float32Array(src.length);
-  for(let y=0;y<h;y++){let s=0;for(let x=0;x<w;x++){s+=src[y*w+x];if(x>r)s-=src[y*w+(x-r-1)];tmp[y*w+x]=s/(Math.min(x,r)+1+Math.min(w-1-x,r));}}
-  for(let x=0;x<w;x++){let s=0;for(let y=0;y<h;y++){s+=tmp[y*w+x];if(y>r)s-=tmp[(y-r-1)*w+x];dst[y*w+x]=s/(Math.min(y,r)+1+Math.min(h-1-y,r));}}
+  const tmp=new Float32Array(w*h),dst=new Float32Array(w*h);
+  for(let y=0;y<h;y++){let s=0,c=0;for(let x=0;x<w;x++){s+=src[y*w+x];c++;if(x>r){s-=src[y*w+(x-r-1)];c--;}tmp[y*w+x]=s/c;}}
+  for(let x=0;x<w;x++){let s=0,c=0;for(let y=0;y<h;y++){s+=tmp[y*w+x];c++;if(y>r){s-=tmp[(y-r-1)*w+x];c--;}dst[y*w+x]=s/c;}}
   return dst;
 }
 function guidedCh(p,w,h,r,eps){
-  const mP=boxFilter(p,w,h,r),mP2=boxFilter(p.map((v,i)=>v*v),w,h,r);
-  const a=mP2.map((v,i)=>(v-mP[i]*mP[i])/((v-mP[i]*mP[i])+eps));
-  const b=mP.map((v,i)=>mP[i]-a[i]*mP[i]);
+  const mP=boxFilter(p,w,h,r);
+  const p2=new Float32Array(p.length); for(let i=0;i<p.length;i++) p2[i]=p[i]*p[i];
+  const mP2=boxFilter(p2,w,h,r);
+  const a=new Float32Array(p.length),b=new Float32Array(p.length);
+  for(let i=0;i<p.length;i++){const v=Math.max(0,mP2[i]-mP[i]*mP[i]);a[i]=v/(v+eps);b[i]=mP[i]*(1-a[i]);}
   const mA=boxFilter(a,w,h,r),mB=boxFilter(b,w,h,r);
-  return p.map((v,i)=>Math.max(0,Math.min(1,mA[i]*v+mB[i])));
+  const out=new Float32Array(p.length);
+  for(let i=0;i<p.length;i++) out[i]=Math.max(0,Math.min(1,mA[i]*p[i]+mB[i]));
+  return out;
 }
 function denoiseJS(rgba,w,h,strength){
-  const n=w*h,r=Math.round(4+strength*6),eps=(10+strength*30)**2;
+  const n=w*h;
+  // strength 0..1 → radius 2..8, eps 0.001..0.05 (normalized 0-1 space)
+  const r   = Math.max(2, Math.round(2 + strength * 6));
+  const eps = 0.001 + strength * 0.049;
   const R=new Float32Array(n),G=new Float32Array(n),B=new Float32Array(n);
   for(let i=0;i<n;i++){R[i]=rgba[i*4]/255;G[i]=rgba[i*4+1]/255;B[i]=rgba[i*4+2]/255;}
   const oR=guidedCh(R,w,h,r,eps),oG=guidedCh(G,w,h,r,eps),oB=guidedCh(B,w,h,r,eps);
   const o=new Uint8ClampedArray(rgba.length);
-  for(let i=0;i<n;i++){o[i*4]=Math.round(oR[i]*255);o[i*4+1]=Math.round(oG[i]*255);o[i*4+2]=Math.round(oB[i]*255);o[i*4+3]=rgba[i*4+3];}
+  for(let i=0;i<n;i++){
+    o[i*4  ]=Math.round(oR[i]*255);
+    o[i*4+1]=Math.round(oG[i]*255);
+    o[i*4+2]=Math.round(oB[i]*255);
+    o[i*4+3]=rgba[i*4+3];
+  }
   return o;
 }
 function normalizeJS(rgba,w,h,clip){
