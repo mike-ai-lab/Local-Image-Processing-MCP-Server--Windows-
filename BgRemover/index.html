@@ -494,8 +494,144 @@ input[type=color] {
 .filelist::-webkit-scrollbar { width: 3px; }
 .filelist::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
 
+/* ── Layer stack ── */
+.layer-card {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  transition: border-color .15s;
+}
+.layer-card.active-layer { border-color: var(--accent); }
+.layer-card.layer-hidden { opacity: .45; }
+.layer-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  cursor: pointer;
+}
+.layer-eye {
+  font-size: 13px;
+  line-height: 1;
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  color: var(--muted2);
+  padding: 0;
+  cursor: pointer;
+  transition: color .12s;
+  width: 18px;
+  text-align: center;
+}
+.layer-eye:hover { color: var(--text); }
+.layer-eye.hidden { color: var(--muted); opacity: .4; }
+.layer-name {
+  flex: 1;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.layer-badge {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--accent-glow);
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.layer-actions {
+  display: flex;
+  gap: 4px;
+  padding: 0 9px 7px;
+}
+.layer-action-btn {
+  flex: 1;
+  padding: 5px 4px;
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--surface3);
+  border: 1px solid var(--border2);
+  border-radius: 5px;
+  color: var(--muted2);
+  cursor: pointer;
+  transition: .12s;
+  text-align: center;
+  white-space: nowrap;
+}
+.layer-action-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-glow); }
+.layer-action-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-glow); }
+/* Edit panel inside layer card */
+.layer-edit-panel {
+  display: none;
+  padding: 8px 9px 9px;
+  border-top: 1px solid var(--border);
+  flex-direction: column;
+  gap: 8px;
+  background: var(--surface);
+}
+.layer-edit-panel.open { display: flex; }
+
 /* Tooltip */
 [title] { position: relative; }
+
+/* ── Inpaint canvas overlay ── */
+#ipCanvasWrap {
+  position: absolute; inset: 0;
+  display: none;
+  cursor: crosshair;
+}
+#ipCanvasWrap.active { display: block; }
+#ipImgLayer {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  max-width: 100%; max-height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+#ipMaskLayer {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0.55;
+}
+#ipCursorDot {
+  position: absolute;
+  border: 2px solid rgba(255,60,60,.9);
+  border-radius: 50%;
+  pointer-events: none;
+  display: none;
+  transform: translate(-50%,-50%);
+  z-index: 10;
+}
+#ipDropHint {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 8px; pointer-events: none;
+}
+#ipDropHint.hidden { display: none; }
+.ip-hint-icon { font-size: 32px; opacity: .2; }
+.ip-hint-txt  { font-size: 14px; color: var(--muted2); font-weight: 600; }
+.ip-hint-sub  { font-size: 11px; color: var(--muted); }
+#ipUploadBtn {
+  pointer-events: auto;
+  margin-top: 10px;
+  padding: 7px 18px;
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  color: var(--muted2);
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 12px;
+  transition: .13s;
+}
+#ipUploadBtn:hover { border-color: var(--accent); color: var(--accent); }
 
 /* ── Responsive ── */
 @media (max-width: 700px) {
@@ -532,6 +668,8 @@ input[type=color] {
   <div class="pipe-tabs">
     <button class="pipe-tab active" data-tab="rembg">BG Remove</button>
     <button class="pipe-tab" data-tab="enhance">Enhance</button>
+    <button class="pipe-tab" data-tab="inpaint">Remove/Fill</button>
+    <button class="pipe-tab" data-tab="nvidia">NVIDIA AI</button>
     <button class="pipe-tab" data-tab="export">Export</button>
   </div>
 
@@ -656,6 +794,124 @@ input[type=color] {
       <button class="run-btn" id="btnEnhance" disabled>Apply Enhance</button>
     </div>
 
+    <!-- Layer stack -->
+    <div id="layerStack" style="display:none;flex-direction:column;gap:0;margin-top:4px;">
+      <div style="font-size:10px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);padding:0 2px 8px">Layers</div>
+      <div id="layerList" style="display:flex;flex-direction:column;gap:4px;"></div>
+    </div>
+
+  </div>
+
+  <!-- ── Remove / Fill ── -->
+  <div class="pipe-page" id="tab-inpaint">
+
+    <div class="sec">
+      <div class="sec-head">Engine</div>
+      <div class="toggle-row">
+        <button class="toggle-btn on" id="ipEngineHF" data-engine="hf">☁ HF Cloud</button>
+        <button class="toggle-btn" id="ipEngineNV" data-engine="nv">⚡ NVIDIA</button>
+      </div>
+      <div id="ipHFStatus" style="font-size:11px;color:var(--muted);margin-top:4px">Token: not set</div>
+    </div>
+
+    <div class="sec" id="ipTokenRow">
+      <div class="sec-head">HuggingFace Token</div>
+      <div style="display:flex;gap:6px">
+        <input type="password" id="ipToken" placeholder="hf_..." style="flex:1;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:7px 10px;border-radius:7px;font-size:12px">
+        <button class="sec-btn" id="ipTokenSave" style="width:auto;padding:6px 12px;flex-shrink:0">Save</button>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="sec">
+      <div class="sec-head">Prompt</div>
+      <textarea id="ipPrompt" rows="2" placeholder="e.g. marble floor, empty wall, swimming pool..." style="width:100%;background:var(--surface2);border:1px solid var(--border);color:var(--text);padding:8px 10px;border-radius:7px;font-size:12px;resize:vertical;font-family:inherit"></textarea>
+    </div>
+
+    <div class="sec">
+      <div class="sec-head">Brush</div>
+      <div class="row">
+        <div class="row-label"><span>Size</span><b id="ipBrushV">28</b></div>
+        <input type="range" id="ipBrush" min="4" max="120" value="28">
+      </div>
+      <div class="toggle-row">
+        <button class="toggle-btn on" id="ipToolBrush">🖌 Brush</button>
+        <button class="toggle-btn" id="ipToolEraser">⌫ Eraser</button>
+      </div>
+      <button class="sec-btn" id="ipClearMask" style="margin-top:4px">Clear Mask</button>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="sec">
+      <div class="progress-wrap">
+        <div class="progress-bar"><div class="progress-fill" id="ipBar"></div></div>
+        <div class="status-line" id="ipStatus"></div>
+      </div>
+      <button class="run-btn" id="btnInpaint" disabled>▶ Generate Fill</button>
+    </div>
+
+  </div>
+
+  <!-- ── NVIDIA AI ── -->
+  <div class="pipe-page" id="tab-nvidia">
+
+    <div class="sec">
+      <div class="sec-head">NVIDIA PC Status</div>
+      <div style="display:flex;align-items:center;gap:8px;padding:8px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;">
+        <span class="health-dot" id="nvDot" style="flex-shrink:0"></span>
+        <span style="font-size:11px;color:var(--muted2)" id="nvLabel">Checking…</span>
+        <button class="sec-btn" id="nvRefresh" style="width:auto;padding:4px 10px;margin-left:auto;font-size:11px">Refresh</button>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="sec" id="nvControls">
+      <div class="sec-head">Mode</div>
+      <div class="toggle-row">
+        <button class="toggle-btn on" id="nvModeDenoise" data-mode="denoise"><span class="ti">◉</span> Denoise</button>
+        <button class="toggle-btn on" id="nvModeUpscale" data-mode="upscale"><span class="ti">⤢</span> Upscale</button>
+      </div>
+      <div style="font-size:10px;color:var(--muted);margin-top:2px">Both = Denoise → Upscale pipeline</div>
+    </div>
+
+    <div class="sec" id="nvDenoiseOpts">
+      <div class="sec-head">Denoise Strength</div>
+      <div class="toggle-row">
+        <button class="toggle-btn" id="nvDenLow" data-str="low"><span>↓</span> Low</button>
+        <button class="toggle-btn on" id="nvDenMed" data-str="medium"><span>◎</span> Medium</button>
+        <button class="toggle-btn" id="nvDenHigh" data-str="high"><span>↑</span> High</button>
+      </div>
+    </div>
+
+    <div class="sec" id="nvUpscaleOpts">
+      <div class="sec-head">Upscale Model</div>
+      <select class="ctrl" id="nvModel">
+        <option value="4x-UltraSharp">4x-UltraSharp — sharp textures (renders)</option>
+        <option value="4x-Remacri">4x-Remacri — natural realism (interior/exterior)</option>
+        <option value="4x-NMKD-Siax">4x-NMKD-Siax — clean, sharp edges</option>
+        <option value="RealESRGAN_x4plus">RealESRGAN x4plus — general purpose</option>
+        <option value="RealESRGAN_x2plus">RealESRGAN x2plus — 2× baseline</option>
+      </select>
+      <div class="sec-head" style="margin-top:6px">Scale</div>
+      <div class="toggle-row">
+        <button class="toggle-btn" id="nvScale2" data-scale="2"><span>2×</span></button>
+        <button class="toggle-btn on" id="nvScale4" data-scale="4"><span>4×</span></button>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="sec">
+      <div class="progress-wrap">
+        <div class="progress-bar"><div class="progress-fill" id="nvBar"></div></div>
+        <div class="status-line" id="nvStatus"></div>
+      </div>
+      <button class="run-btn" id="btnNvidia" disabled>▶ Run on NVIDIA GPU</button>
+    </div>
+
   </div>
 
   <!-- ── Export ── -->
@@ -739,6 +995,20 @@ input[type=color] {
         <div class="c-before" id="cBefore"><img id="beforeImg" src="" alt=""></div>
         <div class="c-divider" id="cDivider"></div>
         <div class="c-handle" id="cHandle">⇔</div>
+      </div>
+
+      <!-- Inpaint canvas overlay (shown when inpaint tab active + image loaded) -->
+      <div id="ipCanvasWrap">
+        <img id="ipImgLayer" src="" alt="">
+        <canvas id="ipMaskLayer"></canvas>
+        <div id="ipCursorDot"></div>
+        <div id="ipDropHint">
+          <div class="ip-hint-icon">🎨</div>
+          <div class="ip-hint-txt">Drop image here</div>
+          <div class="ip-hint-sub">or click Upload to load</div>
+          <button id="ipUploadBtn">Upload Image</button>
+          <input type="file" id="ipFileInput" accept="image/*" style="display:none">
+        </div>
       </div>
 
     </div>
@@ -887,6 +1157,7 @@ function selectFile(idx) {
   $('rembgStatus').textContent = '';
   $('rembgStatus').className = 'status-line';
   $('rembgBar').style.width = '0';
+  clearLayers();
   $('infoSize').textContent = fmtBytes(files[idx].size);
   $('infoMode').textContent = 'Original';
   // Read dimensions using a separate object URL so originalUrl stays alive
@@ -932,6 +1203,7 @@ function clearAll() {
   $('btnExport').disabled = true;  $('dlLink').style.display = 'none';
   $('rembgStatus').textContent = '';
   $('rembgBar').style.width = '0';
+  clearLayers();
   resetZoom();
 }
 
@@ -1275,16 +1547,8 @@ self.onmessage=function(e){
 };
 `;
 
-let enhWorker = null;
-function getWorker() {
-  if (enhWorker) return enhWorker;
-  const blob = new Blob([WORKER_SRC], { type:'application/javascript' });
-  enhWorker = new Worker(URL.createObjectURL(blob));
-  return enhWorker;
-}
 
 $('btnEnhance').onclick = () => {
-  // Enhance can work on transparentBlob (result) or originalBlob (original)
   const src = transparentBlob || originalBlob;
   if (!src) return;
 
@@ -1300,48 +1564,338 @@ $('btnEnhance').onclick = () => {
 
   setStatus('enhStatus', 'enhBar', 'Enhancing…', '', 10);
   $('btnEnhance').disabled = true;
+  clearLayers();
 
-  const tmpImg = new Image();
   const srcUrl = URL.createObjectURL(src);
+  const tmpImg = new Image();
   tmpImg.onload = () => {
     const ec = document.createElement('canvas');
     ec.width = tmpImg.naturalWidth; ec.height = tmpImg.naturalHeight;
-    const ectx = ec.getContext('2d');
-    ectx.drawImage(tmpImg, 0, 0);
-    const imgData = ectx.getImageData(0, 0, ec.width, ec.height);
+    ec.getContext('2d').drawImage(tmpImg, 0, 0);
     revoke(srcUrl);
 
-    const worker = getWorker();
-    worker.onmessage = ev => {
+    // Run each op individually so we get per-layer results
+    runOpsAsLayers(ec, ops);
+  };
+  tmpImg.src = srcUrl;
+};
+
+// ── Layer stack engine ────────────────────────────────────────────────────────
+let layers = [];   // [{id, op, blob, url, visible, name, badge}]
+let activeLayerIdx = -1;
+
+function clearLayers() {
+  layers.forEach(l => revoke(l.url));
+  layers = [];
+  activeLayerIdx = -1;
+  $('layerList').innerHTML = '';
+  $('layerStack').style.display = 'none';
+}
+
+const OP_LABELS = {
+  denoise:   { name: 'Denoise',   badge: 'DNZ', icon: '◉' },
+  sharpen:   { name: 'Sharpen',   badge: 'SHP', icon: '◈' },
+  normalize: { name: 'Normalize', badge: 'NRM', icon: '◑' },
+  upscale:   { name: 'Upscale',   badge: '2×',  icon: '⤢' },
+};
+
+function runOpsAsLayers(srcCanvas, ops) {
+  let prevCanvas = srcCanvas;
+  let completed = 0;
+
+  function runNext(idx) {
+    if (idx >= ops.length) {
+      setStatus('enhStatus', 'enhBar', `Done — ${ops.length} layer${ops.length>1?'s':''}`, 'ok', 100);
+      $('btnEnhance').disabled = false;
+      return;
+    }
+    const op = ops[idx];
+    const pct = Math.round(((idx) / ops.length) * 90) + 10;
+    setStatus('enhStatus', 'enhBar', `Processing ${OP_LABELS[op.type]?.name || op.type}…`, '', pct);
+
+    const imgData = prevCanvas.getContext('2d').getImageData(0, 0, prevCanvas.width, prevCanvas.height);
+
+    // Use a fresh single-use worker per op to avoid state issues
+    const workerBlob = new Blob([WORKER_SRC], { type: 'application/javascript' });
+    const w = new Worker(URL.createObjectURL(workerBlob));
+    w.onmessage = ev => {
+      w.terminate();
       if (ev.data.type === 'error') {
-        setStatus('enhStatus', 'enhBar', 'Error: '+ev.data.message, 'err', 0);
+        setStatus('enhStatus', 'enhBar', 'Error: ' + ev.data.message, 'err', 0);
         $('btnEnhance').disabled = false;
         return;
       }
       const { rgba, width, height } = ev.data;
+      // Build output canvas for this layer
       const outCvs = document.createElement('canvas');
       outCvs.width = width; outCvs.height = height;
       outCvs.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba), width, height), 0, 0);
+
       outCvs.toBlob(blob => {
-        // Replace transparentBlob with enhanced result
+        const url = URL.createObjectURL(blob);
+        const meta = OP_LABELS[op.type] || { name: op.type, badge: '?', icon: '•' };
+        const layerIdx = layers.length;
+        layers.push({ id: layerIdx, op: { ...op }, blob, url, visible: true,
+                      name: meta.name, badge: meta.badge, icon: meta.icon,
+                      width, height });
+
+        addLayerCard(layerIdx);
+        setActiveLayer(layerIdx);
+
+        // Update transparentBlob to latest layer result
         transparentBlob = blob;
-        $('infoDim').textContent = `${width} × ${height}`;
-        setStatus('enhStatus', 'enhBar', 'Done', 'ok', 100);
-        $('btnEnhance').disabled = false;
         $('btnExport').disabled = false;
-        // Refresh preview
-        compositeBlob(blob, getBgColor()).then(url => {
-          revoke(resultUrl);
-          resultUrl = url;
-          setViewMode('result');
-          updatePreview();
-        });
+        $('infoDim').textContent = `${width} × ${height}`;
+
+        prevCanvas = outCvs;
+        runNext(idx + 1);
       }, 'image/png');
     };
-    worker.postMessage({ ops, rgba: imgData.data, width: ec.width, height: ec.height }, [imgData.data.buffer]);
+    w.postMessage({ ops: [op], rgba: imgData.data, width: prevCanvas.width, height: prevCanvas.height }, [imgData.data.buffer]);
+  }
+
+  runNext(0);
+}
+
+function addLayerCard(idx) {
+  const l = layers[idx];
+  const meta = OP_LABELS[l.op.type] || { name: l.op.type, badge: '?' };
+
+  // Build param summary string
+  let paramStr = '';
+  if (l.op.type === 'denoise')   paramStr = `str ${l.op.strength} · ×${l.op.passes}`;
+  if (l.op.type === 'sharpen')   paramStr = `str ${l.op.strength}`;
+  if (l.op.type === 'normalize') paramStr = `clip ${l.op.clip}%`;
+  if (l.op.type === 'upscale')   paramStr = `2×`;
+
+  const card = document.createElement('div');
+  card.className = 'layer-card active-layer';
+  card.dataset.idx = idx;
+  card.innerHTML = `
+    <div class="layer-head" style="cursor:default">
+      <button class="layer-eye" title="Toggle visibility — hides this layer, shows the one below">👁</button>
+      <span class="layer-name">${l.icon} ${l.name}</span>
+      <span class="layer-badge">${l.badge}</span>
+    </div>
+    <div class="layer-actions">
+      <button class="layer-action-btn btn-lcmp"  title="Compare this layer against original">Cmp</button>
+      <button class="layer-action-btn btn-ldl"   title="Download this layer result">DL</button>
+      <button class="layer-action-btn btn-ledit" title="Edit parameters and rerun">Edit</button>
+    </div>
+    <div class="layer-edit-panel" id="ledit-${idx}">
+      ${buildEditPanel(l.op)}
+      <button class="run-btn" style="padding:8px;font-size:12px" data-rerun="${idx}">↻ Rerun</button>
+    </div>
+  `;
+
+  // Eye toggle — hides layer AND updates viewport to topmost visible
+  card.querySelector('.layer-eye').onclick = e => {
+    e.stopPropagation();
+    toggleLayerVisibility(idx);
   };
-  tmpImg.src = srcUrl;
-};
+
+  // Click card header to make it the active (viewed) layer
+  card.querySelector('.layer-head').onclick = () => {
+    if (layers[idx].visible) setActiveLayer(idx);
+  };
+
+  // Compare button
+  card.querySelector('.btn-lcmp').onclick = () => {
+    if (layers[idx].visible) {
+      setActiveLayer(idx);
+      setViewMode('compare');
+      updatePreview();
+    }
+  };
+
+  // Download button
+  card.querySelector('.btn-ldl').onclick = () => {
+    const a = document.createElement('a');
+    a.href = l.url;
+    a.download = `layer-${l.name.toLowerCase()}.png`;
+    a.click();
+  };
+
+  // Edit toggle
+  card.querySelector('.btn-ledit').onclick = () => {
+    const panel = card.querySelector('.layer-edit-panel');
+    const isOpen = panel.classList.contains('open');
+    document.querySelectorAll('.layer-edit-panel').forEach(p => p.classList.remove('open'));
+    document.querySelectorAll('.btn-ledit').forEach(b => b.classList.remove('active'));
+    if (!isOpen) {
+      panel.classList.add('open');
+      card.querySelector('.btn-ledit').classList.add('active');
+    }
+  };
+
+  // Rerun button
+  card.querySelector(`[data-rerun="${idx}"]`).onclick = () => rerunLayer(idx, card);
+
+  $('layerList').appendChild(card);
+  $('layerStack').style.display = 'flex';
+}
+
+function buildEditPanel(op) {
+  if (op.type === 'denoise') return `
+    <div class="row"><div class="row-label"><span>Strength</span><b class="ep-str-v">${op.strength}</b></div>
+    <input type="range" class="ep-str" min="0.1" max="1" step="0.1" value="${op.strength}" oninput="this.previousElementSibling.querySelector('b').textContent=this.value"></div>
+    <div class="row"><div class="row-label"><span>Passes</span><b class="ep-pass-v">${op.passes}</b></div>
+    <input type="range" class="ep-pass" min="1" max="4" step="1" value="${op.passes}" oninput="this.previousElementSibling.querySelector('b').textContent=this.value"></div>
+  `;
+  if (op.type === 'sharpen') return `
+    <div class="row"><div class="row-label"><span>Strength</span><b class="ep-str-v">${op.strength}</b></div>
+    <input type="range" class="ep-str" min="0.1" max="2" step="0.1" value="${op.strength}" oninput="this.previousElementSibling.querySelector('b').textContent=this.value"></div>
+  `;
+  if (op.type === 'normalize') return `
+    <div class="row"><div class="row-label"><span>Clip %</span><b class="ep-clip-v">${op.clip}</b></div>
+    <input type="range" class="ep-clip" min="0.1" max="5" step="0.1" value="${op.clip}" oninput="this.previousElementSibling.querySelector('b').textContent=this.value"></div>
+  `;
+  if (op.type === 'upscale') return `<div style="font-size:11px;color:var(--muted)">No parameters — 2× bilinear upscale.</div>`;
+  return '';
+}
+
+function rerunLayer(idx, card) {
+  const l = layers[idx];
+  const panel = card.querySelector('.layer-edit-panel');
+
+  // Read updated params from edit panel
+  const newOp = { ...l.op };
+  const strEl   = panel.querySelector('.ep-str');
+  const passEl  = panel.querySelector('.ep-pass');
+  const clipEl  = panel.querySelector('.ep-clip');
+  if (strEl)  newOp.strength = parseFloat(strEl.value);
+  if (passEl) newOp.passes   = parseInt(passEl.value);
+  if (clipEl) newOp.clip     = parseFloat(clipEl.value);
+
+  // Source for rerun = previous layer result (or original if idx===0)
+  const srcBlob = idx === 0 ? (originalBlob) : layers[idx - 1].blob;
+  const srcUrl  = URL.createObjectURL(srcBlob);
+  const img = new Image();
+  img.onload = () => {
+    const ec = document.createElement('canvas');
+    ec.width = img.naturalWidth; ec.height = img.naturalHeight;
+    ec.getContext('2d').drawImage(img, 0, 0);
+    revoke(srcUrl);
+
+    const imgData = ec.getContext('2d').getImageData(0, 0, ec.width, ec.height);
+    const wb = new Blob([WORKER_SRC], { type: 'application/javascript' });
+    const w = new Worker(URL.createObjectURL(wb));
+    const rerunBtn = card.querySelector(`[data-rerun="${idx}"]`);
+    rerunBtn.disabled = true;
+    rerunBtn.textContent = '…';
+
+    w.onmessage = ev => {
+      w.terminate();
+      rerunBtn.disabled = false;
+      rerunBtn.textContent = '↻ Rerun';
+      if (ev.data.type === 'error') return;
+
+      const { rgba, width, height } = ev.data;
+      const outCvs = document.createElement('canvas');
+      outCvs.width = width; outCvs.height = height;
+      outCvs.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rgba), width, height), 0, 0);
+
+      outCvs.toBlob(blob => {
+        // Replace this layer's data
+        revoke(l.url);
+        l.blob = blob;
+        l.url  = URL.createObjectURL(blob);
+        l.op   = newOp;
+        l.width = width; l.height = height;
+
+        // Update badge/name display in card
+        let paramStr = '';
+        if (newOp.type === 'denoise')   paramStr = `str ${newOp.strength} · ×${newOp.passes}`;
+        if (newOp.type === 'sharpen')   paramStr = `str ${newOp.strength}`;
+        if (newOp.type === 'normalize') paramStr = `clip ${newOp.clip}%`;
+
+        // If this is the topmost visible layer, update transparentBlob
+        const topVisible = [...layers].reverse().find(x => x.visible);
+        if (topVisible && topVisible.id === idx) {
+          transparentBlob = blob;
+          compositeBlob(blob, getBgColor()).then(url => {
+            revoke(resultUrl);
+            resultUrl = url;
+            updatePreview();
+          });
+        }
+        setActiveLayer(idx);
+        panel.classList.remove('open');
+        card.querySelector('.btn-ledit').classList.remove('active');
+        setStatus('enhStatus', 'enhBar', `Layer ${l.name} rerun done`, 'ok', 100);
+      }, 'image/png');
+    };
+    w.postMessage({ ops: [newOp], rgba: imgData.data, width: ec.width, height: ec.height }, [imgData.data.buffer]);
+  };
+  img.src = srcUrl;
+}
+
+function setActiveLayer(idx) {
+  activeLayerIdx = idx;
+  const l = layers[idx];
+  if (!l) return;
+
+  // Update card borders — active = highlighted, hidden = dimmed
+  document.querySelectorAll('.layer-card').forEach((c, i) => {
+    c.classList.toggle('active-layer', i === idx && layers[i].visible);
+  });
+
+  // If this layer is hidden, find the topmost visible layer below it to display
+  if (!l.visible) {
+    const topVisible = [...layers].slice(0, idx).reverse().find(x => x.visible)
+                    || [...layers].reverse().find(x => x.visible);
+    if (topVisible) {
+      compositeBlob(topVisible.blob, getBgColor()).then(url => {
+        revoke(resultUrl);
+        resultUrl = url;
+        setViewMode('result');
+        updatePreview();
+      });
+      $('infoMode').textContent = `Layer: ${topVisible.name} (${l.name} hidden)`;
+    }
+    return;
+  }
+
+  // Show this layer in viewport
+  transparentBlob = l.blob;
+  compositeBlob(l.blob, getBgColor()).then(url => {
+    revoke(resultUrl);
+    resultUrl = url;
+    setViewMode('result');
+    updatePreview();
+  });
+  $('infoDim').textContent = `${l.width} × ${l.height}`;
+  $('infoMode').textContent = `Layer: ${l.name}`;
+}
+
+function toggleLayerVisibility(idx) {
+  const l = layers[idx];
+  l.visible = !l.visible;
+
+  const card = $('layerList').children[idx];
+  const eye  = card.querySelector('.layer-eye');
+  card.classList.toggle('layer-hidden', !l.visible);
+  eye.classList.toggle('hidden', !l.visible);
+  eye.textContent = l.visible ? '👁' : '🙈';
+
+  // Always show the topmost visible layer in viewport.
+  // "topmost" = highest index that is visible (last processed = on top).
+  const topVisible = [...layers].reverse().find(x => x.visible);
+  if (topVisible) {
+    setActiveLayer(topVisible.id);
+  } else {
+    // All layers hidden — show original
+    if (originalBlob) {
+      compositeBlob(originalBlob, getBgColor()).then(url => {
+        revoke(resultUrl);
+        resultUrl = url;
+        setViewMode('original');
+        updatePreview();
+      });
+      $('infoMode').textContent = 'Original (all layers hidden)';
+    }
+  }
+}
 
 // ── Tab navigation ────────────────────────────────────────────────────────────
 document.querySelectorAll('.pipe-tab').forEach(tab => {
@@ -1404,6 +1958,7 @@ vp.addEventListener('wheel', e => {
 vp.addEventListener('mousedown', e => {
   if (e.button !== 0) return;
   if (isSliding) return;
+  if (ipTool) return;  // paint tool active — don't pan
   isPanning = true;
   psx = e.clientX; psy = e.clientY;
   pox = panX; poy = panY;
@@ -1466,6 +2021,384 @@ vp.addEventListener('touchmove', e => {
   }
 }, { passive: false });
 vp.addEventListener('touchend', () => { isSliding = false; isPanning = false; });
+// ── Remove / Fill (Inpaint) tab ───────────────────────────────────────────────
+let ipEngine     = 'hf';
+let ipTool       = null;       // null | 'brush' | 'eraser'  — null means no tool active
+let ipBrushSize  = 28;
+let ipPainting   = false;
+let ipImgBlob    = null;       // original image blob for this tab
+let ipImgW = 0, ipImgH = 0;   // original image dimensions
+let ipScale = 1;               // canvas display scale
+let ipOffX = 0, ipOffY = 0;   // canvas offset in viewport
+
+const ipWrap    = $('ipCanvasWrap');
+const ipImgEl   = $('ipImgLayer');
+const ipMaskCvs = $('ipMaskLayer');
+const ipMctx    = ipMaskCvs.getContext('2d');
+const ipCursor  = $('ipCursorDot');
+const ipHint    = $('ipDropHint');
+
+// Show/hide canvas overlay when switching to inpaint tab
+document.querySelectorAll('.pipe-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    const isInpaint = tab.dataset.tab === 'inpaint';
+    ipWrap.classList.toggle('active', isInpaint && !!ipImgBlob);
+    if (!isInpaint) vp.style.cursor = '';  // restore grab cursor
+    // Hide normal single/compare wrap when inpaint active
+    if (isInpaint) {
+      $('singleWrap').classList.remove('active');
+      $('compareWrap').classList.remove('active');
+    }
+  });
+});
+
+// Engine toggle
+['ipEngineHF','ipEngineNV'].forEach(id => {
+  $(id).addEventListener('click', () => {
+    ipEngine = $(id).dataset.engine;
+    ['ipEngineHF','ipEngineNV'].forEach(x => $(x).classList.toggle('on', $(x).dataset.engine === ipEngine));
+    $('ipTokenRow').style.display = ipEngine === 'hf' ? 'flex' : 'none';
+  });
+});
+
+// Token save
+$('ipTokenSave').onclick = async () => {
+  const token = $('ipToken').value.trim();
+  if (!token) return;
+  const r = await fetch('/api/hf/set_token', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({token})
+  });
+  if (r.ok) {
+    // Verify token
+    const s = await fetch(`/api/hf/status?token=${encodeURIComponent(token)}`).then(x=>x.json());
+    $('ipHFStatus').textContent = s.ok ? `✓ Logged in as ${s.user}` : `✗ ${s.error}`;
+    $('ipHFStatus').style.color = s.ok ? 'var(--green)' : 'var(--red)';
+  }
+};
+
+// Brush controls
+$('ipBrush').oninput = () => { ipBrushSize = parseInt($('ipBrush').value); $('ipBrushV').textContent = ipBrushSize; };
+$('ipToolBrush').onclick  = () => {
+  ipTool = ipTool === 'brush' ? null : 'brush';
+  $('ipToolBrush').classList.toggle('on', ipTool === 'brush');
+  $('ipToolEraser').classList.toggle('on', ipTool === 'eraser');
+  vp.style.cursor = ipTool ? 'none' : '';
+};
+$('ipToolEraser').onclick = () => {
+  ipTool = ipTool === 'eraser' ? null : 'eraser';
+  $('ipToolBrush').classList.toggle('on', ipTool === 'brush');
+  $('ipToolEraser').classList.toggle('on', ipTool === 'eraser');
+  vp.style.cursor = ipTool ? 'none' : '';
+};
+$('ipClearMask').onclick  = () => { ipMctx.clearRect(0,0,ipMaskCvs.width,ipMaskCvs.height); };
+
+// Upload
+$('ipUploadBtn').onclick  = () => $('ipFileInput').click();
+$('ipFileInput').onchange = e => { if(e.target.files[0]) ipLoadImage(e.target.files[0]); };
+
+// Drag & drop onto viewport when inpaint tab active
+vp.addEventListener('dragover', e => e.preventDefault());
+vp.addEventListener('drop', e => {
+  e.preventDefault();
+  const f = [...e.dataTransfer.files].find(x => x.type.startsWith('image/'));
+  if (f && $('tab-inpaint').classList.contains('active')) ipLoadImage(f);
+});
+
+function ipLoadImage(file) {
+  ipImgBlob = file;
+  const url = URL.createObjectURL(file);
+  const im  = new Image();
+  im.onload = () => {
+    ipImgW = im.naturalWidth; ipImgH = im.naturalHeight;
+    ipImgEl.src = url;
+    ipHint.classList.add('hidden');
+    ipWrap.classList.add('active');
+    vp.style.cursor = 'none';  // hide default cursor, our dot handles it
+    ipFitCanvas();
+    $('btnInpaint').disabled = false;
+    $('infoDim').textContent  = `${ipImgW} × ${ipImgH}`;
+    $('infoSize').textContent = fmtBytes(file.size);
+    $('infoMode').textContent = 'Inpaint canvas';
+  };
+  im.src = url;
+}
+
+function ipFitCanvas() {
+  const cw = vp.clientWidth, ch = vp.clientHeight;
+  ipScale = Math.min(cw / ipImgW, ch / ipImgH) * 0.96;
+  const dw = Math.round(ipImgW * ipScale);
+  const dh = Math.round(ipImgH * ipScale);
+  ipOffX   = Math.round((cw - dw) / 2);
+  ipOffY   = Math.round((ch - dh) / 2);
+  ipMaskCvs.width  = dw;
+  ipMaskCvs.height = dh;
+  ipMaskCvs.style.left = ipOffX + 'px';
+  ipMaskCvs.style.top  = ipOffY + 'px';
+  ipMaskCvs.style.transform = 'none';
+}
+window.addEventListener('resize', () => { if(ipImgW) ipFitCanvas(); });
+
+// Painting
+function ipPaint(e) {
+  const rect = vp.getBoundingClientRect();
+  const cx   = e.clientX - rect.left - ipOffX;
+  const cy   = e.clientY - rect.top  - ipOffY;
+  const r    = (ipBrushSize * ipScale) / 2;
+  if (ipTool === 'brush') {
+    ipMctx.globalCompositeOperation = 'source-over';
+    ipMctx.fillStyle = 'rgba(255,50,50,0.75)';
+    ipMctx.beginPath();
+    ipMctx.arc(cx, cy, r, 0, Math.PI*2);
+    ipMctx.fill();
+  } else {
+    ipMctx.globalCompositeOperation = 'destination-out';
+    ipMctx.beginPath();
+    ipMctx.arc(cx, cy, r * 1.5, 0, Math.PI*2);
+    ipMctx.fill();
+    ipMctx.globalCompositeOperation = 'source-over';
+  }
+}
+
+ipWrap.addEventListener('mousedown', e => {
+  if(!ipImgW || !ipTool) return;
+  ipPainting=true;
+  ipPaint(e);
+  e.stopPropagation();
+  e.preventDefault();
+});
+ipWrap.addEventListener('mousemove', e => {
+  if (!ipTool) return;
+  const rect = vp.getBoundingClientRect();
+  const r = (ipBrushSize * ipScale);
+  ipCursor.style.left    = (e.clientX - rect.left) + 'px';
+  ipCursor.style.top     = (e.clientY - rect.top)  + 'px';
+  ipCursor.style.width   = ipCursor.style.height = (r * 2) + 'px';
+  ipCursor.style.display = ipImgW ? 'block' : 'none';
+  if (ipPainting) ipPaint(e);
+  e.stopPropagation();
+});
+ipWrap.addEventListener('mouseup',    e => { ipPainting=false; });
+ipWrap.addEventListener('mouseleave', e => { ipPainting=false; ipCursor.style.display='none'; });
+
+// Export full-res mask
+function ipExportMask() {
+  return new Promise(resolve => {
+    const cvs = document.createElement('canvas');
+    cvs.width = ipImgW; cvs.height = ipImgH;
+    const ctx = cvs.getContext('2d');
+    ctx.drawImage(ipMaskCvs, 0, 0, ipImgW, ipImgH);
+    // Convert red strokes → white on black
+    const id = ctx.getImageData(0, 0, ipImgW, ipImgH);
+    for(let i=0;i<id.data.length;i+=4){
+      const a = id.data[i+3];
+      const v = a > 10 ? 255 : 0;
+      id.data[i]=id.data[i+1]=id.data[i+2]=v; id.data[i+3]=255;
+    }
+    ctx.putImageData(id, 0, 0);
+    cvs.toBlob(b => resolve(b), 'image/png');
+  });
+}
+
+// Process button
+$('btnInpaint').onclick = async () => {
+  if (!ipImgBlob) return;
+  const prompt = $('ipPrompt').value.trim();
+  if (!prompt) { setStatus('ipStatus','ipBar','Enter a prompt first.','err',0); return; }
+
+  // Check mask has strokes
+  const maskBlob = await ipExportMask();
+  const maskCheck = await createImageBitmap(maskBlob);
+  const chk = document.createElement('canvas');
+  chk.width=1; chk.height=1;
+  chk.getContext('2d').drawImage(maskCheck, 0, 0, 1, 1);
+  const px = chk.getContext('2d').getImageData(0,0,1,1).data;
+  // Quick check — pixel sampled may be black; do a larger check
+  const fullChk = document.createElement('canvas');
+  fullChk.width=ipMaskCvs.width; fullChk.height=ipMaskCvs.height;
+  fullChk.getContext('2d').drawImage(ipMaskCvs,0,0);
+  const fid = fullChk.getContext('2d').getImageData(0,0,fullChk.width,fullChk.height).data;
+  const hasMask = fid.some((v,i) => i%4===3 && v>10);
+  if (!hasMask) { setStatus('ipStatus','ipBar','Paint a mask first.','err',0); return; }
+
+  $('btnInpaint').disabled = true;
+  setStatus('ipStatus','ipBar','Sending to FLUX Fill…','',20);
+
+  const fd = new FormData();
+  fd.append('image', ipImgBlob, 'image.jpg');
+  fd.append('mask',  maskBlob,  'mask.png');
+  fd.append('prompt', prompt);
+
+  const endpoint = ipEngine === 'hf' ? '/api/hf/inpaint' : '/api/nvidia/inpaint';
+
+  try {
+    const resp = await fetch(endpoint, { method:'POST', body: fd });
+    if (resp.status === 503) {
+      const e = await resp.json();
+      setStatus('ipStatus','ipBar', e.error, 'err', 0);
+      $('btnInpaint').disabled = false;
+      return;
+    }
+    if (!resp.ok) {
+      const e = await resp.json().catch(()=>({error: resp.statusText}));
+      throw new Error(e.error || resp.statusText);
+    }
+    const blob = await resp.blob();
+    const url  = URL.createObjectURL(blob);
+    revoke(resultUrl);
+    resultUrl      = url;
+    transparentBlob = blob;
+    // Show result in normal viewport
+    ipWrap.classList.remove('active');
+    setViewMode('result');
+    updatePreview();
+    $('btnExport').disabled = false;
+    $('infoMode').textContent = 'Fill result';
+    setStatus('ipStatus','ipBar','✓ Done','ok',100);
+  } catch(err) {
+    setStatus('ipStatus','ipBar','Error: '+err.message,'err',0);
+  } finally {
+    $('btnInpaint').disabled = false;
+  }
+};
+
+// Check HF token on load
+fetch('/api/hf/status').then(r=>r.json()).then(d => {
+  if (d.ok) {
+    $('ipHFStatus').textContent = `✓ ${d.user}`;
+    $('ipHFStatus').style.color = 'var(--green)';
+  } else if (d.error !== 'No HF_TOKEN set') {
+    $('ipHFStatus').textContent = `✗ ${d.error}`;
+    $('ipHFStatus').style.color = 'var(--red)';
+  }
+}).catch(()=>{});
+
+// ── NVIDIA AI tab ─────────────────────────────────────────────────────────────
+let nvDenoiseOn = true, nvUpscaleOn = true;
+let nvStrength = 'medium';
+let nvScale = 4;
+
+function nvCheckStatus() {
+  $('nvLabel').textContent = 'Checking…';
+  fetch('/api/nvidia/status')
+    .then(r => r.json())
+    .then(d => {
+      nvOnline = d.online;
+      $('nvDot').classList.toggle('err', !nvOnline);
+      $('nvLabel').textContent = nvOnline ? 'RTX 5070 Online — Ready' : 'NVIDIA PC offline';
+      $('btnNvidia').disabled = !(nvOnline && (transparentBlob || originalBlob));
+    })
+    .catch(() => {
+      nvOnline = false;
+      $('nvDot').classList.add('err');
+      $('nvLabel').textContent = 'Cannot reach server';
+      $('btnNvidia').disabled = true;
+    });
+}
+
+$('nvRefresh').onclick = nvCheckStatus;
+nvCheckStatus();
+
+// Mode toggles
+['nvModeDenoise','nvModeUpscale'].forEach(id => {
+  $(id).addEventListener('click', () => {
+    $(id).classList.toggle('on');
+    nvDenoiseOn = $('nvModeDenoise').classList.contains('on');
+    nvUpscaleOn = $('nvModeUpscale').classList.contains('on');
+    $('nvDenoiseOpts').style.display = nvDenoiseOn ? 'flex' : 'none';
+    $('nvUpscaleOpts').style.display = nvUpscaleOn ? 'flex' : 'none';
+  });
+});
+
+// Denoise strength
+['nvDenLow','nvDenMed','nvDenHigh'].forEach(id => {
+  $(id).addEventListener('click', () => {
+    ['nvDenLow','nvDenMed','nvDenHigh'].forEach(x => $(x).classList.remove('on'));
+    $(id).classList.add('on');
+    nvStrength = $(id).dataset.str;
+  });
+});
+
+// Scale
+['nvScale2','nvScale4'].forEach(id => {
+  $(id).addEventListener('click', () => {
+    ['nvScale2','nvScale4'].forEach(x => $(x).classList.remove('on'));
+    $(id).classList.add('on');
+    nvScale = parseInt($(id).dataset.scale);
+  });
+});
+
+// Enable run button when file loaded and online
+const _origAddFiles = addFiles;
+function _nvUpdateBtn() {
+  $('btnNvidia').disabled = !(nvOnline && (transparentBlob || originalBlob));
+}
+
+$('btnNvidia').onclick = async () => {
+  const src = transparentBlob || originalBlob;
+  if (!src) return;
+
+  $('btnNvidia').disabled = true;
+  setStatus('nvStatus', 'nvBar', 'Uploading to NVIDIA…', '', 15);
+
+  const fd = new FormData();
+  fd.append('image', src, 'input.jpg');
+
+  let endpoint, extraFields = {};
+  const model = $('nvModel').value;
+
+  if (nvDenoiseOn && nvUpscaleOn) {
+    endpoint = '/api/nvidia/pipeline';
+    extraFields = { strength: nvStrength, scale: nvScale, model };
+  } else if (nvDenoiseOn) {
+    endpoint = '/api/nvidia/denoise';
+    extraFields = { strength: nvStrength };
+  } else if (nvUpscaleOn) {
+    endpoint = '/api/nvidia/upscale';
+    extraFields = { scale: nvScale, model };
+  } else {
+    setStatus('nvStatus', 'nvBar', 'Enable Denoise and/or Upscale.', 'err', 0);
+    $('btnNvidia').disabled = false;
+    return;
+  }
+
+  Object.entries(extraFields).forEach(([k, v]) => fd.append(k, v));
+  setStatus('nvStatus', 'nvBar', 'Processing on RTX 5070…', '', 40);
+
+  try {
+    const resp = await fetch(endpoint, { method: 'POST', body: fd });
+    if (!resp.ok) {
+      const e = await resp.json().catch(() => ({ error: resp.statusText }));
+      throw new Error(e.error || resp.statusText);
+    }
+    const blob = await resp.blob();
+    transparentBlob = blob;
+    const url = URL.createObjectURL(blob);
+    revoke(resultUrl);
+    resultUrl = url;
+    const im = new Image();
+    im.onload = () => {
+      $('infoDim').textContent = `${im.naturalWidth} × ${im.naturalHeight}`;
+    };
+    im.src = url;
+    $('infoMode').textContent = 'NVIDIA AI';
+    $('btnExport').disabled = false;
+    setStatus('nvStatus', 'nvBar', '✓ Done — result ready', 'ok', 100);
+    setViewMode('result');
+    updatePreview();
+  } catch (err) {
+    setStatus('nvStatus', 'nvBar', 'Error: ' + err.message, 'err', 0);
+  } finally {
+    $('btnNvidia').disabled = false;
+  }
+};
+
+// Re-check nvidia button state when file is selected
+const _origSelectFile = selectFile;
+selectFile = function(idx) {
+  _origSelectFile(idx);
+  _nvUpdateBtn();
+};
+
 </script>
-</body>
-</html>
