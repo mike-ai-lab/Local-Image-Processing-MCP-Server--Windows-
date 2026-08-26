@@ -208,6 +208,26 @@ def create_thumbnail(
 
 
 @mcp.tool()
+def remove_background(
+    input_file: str,
+    output_file: str,
+    model: str = "u2net",
+) -> dict:
+  """
+  Remove the background from an image using AI (rembg + ONNX).
+  Output is saved as PNG with transparency.
+  model options:
+    - u2net               — general purpose (default, fast)
+    - u2net_human_seg     — optimized for people/portraits
+    - isnet-general-use   — highest quality, slightly slower
+  """
+  from tools import RemoveBackgroundInput
+  from tools import remove_background as _fn
+
+  return _fn(RemoveBackgroundInput(input_file=input_file, output_file=output_file, model=model))
+
+
+@mcp.tool()
 def magick(args: list[str]) -> dict:
   """Run a raw ImageMagick command. args is the list of arguments after 'magick'."""
   from imagemagick import run_magick
@@ -1038,6 +1058,175 @@ def git_publish_file(repo: str, file: str, message: str, remote: str = "origin",
   from git_tools import GitPublishFileInput
   from git_tools import git_publish_file as _fn
   return _fn(GitPublishFileInput(repo=repo, file=file, message=message, remote=remote, branch=branch))
+
+
+# ---------------------------------------------------------------------------
+# 3ds Max tools
+# ---------------------------------------------------------------------------
+
+def _max_not_running_msg():
+    return (
+        "3ds Max is not running or the MCP Bridge is not loaded. "
+        "In 3ds Max run: fileIn @\"C:\\\\Users\\\\Administrator\\\\Local Image Processing MCP Server (Windows)\\\\LaptopMCP\\\\3dsmax_extension\\\\mcp_bridge.ms\""
+    )
+
+
+@mcp.tool()
+def max_capture_viewport(
+    output_path: str | None = None,
+    width: int = 800,
+    height: int = 600,
+) -> dict:
+    """
+    Capture the current 3ds Max viewport and return it as an inline base64 image
+    for immediate visual verification.
+
+    ALWAYS call this after creating or modifying geometry/materials to visually
+    confirm the result looks correct before reporting success.
+
+    Returns base64 JPEG inline — no separate file read needed.
+    output_path: optional path to also save the file to disk.
+    width/height: capture resolution (default 800x600 for fast response).
+    """
+    import os, tempfile, base64, io
+    from max_bridge import run_maxscript_json, MaxNotRunning, MaxError
+
+    if not output_path:
+        output_path = os.path.join(tempfile.gettempdir(), "max_viewport_snapshot.jpg").replace("\\", "/")
+    else:
+        output_path = output_path.replace("\\", "/")
+
+    ms = f'grabViewport filename:@"{output_path}"'
+    try:
+        run_maxscript_json(ms)
+        if not os.path.exists(output_path):
+            return {"status": "failed", "error": "grabViewport did not produce a file"}
+
+        from PIL import Image
+        img = Image.open(output_path)
+        img.thumbnail((width, height), Image.LANCZOS)
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=82)
+        b64 = base64.b64encode(buf.getvalue()).decode("ascii")
+
+        return {
+            "mime_type": "image/jpeg",
+            "base64": b64,
+            "width": img.width,
+            "height": img.height,
+            "size_kb": round(len(buf.getvalue()) / 1024, 1),
+            "saved_path": output_path,
+            "status": "captured",
+        }
+    except MaxNotRunning:
+        raise RuntimeError(_max_not_running_msg())
+    except MaxError as e:
+        raise RuntimeError(f"3ds Max error: {e}")
+    except Exception as e:
+        raise RuntimeError(f"Capture failed: {e}")
+
+
+@mcp.tool()
+def max_run_script(code: str) -> dict:
+    """
+    Execute ANY MAXScript code directly in the live 3ds Max instance.
+    This is the primary tool for all 3ds Max operations.
+
+    ALWAYS use this when asked to do anything in 3ds Max that no other tool covers.
+    NEVER say 'there is no tool for this' — this executes arbitrary MAXScript.
+
+    After creating/modifying geometry, call max_capture_viewport to visually verify.
+
+    Examples:
+      Get object count:  "objects.count"
+      Create box:        "b = box name:\\"MyBox\\" length:100 width:100 height:100; b.name"
+      Move object:       "$.pos = [10,0,0]"
+      Apply material:    "$.material = Standardmaterial diffuse:(color 255 0 0)"
+
+    On error returns {ms_error: true, message: "..."} — read and retry.
+    """
+    try:
+        from max_bridge import run_maxscript_json, MaxNotRunning, MaxError
+        result = run_maxscript_json(code)
+        if isinstance(result, dict) and result.get("ms_error"):
+            return {"status": "ms_error", "error": result.get("message"),
+                    "hint": "MAXScript raised an error. Fix the code and retry."}
+        return {"result": result, "status": "ok"}
+    except MaxNotRunning:
+        raise RuntimeError(_max_not_running_msg())
+    except MaxError as e:
+        return {"status": "ms_error", "error": str(e),
+                "hint": "MAXScript raised an error. Fix the code and retry."}
+
+
+@mcp.tool()
+def max_get_scene_info() -> dict:
+    """
+    Get a full overview of the current 3ds Max scene:
+    object count, list with types and positions, materials, cameras, file path.
+    Use this first to orient yourself before making changes.
+    """
+    try:
+        from max_bridge import send_named_command, MaxNotRunning, MaxError
+        import json
+        raw = send_named_command("get_scene_info")
+        if isinstance(raw, str):
+            return json.loads(raw)
+        return raw
+    except MaxNotRunning:
+        raise RuntimeError(_max_not_running_msg())
+    except MaxError as e:
+        raise RuntimeError(f"3ds Max error: {e}")
+
+
+@mcp.tool()
+def max_get_selection() -> dict:
+    """
+    Get all currently selected objects in 3ds Max with names, types and positions.
+    """
+    try:
+        from max_bridge import send_named_command, MaxNotRunning, MaxError
+        import json
+        raw = send_named_command("get_selection")
+        if isinstance(raw, str):
+            return json.loads(raw)
+        return raw
+    except MaxNotRunning:
+        raise RuntimeError(_max_not_running_msg())
+    except MaxError as e:
+        raise RuntimeError(f"3ds Max error: {e}")
+
+
+@mcp.tool()
+def max_get_materials() -> dict:
+    """
+    List all materials currently used in the scene with names and class types.
+    """
+    try:
+        from max_bridge import send_named_command, MaxNotRunning, MaxError
+        import json
+        raw = send_named_command("get_materials")
+        if isinstance(raw, str):
+            return json.loads(raw)
+        return raw
+    except MaxNotRunning:
+        raise RuntimeError(_max_not_running_msg())
+    except MaxError as e:
+        raise RuntimeError(f"3ds Max error: {e}")
+
+
+@mcp.tool()
+def max_is_running() -> dict:
+    """Check if the 3ds Max MCP Bridge is running and reachable on port 9877."""
+    from max_bridge import is_running
+    running = is_running()
+    return {
+        "running": running,
+        "host": "127.0.0.1",
+        "port": 9877,
+        "status": "online" if running else "offline",
+        "note": "" if running else _max_not_running_msg(),
+    }
 
 
 # ---------------------------------------------------------------------------
