@@ -1230,6 +1230,121 @@ def max_is_running() -> dict:
 
 
 # ---------------------------------------------------------------------------
+# SketchUp tools
+# ---------------------------------------------------------------------------
+
+def _sketchup_not_running_msg():
+    return (
+        "SketchUp is not running or the MCP Bridge extension is not started. "
+        "Open SketchUp, then: Plugins → MCP Bridge → Start Server."
+    )
+
+
+@mcp.tool()
+def sketchup_ping() -> dict:
+    """Check if the SketchUp MCP Bridge is running and reachable on port 9876."""
+    from sketchup_bridge import is_running
+    running = is_running()
+    return {
+        "running": running,
+        "host": "127.0.0.1",
+        "port": 9876,
+        "status": "online" if running else "offline",
+        "note": "" if running else _sketchup_not_running_msg(),
+    }
+
+
+@mcp.tool()
+def sketchup_run_ruby(code: str, timeout: float = 30.0) -> Any:
+    """Execute arbitrary Ruby code inside the live SketchUp instance and return the result."""
+    from sketchup_bridge import run_ruby_json, SketchUpNotRunning, SketchUpError
+    try:
+        return run_ruby_json(code, timeout=timeout)
+    except SketchUpNotRunning:
+        raise RuntimeError(_sketchup_not_running_msg())
+    except SketchUpError as e:
+        raise RuntimeError(f"SketchUp error: {e}")
+
+
+@mcp.tool()
+def sketchup_get_scene_info() -> dict:
+    """Get a full overview of the current SketchUp scene: entities, materials, layers, camera."""
+    from sketchup_tools import AnalyzeSceneInput, analyze_scene
+    return analyze_scene(AnalyzeSceneInput())
+
+
+@mcp.tool()
+def sketchup_prepare_scene(
+    purge_unused: bool = True,
+    fix_reversed_faces: bool = False,
+    remove_hidden_geometry: bool = False,
+) -> dict:
+    """Optimize the SketchUp model for production rendering."""
+    from sketchup_tools import PrepareSceneInput, prepare_scene_for_rendering
+    return prepare_scene_for_rendering(PrepareSceneInput(
+        purge_unused=purge_unused,
+        fix_reversed_faces=fix_reversed_faces,
+        remove_hidden_geometry=remove_hidden_geometry,
+    ))
+
+
+@mcp.tool()
+def sketchup_analyze_render_setup() -> dict:
+    """Inspect the V-Ray rendering setup in the current SketchUp scene."""
+    from sketchup_tools import AnalyzeRenderSetupInput, analyze_render_setup
+    return analyze_render_setup(AnalyzeRenderSetupInput())
+
+
+@mcp.tool()
+def sketchup_optimize_render_setup(goals: str = "") -> dict:
+    """Generate V-Ray render setup recommendations based on current scene and stated goals."""
+    from sketchup_tools import OptimizeRenderSetupInput, optimize_render_setup
+    return optimize_render_setup(OptimizeRenderSetupInput(goals=goals))
+
+
+@mcp.tool()
+def sketchup_material_assistant(instruction: str, material_name: str | None = None) -> dict:
+    """Apply a natural-language material change to the open SketchUp model."""
+    from sketchup_tools import MaterialAssistantInput, material_assistant
+    return material_assistant(MaterialAssistantInput(instruction=instruction, material_name=material_name))
+
+
+@mcp.tool()
+def sketchup_create_vray_material(description: str, material_name: str | None = None) -> dict:
+    """Generate a complete physically-based V-Ray material from a natural language description."""
+    from sketchup_tools import CreateVRayMaterialInput, create_vray_material
+    return create_vray_material(CreateVRayMaterialInput(description=description, material_name=material_name))
+
+
+@mcp.tool()
+def sketchup_lighting_assistant(instruction: str) -> dict:
+    """Analyze scene lighting and provide targeted improvement recommendations."""
+    from sketchup_tools import LightingAssistantInput, lighting_assistant
+    return lighting_assistant(LightingAssistantInput(instruction=instruction))
+
+
+@mcp.tool()
+def sketchup_render_diagnostics(issue: str) -> dict:
+    """Diagnose a V-Ray rendering issue and provide specific fix recommendations."""
+    from sketchup_tools import RenderDiagnosticsInput, render_diagnostics
+    return render_diagnostics(RenderDiagnosticsInput(issue=issue))
+
+
+@mcp.tool()
+def sketchup_texture_management(action: str = "report") -> dict:
+    """Audit scene textures: find missing files, duplicates, generate a usage report."""
+    from sketchup_tools import TextureManagementInput, texture_management
+    return texture_management(TextureManagementInput(action=action))
+
+
+@mcp.tool()
+def sketchup_generate_scene_report() -> dict:
+    """Generate a complete scene report: stats, rendering readiness, materials, lighting, issues."""
+    from sketchup_tools import GenerateSceneReportInput, generate_scene_report
+    return generate_scene_report(GenerateSceneReportInput())
+
+
+# ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
 if __name__ == "__main__":

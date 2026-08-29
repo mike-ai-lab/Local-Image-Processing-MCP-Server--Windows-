@@ -1,0 +1,5 @@
+content = open('BgRemover/index.html', encoding='utf-8').read()
+print('RefineMask count:', content.count('RefineMask'))
+print('rmPanel count:', content.count('id="rmPanel"'))
+print('rmDivider count:', content.count('rmDivider'))
+print('Total lines:', content.count('\n'))

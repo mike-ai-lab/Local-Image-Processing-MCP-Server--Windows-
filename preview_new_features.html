@@ -1,0 +1,1348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Preview — New Features</title>
+<style>
+/* ── reuse existing design tokens ── */
+:root {
+  --bg: #0a0b0f;
+  --surface: #111318;
+  --surface2: #181b22;
+  --surface3: #1e2230;
+  --border: #252936;
+  --border2: #2e3345;
+  --text: #e8eaf0;
+  --muted: #6b7280;
+  --muted2: #9ca3af;
+  --accent: #6366f1;
+  --accent-glow: #6366f140;
+  --accent2: #8b5cf6;
+  --green: #10b981;
+  --red: #ef4444;
+  --yellow: #f59e0b;
+  --sidebar-w: 340px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 13px/1.5 'Inter', 'Segoe UI', system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+
+/* ── Top bar ── */
+.topbar {
+  height: 52px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 20px;
+  gap: 16px;
+  flex-shrink: 0;
+  z-index: 10;
+}
+.logo {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  background: linear-gradient(135deg, #a5b4fc, #818cf8);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.topbar-sep { width: 1px; height: 24px; background: var(--border2); }
+.topbar-spacer { flex: 1; }
+.health-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 6px var(--green);
+}
+
+/* ── Main layout ── */
+.body { display: flex; flex: 1; overflow: hidden; }
+
+/* ── Sidebar ── */
+.sidebar {
+  width: var(--sidebar-w);
+  flex-shrink: 0;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.sidebar::-webkit-scrollbar { width: 4px; }
+.sidebar::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
+
+/* ── Tabs ── */
+.pipe-tabs {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  background: var(--surface);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+.pipe-tab {
+  padding: 10px 2px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--muted);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  transition: .15s;
+  letter-spacing: .03em;
+  white-space: nowrap;
+  text-align: center;
+  text-transform: uppercase;
+}
+.pipe-tab:hover { color: var(--muted2); }
+.pipe-tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+/* ── Panel pages ── */
+.pipe-page { display: none; padding: 16px; flex-direction: column; gap: 16px; }
+.pipe-page.active { display: flex; }
+
+/* ── Shared components ── */
+.sec { display: flex; flex-direction: column; gap: 10px; }
+.sec-head {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.divider { height: 1px; background: var(--border); margin: 2px 0; }
+
+.row { display: flex; flex-direction: column; gap: 5px; }
+.row-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted2);
+}
+.row-label b { color: var(--text); font-weight: 600; }
+
+input[type=range] {
+  -webkit-appearance: none;
+  width: 100%;
+  height: 4px;
+  background: var(--border2);
+  border-radius: 4px;
+  accent-color: var(--accent);
+}
+input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+  border: 2px solid var(--bg);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+select.ctrl, input.ctrl, textarea.ctrl {
+  width: 100%;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+select.ctrl { appearance: none; -webkit-appearance: none; cursor: pointer; }
+select.ctrl:focus, input.ctrl:focus, textarea.ctrl:focus {
+  outline: none; border-color: var(--accent);
+}
+textarea.ctrl { resize: vertical; font-family: inherit; }
+
+.toggle-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.toggle-btn {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 7px 8px;
+  font-size: 11px;
+  color: var(--muted2);
+  text-align: left;
+  transition: .13s;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.toggle-btn:hover { border-color: var(--border2); color: var(--text); }
+.toggle-btn.on { border-color: var(--accent); color: var(--accent); background: var(--accent-glow); }
+
+.run-btn {
+  width: 100%;
+  padding: 11px;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  border: none;
+  border-radius: 9px;
+  font-weight: 700;
+  font-size: 13px;
+  color: #fff;
+  transition: .15s;
+}
+.run-btn:disabled { opacity: .35; cursor: not-allowed; }
+.run-btn:not(:disabled):hover { filter: brightness(1.1); transform: translateY(-1px); }
+
+.sec-btn {
+  width: 100%;
+  padding: 9px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--muted2);
+  transition: .13s;
+}
+.sec-btn:hover:not(:disabled) { border-color: var(--border2); color: var(--text); }
+.sec-btn:disabled { opacity: .3; cursor: not-allowed; }
+
+.progress-wrap { display: flex; flex-direction: column; gap: 5px; }
+.progress-bar { height: 3px; background: var(--border2); border-radius: 3px; overflow: hidden; }
+.progress-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent2)); transition: .4s; }
+.status-line { font-size: 11px; color: var(--muted); min-height: 16px; }
+.status-line.ok  { color: var(--green); }
+.status-line.err { color: var(--red); }
+
+/* ── Preview area ── */
+.preview-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+.preview-toolbar {
+  height: 44px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 8px;
+  flex-shrink: 0;
+  background: var(--surface);
+}
+.pt-spacer { flex: 1; }
+.pt-label { font-size: 11px; color: var(--muted); }
+.view-toggle {
+  display: flex;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  overflow: hidden;
+}
+.view-btn {
+  padding: 5px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  background: none;
+  border: none;
+  color: var(--muted);
+  transition: .13s;
+}
+.view-btn.active { background: var(--accent); color: #fff; }
+
+/* Viewport */
+.viewport {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background: repeating-conic-gradient(#14161d 0 25%, #0f1117 0 50%) 50% / 20px 20px;
+}
+.empty-state {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  pointer-events: none;
+}
+.empty-icon { font-size: 40px; opacity: .2; }
+.empty-title { font-size: 15px; color: var(--muted2); font-weight: 600; }
+.empty-sub { font-size: 12px; color: var(--muted); }
+.result-img {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%, -50%);
+  max-width: 92%; max-height: 92%;
+  object-fit: contain;
+  border-radius: 4px;
+  box-shadow: 0 8px 40px rgba(0,0,0,.6);
+  display: none;
+}
+
+/* info bar */
+.info-bar {
+  height: 28px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  gap: 20px;
+  flex-shrink: 0;
+  background: var(--surface);
+}
+.info-item { font-size: 11px; color: var(--muted); }
+.info-item b { color: var(--muted2); font-weight: 500; }
+
+/* ══════════════════════════════════════════════════
+   NEW FEATURE 1 — TEXT-TO-IMAGE (Generate) tab
+   ══════════════════════════════════════════════════ */
+
+/* Model card grid */
+.gen-model-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.gen-model-card {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 10px 10px 8px;
+  cursor: pointer;
+  transition: .13s;
+}
+.gen-model-card:hover { border-color: var(--border2); }
+.gen-model-card.active { border-color: var(--accent); background: var(--accent-glow); }
+.gen-model-card .mc-name {
+  font-size: 11px;
+  font-weight: 700;
+  display: block;
+  margin-bottom: 2px;
+}
+.gen-model-card .mc-desc {
+  font-size: 10px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.gen-model-card .mc-badge {
+  display: inline-block;
+  margin-top: 5px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+.mc-badge.local  { background: #10b98120; color: var(--green); }
+.mc-badge.cloud  { background: #6366f120; color: var(--accent); }
+.mc-badge.soon   { background: #f59e0b20; color: var(--yellow); }
+
+/* Aspect ratio pills */
+.ar-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.ar-btn {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted2);
+  cursor: pointer;
+  transition: .12s;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 52px;
+}
+.ar-btn:hover { border-color: var(--border2); color: var(--text); }
+.ar-btn.active { border-color: var(--accent); color: var(--accent); background: var(--accent-glow); }
+.ar-btn .ar-ratio { font-size: 9px; color: inherit; opacity: .7; }
+
+/* Style preset chips */
+.style-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+.style-chip {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 4px 11px;
+  font-size: 11px;
+  color: var(--muted2);
+  cursor: pointer;
+  transition: .12s;
+}
+.style-chip:hover { border-color: var(--border2); color: var(--text); }
+.style-chip.active { border-color: var(--accent); color: var(--accent); background: var(--accent-glow); }
+
+/* Seed row */
+.seed-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.seed-row input[type=number] {
+  flex: 1;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 7px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+.seed-row input[type=number]:focus { outline: none; border-color: var(--accent); }
+.seed-row button {
+  padding: 7px 10px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 11px;
+  color: var(--muted2);
+  transition: .12s;
+  flex-shrink: 0;
+}
+.seed-row button:hover { border-color: var(--border2); color: var(--text); }
+
+/* Image+Text (img2img) drop zone */
+.ref-drop {
+  border: 1.5px dashed var(--border2);
+  border-radius: 9px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: .13s;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+.ref-drop:hover, .ref-drop.over {
+  border-color: var(--accent);
+  background: var(--accent-glow);
+}
+.ref-drop input { display: none; }
+.ref-drop-icon { font-size: 22px; opacity: .35; }
+.ref-drop-label { font-size: 12px; color: var(--muted2); }
+.ref-drop-sub { font-size: 10px; color: var(--muted); }
+.ref-preview {
+  width: 100%;
+  max-height: 90px;
+  object-fit: cover;
+  border-radius: 6px;
+  display: none;
+  margin-top: 4px;
+}
+.ref-clear {
+  display: none;
+  position: absolute;
+  top: 6px; right: 6px;
+  background: rgba(0,0,0,.6);
+  border: none;
+  color: #fff;
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+/* Strength control (img2img) */
+#i2iStrengthRow { display: none; }
+
+/* Generation count */
+.count-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.count-btn {
+  width: 28px; height: 28px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 16px;
+  color: var(--muted2);
+  display: flex; align-items: center; justify-content: center;
+  transition: .12s;
+}
+.count-btn:hover { border-color: var(--border2); color: var(--text); }
+.count-display {
+  flex: 1;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+/* Generated image grid */
+.gen-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 4px;
+}
+.gen-thumb {
+  position: relative;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: .13s;
+  aspect-ratio: 1;
+  background: var(--surface2);
+}
+.gen-thumb:hover { border-color: var(--accent); }
+.gen-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gen-thumb-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(0deg, rgba(0,0,0,.7) 0%, transparent 50%);
+  opacity: 0;
+  transition: .13s;
+  display: flex;
+  align-items: flex-end;
+  padding: 6px;
+  gap: 4px;
+}
+.gen-thumb:hover .gen-thumb-overlay { opacity: 1; }
+.gen-thumb-action {
+  flex: 1;
+  padding: 4px 6px;
+  background: rgba(255,255,255,.12);
+  border: 1px solid rgba(255,255,255,.2);
+  border-radius: 5px;
+  font-size: 10px;
+  color: #fff;
+  text-align: center;
+  cursor: pointer;
+  transition: .12s;
+  backdrop-filter: blur(4px);
+}
+.gen-thumb-action:hover { background: rgba(255,255,255,.22); }
+
+/* ══════════════════════════════════════════════════
+   NEW FEATURE 2 — SYSTEM USAGE WIDGET
+   Floating overlay in the preview area bottom-right
+   ══════════════════════════════════════════════════ */
+
+#sysWidget {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  z-index: 20;
+  background: rgba(10, 11, 15, 0.88);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--border2);
+  border-radius: 10px;
+  padding: 10px 13px;
+  min-width: 190px;
+  font-size: 11px;
+  box-shadow: 0 4px 24px rgba(0,0,0,.5);
+  transition: opacity .2s;
+  user-select: none;
+}
+#sysWidget.collapsed { min-width: 0; padding: 7px 10px; }
+
+.sw-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+  gap: 10px;
+}
+.sw-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--muted2);
+}
+.sw-toggle {
+  background: none;
+  border: none;
+  color: var(--muted);
+  font-size: 11px;
+  padding: 0;
+  cursor: pointer;
+  transition: color .12s;
+  line-height: 1;
+}
+.sw-toggle:hover { color: var(--text); }
+
+.sw-collapsed-content { display: none; }
+#sysWidget.collapsed .sw-collapsed-content { display: flex; align-items: center; gap: 6px; }
+#sysWidget.collapsed .sw-metrics { display: none; }
+#sysWidget.collapsed .sw-header { margin-bottom: 0; }
+
+/* Each metric row */
+.sw-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 7px;
+}
+.sw-metric:last-child { margin-bottom: 0; }
+.sw-metric-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.sw-metric-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted2);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.sw-metric-val {
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+.sw-bar {
+  height: 3px;
+  background: var(--border2);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.sw-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width .5s ease;
+}
+/* Color-coded fills */
+.sw-fill.gpu  { background: linear-gradient(90deg, #6366f1, #8b5cf6); }
+.sw-fill.vram { background: linear-gradient(90deg, #8b5cf6, #a78bfa); }
+.sw-fill.cpu  { background: linear-gradient(90deg, #10b981, #34d399); }
+.sw-fill.ram  { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+/* Warning states */
+.sw-fill.high { background: linear-gradient(90deg, #ef4444, #f87171) !important; }
+.sw-fill.warn { background: linear-gradient(90deg, #f59e0b, #fbbf24) !important; }
+
+/* Dot indicator in collapsed mode */
+.sw-dot {
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 5px var(--green);
+  flex-shrink: 0;
+}
+.sw-dot.busy { background: var(--accent); box-shadow: 0 0 5px var(--accent); }
+.sw-dot.hot  { background: var(--red);    box-shadow: 0 0 5px var(--red); }
+
+.sw-collapsed-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--muted2);
+  white-space: nowrap;
+}
+
+/* VRAM detail */
+.sw-vram-detail {
+  font-size: 9px;
+  color: var(--muted);
+  margin-top: 1px;
+  text-align: right;
+}
+
+/* Temperature */
+.sw-temp {
+  font-size: 10px;
+  color: var(--muted);
+  padding: 2px 7px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+}
+.sw-temp.hot { color: var(--red); border-color: var(--red); }
+
+/* Separator inside widget */
+.sw-sep { height: 1px; background: var(--border); margin: 6px 0; }
+
+/* Processing pulse animation */
+@keyframes sw-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .4; }
+}
+.sw-processing { animation: sw-pulse 1.2s infinite; }
+</style>
+</head>
+<body>
+
+<!-- ── Top bar ── -->
+<header class="topbar">
+  <span class="logo">Image Studio</span>
+  <div class="topbar-sep"></div>
+  <span class="health-dot"></span>
+  <span style="font-size:11px;color:var(--muted2)">Connected</span>
+  <div class="topbar-sep"></div>
+  <span style="font-size:11px;color:var(--muted)">Preview — new features only</span>
+  <div class="topbar-spacer"></div>
+  <span style="font-size:11px;color:var(--muted)">Ctrl+V to paste · Drop anywhere</span>
+</header>
+
+<div class="body">
+
+<!-- ── Sidebar ── -->
+<aside class="sidebar">
+
+  <!-- Tabs — 6 columns now (new: Generate) -->
+  <div class="pipe-tabs">
+    <button class="pipe-tab" data-tab="rembg">BG Rem</button>
+    <button class="pipe-tab" data-tab="enhance">Enh</button>
+    <button class="pipe-tab" data-tab="inpaint">Fill</button>
+    <button class="pipe-tab active" data-tab="generate">Gen</button>
+    <button class="pipe-tab" data-tab="nvidia">NVID</button>
+    <button class="pipe-tab" data-tab="export">Exp</button>
+  </div>
+
+  <!-- ── EXISTING tabs (stubbed) ── -->
+  <div class="pipe-page" id="tab-rembg">
+    <div style="font-size:12px;color:var(--muted);padding:16px 4px">← BG Remove (unchanged)</div>
+  </div>
+  <div class="pipe-page" id="tab-enhance">
+    <div style="font-size:12px;color:var(--muted);padding:16px 4px">← Enhance (unchanged)</div>
+  </div>
+  <div class="pipe-page" id="tab-inpaint">
+    <div style="font-size:12px;color:var(--muted);padding:16px 4px">← Remove/Fill (unchanged)</div>
+  </div>
+  <div class="pipe-page" id="tab-nvidia">
+    <div style="font-size:12px;color:var(--muted);padding:16px 4px">← NVIDIA AI (unchanged)</div>
+  </div>
+  <div class="pipe-page" id="tab-export">
+    <div style="font-size:12px;color:var(--muted);padding:16px 4px">← Export (unchanged)</div>
+  </div>
+
+  <!-- ══════════════════════════════════════════════
+       NEW — Generate tab
+       ══════════════════════════════════════════════ -->
+  <div class="pipe-page active" id="tab-generate">
+
+    <!-- Model selector -->
+    <div class="sec">
+      <div class="sec-head">Model</div>
+      <div class="gen-model-grid">
+
+        <div class="gen-model-card active" data-model="flux-fill-local" onclick="selectGenModel(this)">
+          <span class="mc-name">FLUX.1 Fill-dev</span>
+          <span class="mc-desc">Best quality inpaint + gen. Runs on NVIDIA GPU.</span>
+          <span class="mc-badge local">⚡ LOCAL</span>
+        </div>
+
+        <div class="gen-model-card" data-model="flux-dev-hf" onclick="selectGenModel(this)">
+          <span class="mc-name">FLUX.1 dev</span>
+          <span class="mc-desc">Full text-to-image. Highest quality.</span>
+          <span class="mc-badge cloud">☁ HF API</span>
+        </div>
+
+        <div class="gen-model-card" data-model="flux-schnell-hf" onclick="selectGenModel(this)">
+          <span class="mc-name">FLUX.1 schnell</span>
+          <span class="mc-desc">4-step fast generation. Apache 2.0.</span>
+          <span class="mc-badge cloud">☁ HF API</span>
+        </div>
+
+        <div class="gen-model-card" data-model="sdxl-hf" onclick="selectGenModel(this)">
+          <span class="mc-name">SDXL</span>
+          <span class="mc-desc">Stable Diffusion XL. Versatile, fast.</span>
+          <span class="mc-badge cloud">☁ HF API</span>
+        </div>
+
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Mode: Text-to-Image vs Image+Text -->
+    <div class="sec">
+      <div class="sec-head">Mode</div>
+      <div class="toggle-row">
+        <button class="toggle-btn on" id="modeT2I" onclick="setGenMode('t2i')">✦ Text to Image</button>
+        <button class="toggle-btn" id="modeI2I" onclick="setGenMode('i2i')">⊞ Image + Text</button>
+      </div>
+    </div>
+
+    <!-- Reference image (img2img) -->
+    <div class="sec" id="refImgSec" style="display:none">
+      <div class="sec-head">Reference Image</div>
+      <div class="ref-drop" id="refDrop" onclick="document.getElementById('refFileInput').click()">
+        <input type="file" id="refFileInput" accept="image/*" onchange="loadRefImg(this)">
+        <span class="ref-drop-icon">🖼</span>
+        <span class="ref-drop-label">Drop or click to load reference</span>
+        <span class="ref-drop-sub">Used as starting point for generation</span>
+        <img id="refPreview" class="ref-preview" src="" alt="">
+        <button class="ref-clear" id="refClear" onclick="clearRefImg(event)">✕ Clear</button>
+      </div>
+      <div class="row" id="i2iStrengthRow">
+        <div class="row-label"><span>Strength</span><b id="i2iStrV">0.75</b></div>
+        <input type="range" id="i2iStr" min="0.1" max="1" step="0.05" value="0.75"
+               oninput="document.getElementById('i2iStrV').textContent=this.value">
+        <div style="font-size:10px;color:var(--muted)">1.0 = ignore ref, 0.3 = keep structure</div>
+      </div>
+    </div>
+
+    <div class="divider" id="refDivider" style="display:none"></div>
+
+    <!-- Prompt -->
+    <div class="sec">
+      <div class="sec-head">Prompt</div>
+      <textarea class="ctrl" id="genPrompt" rows="3"
+        placeholder="Describe what you want to generate…&#10;e.g. modern living room with concrete walls, afternoon light"></textarea>
+      <textarea class="ctrl" id="genNegPrompt" rows="2"
+        placeholder="Negative prompt (optional)&#10;e.g. blur, distorted, low quality"
+        style="opacity:.7;margin-top:4px"></textarea>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Style presets -->
+    <div class="sec">
+      <div class="sec-head">Style Preset <span style="color:var(--muted);font-weight:400;text-transform:none;letter-spacing:0">(appended to prompt)</span></div>
+      <div class="style-grid">
+        <span class="style-chip active" data-style="" onclick="selectStyle(this)">None</span>
+        <span class="style-chip" data-style="photorealistic, 8k, sharp details" onclick="selectStyle(this)">Photo</span>
+        <span class="style-chip" data-style="architectural visualization, V-Ray render, professional lighting" onclick="selectStyle(this)">Arch Viz</span>
+        <span class="style-chip" data-style="interior design render, warm lighting, ultra detailed" onclick="selectStyle(this)">Interior</span>
+        <span class="style-chip" data-style="cinematic, film grain, anamorphic lens, moody" onclick="selectStyle(this)">Cinematic</span>
+        <span class="style-chip" data-style="concept art, detailed illustration, trending on artstation" onclick="selectStyle(this)">Concept</span>
+        <span class="style-chip" data-style="product photography, studio lighting, white background" onclick="selectStyle(this)">Product</span>
+        <span class="style-chip" data-style="minimalist, clean, modern design" onclick="selectStyle(this)">Minimal</span>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Aspect ratio -->
+    <div class="sec">
+      <div class="sec-head">Aspect Ratio</div>
+      <div class="ar-grid">
+        <button class="ar-btn" data-ar="1:1" data-w="1024" data-h="1024" onclick="selectAR(this)">
+          ▣<span class="ar-ratio">1:1</span>
+        </button>
+        <button class="ar-btn active" data-ar="16:9" data-w="1360" data-h="768" onclick="selectAR(this)">
+          ▬<span class="ar-ratio">16:9</span>
+        </button>
+        <button class="ar-btn" data-ar="4:3" data-w="1152" data-h="896" onclick="selectAR(this)">
+          ▭<span class="ar-ratio">4:3</span>
+        </button>
+        <button class="ar-btn" data-ar="9:16" data-w="768" data-h="1360" onclick="selectAR(this)">
+          ▮<span class="ar-ratio">9:16</span>
+        </button>
+        <button class="ar-btn" data-ar="3:2" data-w="1216" data-h="832" onclick="selectAR(this)">
+          ◫<span class="ar-ratio">3:2</span>
+        </button>
+        <button class="ar-btn" data-ar="2:3" data-w="832" data-h="1216" onclick="selectAR(this)">
+          ◧<span class="ar-ratio">2:3</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Steps / guidance / seed -->
+    <div class="sec">
+      <div class="sec-head">Parameters</div>
+
+      <div class="row">
+        <div class="row-label"><span>Steps</span><b id="stepsV">28</b></div>
+        <input type="range" id="genSteps" min="4" max="50" value="28"
+               oninput="document.getElementById('stepsV').textContent=this.value">
+      </div>
+
+      <div class="row">
+        <div class="row-label"><span>Guidance</span><b id="guidanceV">7.5</b></div>
+        <input type="range" id="genGuidance" min="1" max="20" step="0.5" value="7.5"
+               oninput="document.getElementById('guidanceV').textContent=this.value">
+      </div>
+
+      <div class="row">
+        <div class="row-label"><span>Seed</span></div>
+        <div class="seed-row">
+          <input type="number" id="genSeed" placeholder="Random" min="0" max="2147483647">
+          <button onclick="randomSeed()" title="Random seed">🎲</button>
+        </div>
+      </div>
+
+      <!-- Count -->
+      <div class="row">
+        <div class="row-label"><span>Count</span></div>
+        <div class="count-row">
+          <button class="count-btn" onclick="adjustCount(-1)">−</button>
+          <div class="count-display"><span id="genCountVal">1</span> image<span id="genCountS"></span></div>
+          <button class="count-btn" onclick="adjustCount(1)">+</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- Run -->
+    <div class="sec">
+      <div class="progress-wrap">
+        <div class="progress-bar"><div class="progress-fill" id="genBar"></div></div>
+        <div class="status-line" id="genStatus">Ready</div>
+      </div>
+      <button class="run-btn" id="btnGenerate" onclick="runGenerate()">✦ Generate</button>
+    </div>
+
+    <!-- Results grid -->
+    <div class="sec" id="genResultsSec" style="display:none">
+      <div class="sec-head">Results</div>
+      <div class="gen-grid" id="genGrid"></div>
+    </div>
+
+  </div>
+  <!-- end tab-generate -->
+
+</aside>
+
+<!-- ── Preview area ── -->
+<section class="preview-area">
+
+  <div class="preview-toolbar">
+    <div class="view-toggle">
+      <button class="view-btn active">Original</button>
+      <button class="view-btn">Result</button>
+      <button class="view-btn">Compare</button>
+    </div>
+    <div class="pt-spacer"></div>
+    <span class="pt-label" id="viewLabel">No image loaded</span>
+  </div>
+
+  <div class="viewport" id="viewport">
+
+    <!-- Empty state -->
+    <div class="empty-state" id="emptyState">
+      <div class="empty-icon">✦</div>
+      <div class="empty-title">Generate tab active</div>
+      <div class="empty-sub">Write a prompt and hit Generate — results appear here</div>
+    </div>
+
+    <!-- Result image -->
+    <img class="result-img" id="resultImg" src="" alt="">
+
+    <!-- ══════════════════════════════════════════
+         SYSTEM USAGE WIDGET
+         (floating, always visible in preview area)
+         ══════════════════════════════════════════ -->
+    <div id="sysWidget">
+
+      <div class="sw-header">
+        <span class="sw-title">System Usage</span>
+        <!-- collapsed mini view -->
+        <div class="sw-collapsed-content">
+          <div class="sw-dot" id="swDot"></div>
+          <span class="sw-collapsed-label" id="swCollapsedLabel">GPU 0%</span>
+        </div>
+        <button class="sw-toggle" id="swToggleBtn" onclick="toggleWidget()" title="Collapse">▾</button>
+      </div>
+
+      <div class="sw-metrics" id="swMetrics">
+
+        <!-- GPU Util -->
+        <div class="sw-metric">
+          <div class="sw-metric-head">
+            <span class="sw-metric-label">
+              <span>⚡</span> GPU Util
+              <span class="sw-temp" id="swTempBadge">37°C</span>
+            </span>
+            <span class="sw-metric-val" id="swGpuVal">0%</span>
+          </div>
+          <div class="sw-bar"><div class="sw-fill gpu" id="swGpuBar" style="width:0%"></div></div>
+        </div>
+
+        <!-- VRAM -->
+        <div class="sw-metric">
+          <div class="sw-metric-head">
+            <span class="sw-metric-label"><span>💾</span> VRAM</span>
+            <span class="sw-metric-val" id="swVramVal">0 GB</span>
+          </div>
+          <div class="sw-bar"><div class="sw-fill vram" id="swVramBar" style="width:0%"></div></div>
+          <div class="sw-vram-detail" id="swVramDetail">— / 12.2 GB</div>
+        </div>
+
+        <div class="sw-sep"></div>
+
+        <!-- CPU -->
+        <div class="sw-metric">
+          <div class="sw-metric-head">
+            <span class="sw-metric-label"><span>🖥</span> CPU</span>
+            <span class="sw-metric-val" id="swCpuVal">0%</span>
+          </div>
+          <div class="sw-bar"><div class="sw-fill cpu" id="swCpuBar" style="width:0%"></div></div>
+        </div>
+
+        <!-- RAM -->
+        <div class="sw-metric">
+          <div class="sw-metric-head">
+            <span class="sw-metric-label"><span>📊</span> RAM</span>
+            <span class="sw-metric-val" id="swRamVal">0 GB</span>
+          </div>
+          <div class="sw-bar"><div class="sw-fill ram" id="swRamBar" style="width:0%"></div></div>
+          <div class="sw-vram-detail" id="swRamDetail">— / 64 GB</div>
+        </div>
+
+        <!-- Power -->
+        <div class="sw-sep"></div>
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span style="font-size:10px;color:var(--muted)">Power draw</span>
+          <span style="font-size:11px;font-weight:700;color:var(--text)" id="swPowerVal">— W</span>
+        </div>
+
+      </div>
+      <!-- /sw-metrics -->
+
+    </div>
+    <!-- /sysWidget -->
+
+  </div>
+  <!-- /viewport -->
+
+  <div class="info-bar">
+    <span class="info-item"><b>Model:</b> <span id="infoModel">—</span></span>
+    <span class="info-item"><b>Size:</b> <span id="infoSize">—</span></span>
+    <span class="info-item"><b>Seed:</b> <span id="infoSeed">—</span></span>
+    <span class="info-item" id="infoTime" style="display:none"><b>Time:</b> <span id="infoTimeVal">—</span></span>
+  </div>
+
+</section>
+
+</div><!-- /body -->
+
+<script>
+'use strict';
+
+// ── Tab switching ────────────────────────────────────────────────────────────
+document.querySelectorAll('.pipe-tab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.pipe-tab').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.pipe-page').forEach(p => p.classList.remove('active'));
+    btn.classList.add('active');
+    const page = document.getElementById('tab-' + btn.dataset.tab);
+    if (page) page.classList.add('active');
+  });
+});
+
+// ── Generate tab state ───────────────────────────────────────────────────────
+let genMode     = 't2i';   // 't2i' | 'i2i'
+let genModel    = 'flux-fill-local';
+let genStyle    = '';
+let genAR       = { w: 1360, h: 768, label: '16:9' };
+let genCount    = 1;
+let refImgData  = null;   // base64 of reference image
+
+function selectGenModel(card) {
+  document.querySelectorAll('.gen-model-card').forEach(c => c.classList.remove('active'));
+  card.classList.add('active');
+  genModel = card.dataset.model;
+  // Local models can do img2img natively; HF API models also support it
+  document.getElementById('infoModel').textContent = card.querySelector('.mc-name').textContent;
+}
+
+function setGenMode(mode) {
+  genMode = mode;
+  const t2i = document.getElementById('modeT2I');
+  const i2i = document.getElementById('modeI2I');
+  const refSec = document.getElementById('refImgSec');
+  const refDiv = document.getElementById('refDivider');
+  if (mode === 'i2i') {
+    t2i.classList.remove('on'); i2i.classList.add('on');
+    refSec.style.display = 'flex';
+    refDiv.style.display = 'block';
+  } else {
+    i2i.classList.remove('on'); t2i.classList.add('on');
+    refSec.style.display = 'none';
+    refDiv.style.display = 'none';
+  }
+}
+
+function selectStyle(chip) {
+  document.querySelectorAll('.style-chip').forEach(c => c.classList.remove('active'));
+  chip.classList.add('active');
+  genStyle = chip.dataset.style;
+}
+
+function selectAR(btn) {
+  document.querySelectorAll('.ar-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  genAR = { w: parseInt(btn.dataset.w), h: parseInt(btn.dataset.h), label: btn.dataset.ar };
+  document.getElementById('infoSize').textContent = `${genAR.w} × ${genAR.h}`;
+}
+
+function randomSeed() {
+  document.getElementById('genSeed').value = Math.floor(Math.random() * 2147483647);
+}
+
+function adjustCount(delta) {
+  genCount = Math.max(1, Math.min(8, genCount + delta));
+  document.getElementById('genCountVal').textContent = genCount;
+  document.getElementById('genCountS').textContent   = genCount > 1 ? 's' : '';
+}
+
+function loadRefImg(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    refImgData = e.target.result;
+    const preview = document.getElementById('refPreview');
+    const clear   = document.getElementById('refClear');
+    const drop    = document.getElementById('refDrop');
+    preview.src   = refImgData;
+    preview.style.display = 'block';
+    clear.style.display   = 'block';
+    drop.querySelector('.ref-drop-icon').style.display  = 'none';
+    drop.querySelector('.ref-drop-label').style.display = 'none';
+    drop.querySelector('.ref-drop-sub').style.display   = 'none';
+    document.getElementById('i2iStrengthRow').style.display = 'flex';
+  };
+  reader.readAsDataURL(file);
+}
+
+function clearRefImg(e) {
+  e.stopPropagation();
+  refImgData = null;
+  const drop = document.getElementById('refDrop');
+  document.getElementById('refPreview').style.display = 'none';
+  document.getElementById('refClear').style.display   = 'none';
+  drop.querySelector('.ref-drop-icon').style.display  = '';
+  drop.querySelector('.ref-drop-label').style.display = '';
+  drop.querySelector('.ref-drop-sub').style.display   = '';
+  document.getElementById('i2iStrengthRow').style.display = 'none';
+  document.getElementById('refFileInput').value = '';
+}
+
+// ── Simulated generate (demo — real version hits /api/generate) ──────────────
+function runGenerate() {
+  const prompt = document.getElementById('genPrompt').value.trim();
+  if (!prompt) {
+    setGenStatus('Write a prompt first.', 'err');
+    return;
+  }
+  const fullPrompt = genStyle ? `${prompt}, ${genStyle}` : prompt;
+  const btn = document.getElementById('btnGenerate');
+  btn.disabled = true;
+  setGenStatus('Sending to model…', '');
+  animateBar('genBar', 0, 30, 800);
+
+  // ── In the real app this will POST to /api/generate ──
+  // For preview: simulate a 2.5s response then show a placeholder result
+  setTimeout(() => {
+    animateBar('genBar', 30, 85, 1500);
+    setGenStatus('Generating…', '');
+  }, 800);
+
+  setTimeout(() => {
+    animateBar('genBar', 85, 100, 400);
+    setGenStatus(`✓ Done  (${genCount} image${genCount>1?'s':''})`, 'ok');
+    btn.disabled = false;
+
+    // Show demo result
+    const seed = document.getElementById('genSeed').value || Math.floor(Math.random()*9999);
+    document.getElementById('infoSeed').textContent  = seed;
+    document.getElementById('infoModel').textContent = genModel;
+    document.getElementById('infoSize').textContent  = `${genAR.w} × ${genAR.h}`;
+    document.getElementById('infoTime').style.display = '';
+    document.getElementById('infoTimeVal').textContent = '2.4s';
+
+    // Show placeholder in viewport
+    const ri = document.getElementById('resultImg');
+    // Use a gradient placeholder canvas
+    const cvs = Object.assign(document.createElement('canvas'), { width: genAR.w, height: genAR.h });
+    const ctx = cvs.getContext('2d');
+    const grd = ctx.createLinearGradient(0, 0, cvs.width, cvs.height);
+    grd.addColorStop(0, '#1e2230');
+    grd.addColorStop(1, '#111318');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, cvs.width, cvs.height);
+    ctx.fillStyle = 'rgba(99,102,241,0.08)';
+    ctx.fillRect(0, 0, cvs.width, cvs.height);
+    ctx.font = 'bold 16px Inter, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.2)';
+    ctx.textAlign = 'center';
+    ctx.fillText('[Result placeholder — API not connected]', cvs.width/2, cvs.height/2 - 10);
+    ctx.font = '12px Inter, sans-serif';
+    ctx.fillStyle = 'rgba(255,255,255,0.12)';
+    ctx.fillText(fullPrompt.slice(0,60) + (fullPrompt.length>60?'…':''), cvs.width/2, cvs.height/2 + 14);
+    ri.src = cvs.toDataURL();
+    ri.style.display = 'block';
+    document.getElementById('emptyState').style.display = 'none';
+
+    // Show in grid too (multi-count)
+    showGenGrid(cvs, genCount);
+
+  }, 2500);
+}
+
+function showGenGrid(cvs, count) {
+  const sec  = document.getElementById('genResultsSec');
+  const grid = document.getElementById('genGrid');
+  grid.innerHTML = '';
+  sec.style.display = 'flex';
+
+  for (let i = 0; i < count; i++) {
+    // Slightly vary each placeholder
+    const c2 = Object.assign(document.createElement('canvas'), { width: 200, height: 200 });
+    const g2 = c2.getContext('2d');
+    const gr = g2.createLinearGradient(0, 0, 200, 200);
+    gr.addColorStop(0, `hsl(${240 + i*15},30%,15%)`);
+    gr.addColorStop(1, `hsl(${260 + i*10},25%,10%)`);
+    g2.fillStyle = gr;
+    g2.fillRect(0, 0, 200, 200);
+    g2.font = 'bold 11px sans-serif';
+    g2.fillStyle = 'rgba(255,255,255,0.15)';
+    g2.textAlign = 'center';
+    g2.fillText(`Image ${i+1}`, 100, 100);
+
+    const thumb = document.createElement('div');
+    thumb.className = 'gen-thumb';
+    const img = document.createElement('img');
+    img.src = c2.toDataURL();
+    const overlay = document.createElement('div');
+    overlay.className = 'gen-thumb-overlay';
+    overlay.innerHTML = `
+      <button class="gen-thumb-action" onclick="setMain(this)">View</button>
+      <button class="gen-thumb-action">DL</button>
+      <button class="gen-thumb-action">Vary</button>
+    `;
+    thumb.append(img, overlay);
+    grid.appendChild(thumb);
+  }
+}
+
+function setMain(btn) {
+  const img = btn.closest('.gen-thumb').querySelector('img');
+  document.getElementById('resultImg').src = img.src;
+}
+
+function setGenStatus(msg, cls) {
+  const el = document.getElementById('genStatus');
+  el.textContent = msg;
+  el.className = 'status-line' + (cls ? ` ${cls}` : '');
+}
+
+function animateBar(id, from, to, dur) {
+  const el = document.getElementById(id);
+  const start = performance.now();
+  function step(now) {
+    const p = Math.min((now - start) / dur, 1);
+    el.style.width = (from + (to - from) * p) + '%';
+    if (p < 1) requestAnimationFrame(step);
+  }
+  requestAnimationFrame(step);
+}
+
+// ══════════════════════════════════════════════════════
+// SYSTEM USAGE WIDGET
+// ══════════════════════════════════════════════════════
+let swExpanded = true;
+
+function toggleWidget() {
+  const w   = document.getElementById('sysWidget');
+  const btn = document.getElementById('swToggleBtn');
+  swExpanded = !swExpanded;
+  w.classList.toggle('collapsed', !swExpanded);
+  btn.textContent = swExpanded ? '▾' : '▴';
+  btn.title = swExpanded ? 'Collapse' : 'Expand';
+}
+
+// Simulate stats (in real app: polls /api/nvidia/system_stats every 3s)
+function updateSystemStats(stats) {
+  const { gpu_util=0, vram_used_gb=0, vram_total_gb=12.2,
+          cpu_util=0, ram_used_gb=0, ram_total_gb=64,
+          gpu_temp=37, power_w=19 } = stats;
+
+  // GPU
+  const gpuPct = gpu_util;
+  document.getElementById('swGpuVal').textContent = `${gpuPct}%`;
+  setBar('swGpuBar', gpuPct, 'gpu');
+
+  // VRAM
+  const vramPct = (vram_used_gb / vram_total_gb) * 100;
+  document.getElementById('swVramVal').textContent = `${vram_used_gb.toFixed(1)} GB`;
+  document.getElementById('swVramDetail').textContent = `${vram_used_gb.toFixed(1)} / ${vram_total_gb.toFixed(1)} GB`;
+  setBar('swVramBar', vramPct, 'vram');
+
+  // CPU
+  document.getElementById('swCpuVal').textContent = `${cpu_util}%`;
+  setBar('swCpuBar', cpu_util, 'cpu');
+
+  // RAM
+  const ramPct = (ram_used_gb / ram_total_gb) * 100;
+  document.getElementById('swRamVal').textContent = `${ram_used_gb.toFixed(1)} GB`;
+  document.getElementById('swRamDetail').textContent = `${ram_used_gb.toFixed(1)} / ${ram_total_gb.toFixed(1)} GB`;
+  setBar('swRamBar', ramPct, 'ram');
+
+  // Temp
+  const tempEl = document.getElementById('swTempBadge');
+  tempEl.textContent = `${gpu_temp}°C`;
+  tempEl.className = `sw-temp${gpu_temp >= 80 ? ' hot' : ''}`;
+
+  // Power
+  document.getElementById('swPowerVal').textContent = `${power_w.toFixed(0)} W`;
+
+  // Dot + collapsed label
+  const dot = document.getElementById('swDot');
+  const col = document.getElementById('swCollapsedLabel');
+  if (gpu_util >= 60 || gpu_temp >= 80) {
+    dot.className = gpu_temp >= 80 ? 'sw-dot hot' : 'sw-dot busy';
+  } else {
+    dot.className = 'sw-dot';
+  }
+  col.textContent = `GPU ${gpuPct}% · ${vram_used_gb.toFixed(0)}G VRAM`;
+
+  // Pulse animation when GPU is active
+  const metrics = document.getElementById('swMetrics');
+  metrics.classList.toggle('sw-processing', gpu_util >= 15);
+}
+
+function setBar(id, pct, cls) {
+  const bar = document.getElementById(id);
+  bar.style.width = Math.min(pct, 100) + '%';
+  // Override color if critical
+  bar.className = `sw-fill ${pct >= 90 ? 'high' : pct >= 70 ? 'warn' : cls}`;
+}
+
+// ── Demo: cycle through realistic GPU states ─────────────────────────────────
+const demoStates = [
+  { gpu_util:0,  vram_used_gb:0.5,  vram_total_gb:12.2, cpu_util:8,  ram_used_gb:12.1, ram_total_gb:64, gpu_temp:37, power_w:19 },
+  { gpu_util:0,  vram_used_gb:7.6,  vram_total_gb:12.2, cpu_util:14, ram_used_gb:18.4, ram_total_gb:64, gpu_temp:44, power_w:28 },
+  { gpu_util:35, vram_used_gb:10.1, vram_total_gb:12.2, cpu_util:22, ram_used_gb:22.0, ram_total_gb:64, gpu_temp:58, power_w:95 },
+  { gpu_util:88, vram_used_gb:11.4, vram_total_gb:12.2, cpu_util:31, ram_used_gb:26.3, ram_total_gb:64, gpu_temp:72, power_w:190 },
+  { gpu_util:99, vram_used_gb:10.8, vram_total_gb:12.2, cpu_util:17, ram_used_gb:27.9, ram_total_gb:64, gpu_temp:77, power_w:220 },
+  { gpu_util:60, vram_used_gb:10.8, vram_total_gb:12.2, cpu_util:12, ram_used_gb:27.9, ram_total_gb:64, gpu_temp:71, power_w:160 },
+  { gpu_util:8,  vram_used_gb:7.6,  vram_total_gb:12.2, cpu_util:9,  ram_used_gb:22.1, ram_total_gb:64, gpu_temp:52, power_w:34 },
+  { gpu_util:0,  vram_used_gb:7.6,  vram_total_gb:12.2, cpu_util:8,  ram_used_gb:20.0, ram_total_gb:64, gpu_temp:47, power_w:17 },
+];
+let demoIdx = 0;
+
+setInterval(() => {
+  updateSystemStats(demoStates[demoIdx]);
+  demoIdx = (demoIdx + 1) % demoStates.length;
+}, 2000);
+
+// Init on load
+updateSystemStats(demoStates[0]);
+selectAR(document.querySelector('.ar-btn.active'));
+document.getElementById('infoModel').textContent = 'FLUX.1 Fill-dev';
+</script>
+</body>
+</html>

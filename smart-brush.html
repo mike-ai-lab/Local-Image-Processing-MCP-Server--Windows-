@@ -1,0 +1,1206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Select - AI Workspace</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    /* Custom dark workspace theme scrollbars & grid pattern */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1e1e24; }
+    ::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #52525b; }
+
+    .canvas-bg {
+      background-color: #121215;
+      background-image: 
+        linear-gradient(45deg, #1c1c22 25%, transparent 25%), 
+        linear-gradient(-45deg, #1c1c22 25%, transparent 25%), 
+        linear-gradient(45deg, transparent 75%, #1c1c22 75%), 
+        linear-gradient(-45deg, transparent 75%, #1c1c22 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+
+    /* Marching ants animation handled on canvas via requestAnimationFrame */
+
+    /* Range input styling */
+    input[type=range] {
+      accent-color: #3b82f6;
+    }
+
+    /* Brush cursor canvas */
+    #brushCursor {
+      position: fixed;
+      border: 1.5px solid rgba(255,255,255,0.85);
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 9999;
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.5);
+      transform: translate(-50%, -50%);
+      display: none;
+    }
+  </style>
+</head>
+<body class="bg-[#18181c] text-zinc-200 h-screen flex flex-col font-sans overflow-hidden select-none">
+
+  <!-- TOP MENU / NAVIGATION -->
+  <header class="h-13 bg-[#202026] border-b border-zinc-800 px-4 flex items-center justify-between z-20">
+    <div class="flex items-center space-x-3">
+      <div class="bg-gradient-to-tr from-blue-600 to-indigo-500 p-2 rounded-lg text-white font-bold shadow-lg shadow-blue-500/20">
+        <i data-lucide="wand-2" class="w-5 h-5"></i>
+      </div>
+      <div>
+        <h1 class="text-sm font-semibold tracking-wide text-white">SmartSelect Pro</h1>
+        <p class="text-[10px] text-zinc-400">Photoshop-Style Smart Brush & Masking Studio</p>
+      </div>
+    </div>
+
+    <!-- Quick Action Toolbar -->
+    <div class="flex items-center space-x-2">
+      <label for="imageLoader" class="flex items-center space-x-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-xs font-medium rounded-md cursor-pointer transition border border-zinc-700">
+        <i data-lucide="upload" class="w-4 h-4 text-blue-400"></i>
+        <span>Upload Image</span>
+      </label>
+      <input type="file" id="imageLoader" accept="image/*" class="hidden">
+
+      <button id="btnSample" class="px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-xs font-medium rounded-md transition border border-zinc-700 flex items-center space-x-1">
+        <i data-lucide="image" class="w-3.5 h-3.5 text-emerald-400"></i>
+        <span>Sample Image</span>
+      </button>
+
+      <div class="h-5 w-px bg-zinc-700 mx-1"></div>
+
+      <button id="btnExport" class="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium rounded-md transition shadow-md shadow-blue-600/30 flex items-center space-x-1.5">
+        <i data-lucide="download" class="w-4 h-4"></i>
+        <span>Export Cutout</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- CONTROL TOOLBAR (Sub-header) -->
+  <div class="h-11 bg-[#23232a] border-b border-zinc-800 px-4 flex items-center justify-between text-xs z-10">
+    <div class="flex items-center space-x-4">
+      <!-- Tool Modes -->
+      <div class="flex bg-zinc-900/80 p-1 rounded-md border border-zinc-700/60">
+        <button id="modeAdd" class="tool-mode-btn active px-2.5 py-1 rounded bg-blue-600 text-white font-medium flex items-center space-x-1" title="Add to Selection">
+          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+          <span>Add</span>
+        </button>
+        <button id="modeSubtract" class="tool-mode-btn px-2.5 py-1 rounded hover:bg-zinc-800 text-zinc-400 hover:text-white font-medium flex items-center space-x-1 ml-1" title="Subtract from Selection">
+          <i data-lucide="minus" class="w-3.5 h-3.5"></i>
+          <span>Subtract</span>
+        </button>
+      </div>
+
+      <!-- Brush Parameters -->
+      <div class="flex items-center space-x-3 bg-zinc-800/40 px-3 py-1 rounded border border-zinc-800">
+        <div class="flex items-center space-x-2">
+          <span class="text-zinc-400">Size:</span>
+          <input type="range" id="brushSize" min="5" max="120" value="35" class="w-20">
+          <span id="brushSizeVal" class="w-6 text-right font-mono text-blue-400">35px</span>
+        </div>
+
+        <div class="h-4 w-px bg-zinc-700"></div>
+
+        <div class="flex items-center space-x-2">
+          <span class="text-zinc-400" title="Color similarity tolerance for smart brush">Tolerance:</span>
+          <input type="range" id="tolerance" min="5" max="100" value="32" class="w-20">
+          <span id="toleranceVal" class="w-6 text-right font-mono text-blue-400">32</span>
+        </div>
+
+        <div class="h-4 w-px bg-zinc-700"></div>
+
+        <label class="flex items-center space-x-1.5 cursor-pointer text-zinc-300">
+          <input type="checkbox" id="chkContiguous" checked class="rounded bg-zinc-900 border-zinc-700 text-blue-600 focus:ring-0">
+          <span>Contiguous</span>
+        </label>
+      </div>
+
+      <!-- AI / Automatic Selection Options -->
+      <div class="flex items-center space-x-2">
+        <button id="btnAutoSubject" class="px-3 py-1 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white rounded font-medium flex items-center space-x-1.5 shadow-sm transition">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span>Select Subject</span>
+        </button>
+
+        <button id="btnAutoBackground" class="px-3 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded font-medium flex items-center space-x-1.5 border border-zinc-700 transition">
+          <i data-lucide="layers" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span>Select Background</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mask Display View Options -->
+    <div class="flex items-center space-x-3">
+      <span class="text-zinc-400">Overlay:</span>
+      <select id="overlayView" class="bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-xs text-zinc-200 focus:outline-none">
+        <option value="marching" selected>Marching Ants Only</option>
+        <option value="quickmask">Red Quick Mask</option>
+        <option value="blackout">Blackout Background</option>
+        <option value="cutout">Cutout Preview</option>
+      </select>
+    </div>
+  </div>
+
+  <!-- MAIN MAIN WORKSPACE (Tools Panel + Canvas + Properties Sidebar) -->
+  <div class="flex-1 flex overflow-hidden relative">
+
+    <!-- LEFT TOOLBAR -->
+    <aside class="w-12 bg-[#202026] border-r border-zinc-800 flex flex-col items-center py-3 space-y-3 z-10">
+      <button id="toolSmartBrush" class="tool-btn active p-2.5 rounded-lg bg-blue-600 text-white hover:bg-blue-500 transition" title="Smart Quick Selection Brush (Drag on subject)">
+        <i data-lucide="brush" class="w-5 h-5"></i>
+      </button>
+
+      <button id="toolMagicWand" class="tool-btn p-2.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition" title="Magic Wand (Click color region)">
+        <i data-lucide="wand" class="w-5 h-5"></i>
+      </button>
+
+      <button id="toolPan" class="tool-btn p-2.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition" title="Pan / Hand Tool">
+        <i data-lucide="hand" class="w-5 h-5"></i>
+      </button>
+
+      <div class="w-6 h-px bg-zinc-800"></div>
+
+      <button id="btnInvertMask" class="p-2.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition" title="Invert Selection (Ctrl+I)">
+        <i data-lucide="flip-horizontal" class="w-5 h-5"></i>
+      </button>
+
+      <button id="btnClearMask" class="p-2.5 rounded-lg text-zinc-400 hover:text-red-400 hover:bg-zinc-800 transition" title="Clear Selection">
+        <i data-lucide="trash-2" class="w-5 h-5"></i>
+      </button>
+    </aside>
+
+    <!-- CENTER CANVAS AREA -->
+    <main class="flex-1 canvas-bg relative flex items-center justify-center overflow-hidden cursor-crosshair" id="viewport">
+      
+      <!-- Placeholder Upload State -->
+      <div id="dropZone" class="flex flex-col items-center justify-center border-2 border-dashed border-zinc-700 hover:border-blue-500/60 p-10 rounded-2xl bg-zinc-900/60 backdrop-blur transition max-w-md text-center">
+        <div class="p-4 bg-zinc-800/80 rounded-full mb-4 text-blue-400">
+          <i data-lucide="image-plus" class="w-10 h-10"></i>
+        </div>
+        <h3 class="text-base font-medium text-white mb-1">Upload an image to start selection</h3>
+        <p class="text-xs text-zinc-400 mb-4">Drag and drop any photo here, or use the sample portrait to test the Photoshop-like Smart Brush.</p>
+        <button id="btnDropUpload" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold shadow-lg shadow-blue-500/20 transition">
+          Browse File
+        </button>
+      </div>
+
+      <!-- Canvas Container -->
+      <div id="canvasContainer" class="hidden relative shadow-2xl rounded overflow-hidden select-none">
+        <!-- Base Canvas: Holds image -->
+        <canvas id="baseCanvas" class="block"></canvas>
+        <!-- Overlay Canvas: Mask & Selection visualization -->
+        <canvas id="overlayCanvas" class="absolute top-0 left-0 pointer-events-none"></canvas>
+        <!-- Marching Ants Canvas -->
+        <canvas id="antsCanvas" class="absolute top-0 left-0 pointer-events-none"></canvas>
+      </div>
+
+      <!-- Zoom Controls Float -->
+      <div class="absolute bottom-4 left-16 bg-zinc-900/90 border border-zinc-800 backdrop-blur rounded-lg px-3 py-1.5 flex items-center space-x-3 text-xs text-zinc-300 shadow-xl">
+        <button id="btnZoomOut" class="hover:text-white"><i data-lucide="zoom-out" class="w-4 h-4"></i></button>
+        <span id="zoomVal" class="font-mono text-zinc-400 w-12 text-center">100%</span>
+        <button id="btnZoomIn" class="hover:text-white"><i data-lucide="zoom-in" class="w-4 h-4"></i></button>
+        <button id="btnZoomFit" class="hover:text-blue-400 text-[11px] font-medium pl-1 border-l border-zinc-700">Fit</button>
+      </div>
+
+      <!-- Processing Toast Overlay -->
+      <div id="loadingToast" class="hidden absolute top-6 bg-blue-600/90 text-white px-4 py-2 rounded-full backdrop-blur shadow-xl flex items-center space-x-2 text-xs font-medium animate-pulse z-30">
+        <i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i>
+        <span id="loadingMsg">Smart Subject AI processing...</span>
+      </div>
+    </main>
+
+    <!-- RIGHT PROPERTIES & REFINE MASK SIDEBAR -->
+    <aside class="w-72 bg-[#202026] border-l border-zinc-800 flex flex-col z-10">
+      
+      <!-- Tabs -->
+      <div class="flex border-b border-zinc-800 text-xs">
+        <button class="flex-1 py-3 font-semibold text-blue-400 border-b-2 border-blue-500 flex items-center justify-center space-x-1.5">
+          <i data-lucide="sliders" class="w-3.5 h-3.5"></i>
+          <span>Refine Selection</span>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4 space-y-5 text-xs">
+        
+        <!-- Selection Summary Card -->
+        <div class="bg-zinc-900/80 border border-zinc-800 p-3 rounded-lg flex items-center justify-between">
+          <div>
+            <span class="text-zinc-400 block text-[11px]">Selected Area</span>
+            <span id="selectedPercentage" class="text-sm font-bold text-white font-mono">0.0%</span>
+          </div>
+          <div class="w-8 h-8 rounded-full bg-zinc-800 flex items-center justify-center text-blue-400">
+            <i data-lucide="pie-chart" class="w-4 h-4"></i>
+          </div>
+        </div>
+
+        <!-- Refine Edge Controls -->
+        <div class="space-y-3">
+          <h4 class="font-semibold text-zinc-300 flex items-center justify-between">
+            <span>Refine Edge</span>
+            <i data-lucide="sparkle" class="w-3.5 h-3.5 text-blue-400"></i>
+          </h4>
+
+          <div>
+            <div class="flex justify-between text-zinc-400 mb-1">
+              <span>Feather (Soft Edges)</span>
+              <span id="featherVal" class="font-mono text-blue-400">0px</span>
+            </div>
+            <input type="range" id="featherRadius" min="0" max="25" value="0" class="w-full">
+          </div>
+
+          <div>
+            <div class="flex justify-between text-zinc-400 mb-1">
+              <span>Smooth Edges</span>
+              <span id="smoothVal" class="font-mono text-blue-400">0</span>
+            </div>
+            <input type="range" id="smoothRadius" min="0" max="10" value="0" class="w-full">
+          </div>
+
+          <div>
+            <div class="flex justify-between text-zinc-400 mb-1">
+              <span>Shift Edge (Expand/Contract)</span>
+              <span id="shiftVal" class="font-mono text-blue-400">0px</span>
+            </div>
+            <input type="range" id="shiftEdge" min="-15" max="15" value="0" class="w-full">
+          </div>
+
+          <button id="btnApplyRefine" class="w-full py-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded font-medium border border-zinc-700 transition flex items-center justify-center space-x-1">
+            <i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400"></i>
+            <span>Apply Edge Processing</span>
+          </button>
+        </div>
+
+        <div class="h-px bg-zinc-800"></div>
+
+        <!-- Background Quick Action Manipulations -->
+        <div class="space-y-3">
+          <h4 class="font-semibold text-zinc-300">Background Actions</h4>
+          
+          <button id="btnRemoveBG" class="w-full py-2 bg-red-600/20 hover:bg-red-600/30 text-red-300 border border-red-500/40 rounded-lg font-medium transition flex items-center justify-center space-x-2">
+            <i data-lucide="scissors" class="w-4 h-4"></i>
+            <span>Remove Background</span>
+          </button>
+
+          <button id="btnBlurBG" class="w-full py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 rounded-lg font-medium transition flex items-center justify-center space-x-2">
+            <i data-lucide="droplet" class="w-4 h-4 text-purple-400"></i>
+            <span>Blur Unselected Area</span>
+          </button>
+
+          <button id="btnBwBG" class="w-full py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 rounded-lg font-medium transition flex items-center justify-center space-x-2">
+            <i data-lucide="contrast" class="w-4 h-4 text-amber-400"></i>
+            <span>Black & White Background</span>
+          </button>
+        </div>
+
+      </div>
+
+      <!-- Layer Preview Bar Footer -->
+      <div class="p-3 bg-zinc-900 border-t border-zinc-800 flex items-center justify-between text-[11px] text-zinc-400">
+        <span class="flex items-center space-x-1">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span>Smart Engine Ready</span>
+        </span>
+        <span>RGB / 8-bit</span>
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- Brush Cursor -->
+  <div id="brushCursor"></div>
+
+  <!-- JAVASCRIPT CORE -->
+  <script>
+    // Initialize Lucide Icons
+    lucide.createIcons();
+
+    // App State Management
+    const state = {
+      image: null,
+      imgWidth: 0,
+      imgHeight: 0,
+      zoom: 1.0,
+      panX: 0,
+      panY: 0,
+      currentTool: 'smartBrush', // 'smartBrush', 'magicWand', 'pan'
+      mode: 'add', // 'add', 'subtract'
+      brushSize: 35,
+      tolerance: 32,
+      contiguous: true,
+      overlayMode: 'marching',
+      maskData: null, // Uint8ClampedArray for 8-bit mask (0 = unselected, 255 = selected)
+      imageData: null, // Base image ImageData pixels
+      isDrawing: false,
+      lastX: -1,
+      lastY: -1
+    };
+
+    // DOM Elements
+    const baseCanvas = document.getElementById('baseCanvas');
+    const ctxBase = baseCanvas.getContext('2d', { willReadFrequently: true });
+
+    const overlayCanvas = document.getElementById('overlayCanvas');
+    const ctxOverlay = overlayCanvas.getContext('2d');
+
+    const viewport = document.getElementById('viewport');
+    const canvasContainer = document.getElementById('canvasContainer');
+    const dropZone = document.getElementById('dropZone');
+    const imageLoader = document.getElementById('imageLoader');
+
+    // UI Inputs
+    const brushSizeInput = document.getElementById('brushSize');
+    const brushSizeVal = document.getElementById('brushSizeVal');
+    const toleranceInput = document.getElementById('tolerance');
+    const toleranceVal = document.getElementById('toleranceVal');
+    const chkContiguous = document.getElementById('chkContiguous');
+    const overlayView = document.getElementById('overlayView');
+
+    // --- INITIALIZATION & IMAGE LOADING ---
+
+    imageLoader.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (file) loadImageFromFile(file);
+    });
+
+    document.getElementById('btnDropUpload').addEventListener('click', () => imageLoader.click());
+    
+    // Drag and Drop
+    viewport.addEventListener('dragover', (e) => e.preventDefault());
+    viewport.addEventListener('drop', (e) => {
+      e.preventDefault();
+      if (e.dataTransfer.files.length > 0) {
+        loadImageFromFile(e.dataTransfer.files[0]);
+      }
+    });
+
+    // Sample Image Button
+    document.getElementById('btnSample').addEventListener('click', loadSampleImage);
+
+    function loadImageFromFile(file) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const img = new Image();
+        img.onload = () => initCanvasWithImage(img);
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function loadSampleImage() {
+      showLoading('Loading sample photograph...');
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      // High quality stock portrait with distinct foreground/background
+      img.src = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=1000&q=80";
+      img.onload = () => {
+        hideLoading();
+        initCanvasWithImage(img);
+      };
+      img.onerror = () => {
+        hideLoading();
+        // Fallback procedural colorful shape image if unsplash fails offline
+        createFallbackProceduralImage();
+      };
+    }
+
+    function createFallbackProceduralImage() {
+      const tempCanvas = document.createElement('canvas');
+      tempCanvas.width = 800;
+      tempCanvas.height = 600;
+      const tCtx = tempCanvas.getContext('2d');
+
+      // Background gradient
+      const bgGrad = tCtx.createLinearGradient(0,0,800,600);
+      bgGrad.addColorStop(0, '#1e293b');
+      bgGrad.addColorStop(1, '#0f172a');
+      tCtx.fillStyle = bgGrad;
+      tCtx.fillRect(0,0,800,600);
+
+      // Colorful central subject shape
+      tCtx.fillStyle = '#ef4444';
+      tCtx.beginPath();
+      tCtx.arc(400, 300, 160, 0, Math.PI * 2);
+      tCtx.fill();
+
+      tCtx.fillStyle = '#f59e0b';
+      tCtx.beginPath();
+      tCtx.arc(400, 240, 80, 0, Math.PI * 2);
+      tCtx.fill();
+
+      const img = new Image();
+      img.onload = () => initCanvasWithImage(img);
+      img.src = tempCanvas.toDataURL();
+    }
+
+    function initCanvasWithImage(img) {
+      state.image = img;
+      state.imgWidth = img.width;
+      state.imgHeight = img.height;
+
+      baseCanvas.width = state.imgWidth;
+      baseCanvas.height = state.imgHeight;
+      overlayCanvas.width = state.imgWidth;
+      overlayCanvas.height = state.imgHeight;
+
+      // Draw base image
+      ctxBase.drawImage(img, 0, 0);
+      state.imageData = ctxBase.getImageData(0, 0, state.imgWidth, state.imgHeight);
+
+      // Create Mask (Initially blank = 0)
+      state.maskData = new Uint8ClampedArray(state.imgWidth * state.imgHeight);
+
+      dropZone.classList.add('hidden');
+      canvasContainer.classList.remove('hidden');
+
+      initAntsCanvas(state.imgWidth, state.imgHeight);
+      fitToScreen();
+      renderMaskOverlay();
+    }
+
+    // --- CANVAS ZOOM & PAN CONTROL ---
+
+    function fitToScreen() {
+      if (!state.image) return;
+      const padding = 60;
+      const availableW = viewport.clientWidth - padding;
+      const availableH = viewport.clientHeight - padding;
+
+      const scaleW = availableW / state.imgWidth;
+      const scaleH = availableH / state.imgHeight;
+      state.zoom = Math.min(scaleW, scaleH, 1.0);
+      state.panX = 0;
+      state.panY = 0;
+
+      updateTransform();
+    }
+
+    function updateTransform() {
+      canvasContainer.style.transform = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+      document.getElementById('zoomVal').innerText = `${Math.round(state.zoom * 100)}%`;
+    }
+
+    document.getElementById('btnZoomIn').addEventListener('click', () => { state.zoom *= 1.2; updateTransform(); });
+    document.getElementById('btnZoomOut').addEventListener('click', () => { state.zoom /= 1.2; updateTransform(); });
+    document.getElementById('btnZoomFit').addEventListener('click', fitToScreen);
+
+    viewport.addEventListener('wheel', (e) => {
+      if (!state.image) return;
+      e.preventDefault();
+      const zoomFactor = e.deltaY < 0 ? 1.1 : 0.9;
+      state.zoom *= zoomFactor;
+      updateTransform();
+    }, { passive: false });
+
+
+    // --- SMART SELECTION BRUSH & ALGORITHMS ---
+
+    // Converts mouse event coordinates to Canvas local pixel X/Y
+    function getCanvasCoords(e) {
+      const rect = baseCanvas.getBoundingClientRect();
+      const scaleX = state.imgWidth / rect.width;
+      const scaleY = state.imgHeight / rect.height;
+
+      const x = Math.floor((e.clientX - rect.left) * scaleX);
+      const y = Math.floor((e.clientY - rect.top) * scaleY);
+      return { x, y };
+    }
+
+    // Smart Brush Interaction
+    baseCanvas.addEventListener('mousedown', (e) => {
+      if (!state.image || state.currentTool === 'pan') return;
+      state.isDrawing = true;
+      const { x, y } = getCanvasCoords(e);
+      state.lastX = x;
+      state.lastY = y;
+
+      if (state.currentTool === 'smartBrush') {
+        applySmartBrush(x, y);
+      } else if (state.currentTool === 'magicWand') {
+        applyMagicWand(x, y);
+      }
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (!state.isDrawing || !state.image) return;
+      const { x, y } = getCanvasCoords(e);
+
+      if (state.currentTool === 'smartBrush') {
+        const dist = Math.hypot(x - state.lastX, y - state.lastY);
+        const step = Math.max(1, state.brushSize / 4);
+        for (let i = 0; i <= dist; i += step) {
+          const currX = Math.round(state.lastX + (x - state.lastX) * (i / dist));
+          const currY = Math.round(state.lastY + (y - state.lastY) * (i / dist));
+          applySmartBrush(currX, currY);
+        }
+        state.lastX = x;
+        state.lastY = y;
+        // Live preview: redraw overlay pixels only (fast), skip marching ants during drag
+        renderOverlayOnly();
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (state.isDrawing) {
+        state.isDrawing = false;
+        renderMaskOverlay(); // Full render with marching ants rebuild on release
+      }
+    });
+
+    // --- SMART COLOR-AWARE QUICK SELECTION ENGINE ---
+    // Samples center pixel color under brush and expands contiguous color regions inside brush radius
+    function applySmartBrush(centerX, centerY) {
+      const w = state.imgWidth;
+      const h = state.imgHeight;
+      const radius = state.brushSize;
+      const rSq = radius * radius;
+      const imgPixels = state.imageData.data;
+      const mask = state.maskData;
+      const tol = state.tolerance;
+      const valToSet = state.mode === 'add' ? 255 : 0;
+
+      // Sample seed color at center of brush
+      const seedIdx = (centerY * w + centerX) * 4;
+      if (seedIdx < 0 || seedIdx >= imgPixels.length) return;
+
+      const seedR = imgPixels[seedIdx];
+      const seedG = imgPixels[seedIdx + 1];
+      const seedB = imgPixels[seedIdx + 2];
+
+      const minX = Math.max(0, centerX - radius);
+      const maxX = Math.min(w - 1, centerX + radius);
+      const minY = Math.max(0, centerY - radius);
+      const maxY = Math.min(h - 1, centerY + radius);
+
+      for (let y = minY; y <= maxY; y++) {
+        for (let x = minX; x <= maxX; x++) {
+          const dx = x - centerX;
+          const dy = y - centerY;
+          if (dx * dx + dy * dy <= rSq) {
+            const idx = (y * w + x);
+            const pIdx = idx * 4;
+
+            const r = imgPixels[pIdx];
+            const g = imgPixels[pIdx + 1];
+            const b = imgPixels[pIdx + 2];
+
+            // Color Distance calculation (Euclidean RGB distance)
+            const colorDist = Math.sqrt(
+              (r - seedR) * (r - seedR) +
+              (g - seedG) * (g - seedG) +
+              (b - seedB) * (b - seedB)
+            );
+
+            // If color is within tolerance threshold, mark in selection mask
+            if (colorDist <= tol * 2.5) {
+              mask[idx] = valToSet;
+            }
+          }
+        }
+      }
+      // Don't re-render during drag — mouseup handles final render
+    }
+
+    // --- MAGIC WAND FLOOD FILL SELECTION ---
+    function applyMagicWand(startX, startY) {
+      const w = state.imgWidth;
+      const h = state.imgHeight;
+      if (startX < 0 || startX >= w || startY < 0 || startY >= h) return;
+
+      const imgPixels = state.imageData.data;
+      const mask = state.maskData;
+      const tol = state.tolerance;
+      const valToSet = state.mode === 'add' ? 255 : 0;
+
+      const startIdx = (startY * w + startX) * 4;
+      const targetR = imgPixels[startIdx];
+      const targetG = imgPixels[startIdx + 1];
+      const targetB = imgPixels[startIdx + 2];
+
+      const visited = new Uint8Array(w * h);
+      const queue = [startX + startY * w];
+      visited[startY * w + startX] = 1;
+
+      while (queue.length > 0) {
+        const curr = queue.pop();
+        const cx = curr % w;
+        const cy = Math.floor(curr / w);
+        const idx = curr;
+        const pIdx = idx * 4;
+
+        mask[idx] = valToSet;
+
+        // 4-directional Flood Fill neighbors
+        const neighbors = [];
+        if (cx > 0) neighbors.push(curr - 1);
+        if (cx < w - 1) neighbors.push(curr + 1);
+        if (cy > 0) neighbors.push(curr - w);
+        if (cy < h - 1) neighbors.push(curr + w);
+
+        for (let n of neighbors) {
+          if (!visited[n]) {
+            visited[n] = 1;
+            const npIdx = n * 4;
+            const dist = Math.sqrt(
+              Math.pow(imgPixels[npIdx] - targetR, 2) +
+              Math.pow(imgPixels[npIdx + 1] - targetG, 2) +
+              Math.pow(imgPixels[npIdx + 2] - targetB, 2)
+            );
+
+            if (dist <= tol * 2.55) {
+              queue.push(n);
+            }
+          }
+        }
+      }
+
+      renderMaskOverlay();
+    }
+
+    // --- SMART AUTOMATIC SUBJECT SELECTION ---
+    // Uses Saliency & Contour Edge Analysis to isolate center subject automatically
+    document.getElementById('btnAutoSubject').addEventListener('click', autoSelectSubject);
+
+    function autoSelectSubject() {
+      if (!state.image) return;
+      showLoading('Analyzing subject saliency & contours...');
+
+      setTimeout(() => {
+        const w = state.imgWidth;
+        const h = state.imgHeight;
+        const pixels = state.imageData.data;
+        const mask = state.maskData;
+
+        // Step 1: Compute corner sample background color (average of 4 corners)
+        let bgR = 0, bgG = 0, bgB = 0;
+        const cornerSamples = [
+          0, (w - 1) * 4, (h - 1) * w * 4, ((h - 1) * w + (w - 1)) * 4
+        ];
+        cornerSamples.forEach(idx => {
+          bgR += pixels[idx]; bgG += pixels[idx + 1]; bgB += pixels[idx + 2];
+        });
+        bgR /= 4; bgG /= 4; bgB /= 4;
+
+        // Step 2: Center Saliency Map calculation
+        const centerX = w / 2;
+        const centerY = h / 2;
+        const maxDist = Math.hypot(centerX, centerY);
+
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = y * w + x;
+            const pIdx = idx * 4;
+
+            const r = pixels[pIdx];
+            const g = pixels[pIdx + 1];
+            const b = pixels[pIdx + 2];
+
+            // Color difference from edge background
+            const colorDiff = Math.sqrt(
+              Math.pow(r - bgR, 2) + Math.pow(g - bgG, 2) + Math.pow(b - bgB, 2)
+            );
+
+            // Distance weighting towards center
+            const distFromCenter = Math.hypot(x - centerX, y - centerY);
+            const spatialWeight = 1.0 - (distFromCenter / maxDist) * 0.6;
+
+            const subjectScore = colorDiff * spatialWeight;
+
+            // Thresholding foreground
+            mask[idx] = subjectScore > 45 ? 255 : 0;
+          }
+        }
+
+        renderMaskOverlay();
+        hideLoading();
+      }, 150);
+    }
+
+    // Auto Select Background
+    document.getElementById('btnAutoBackground').addEventListener('click', () => {
+      autoSelectSubject();
+      setTimeout(invertSelection, 200);
+    });
+
+    // --- MASK REFinement & OVERLAY RENDERING ---
+
+    // Fast overlay-only render used during drag (no marching ants rebuild)
+    function renderOverlayOnly() {
+      if (!state.image) return;
+      const w = state.imgWidth;
+      const h = state.imgHeight;
+      ctxOverlay.clearRect(0, 0, w, h);
+      const mask = state.maskData;
+      const overlayImg = ctxOverlay.createImageData(w, h);
+      const oPixels = overlayImg.data;
+      const mode = overlayView.value;
+
+      for (let i = 0; i < mask.length; i++) {
+        const isSelected = mask[i] > 128;
+        const pIdx = i * 4;
+        if (mode === 'quickmask' && isSelected) {
+          oPixels[pIdx] = 239; oPixels[pIdx+1] = 68; oPixels[pIdx+2] = 68; oPixels[pIdx+3] = 140;
+        } else if (mode === 'blackout' && !isSelected) {
+          oPixels[pIdx+3] = 230;
+        } else if (mode === 'cutout' && !isSelected) {
+          oPixels[pIdx+3] = 255;
+        }
+      }
+      ctxOverlay.putImageData(overlayImg, 0, 0);
+    }
+
+    function renderMaskOverlay() {
+      if (!state.image) return;
+      const w = state.imgWidth;
+      const h = state.imgHeight;
+
+      ctxOverlay.clearRect(0, 0, w, h);
+      const mask = state.maskData;
+      const overlayImg = ctxOverlay.createImageData(w, h);
+      const oPixels = overlayImg.data;
+      const mode = overlayView.value;
+
+      let selectedCount = 0;
+
+      for (let i = 0; i < mask.length; i++) {
+        const isSelected = mask[i] > 128;
+        if (isSelected) selectedCount++;
+        const pIdx = i * 4;
+
+        if (mode === 'quickmask') {
+          // Tint SELECTED area (red = masked region, like Photoshop)
+          if (isSelected) {
+            oPixels[pIdx] = 239;
+            oPixels[pIdx + 1] = 68;
+            oPixels[pIdx + 2] = 68;
+            oPixels[pIdx + 3] = 140;
+          }
+        } else if (mode === 'blackout') {
+          if (!isSelected) {
+            oPixels[pIdx] = 0;
+            oPixels[pIdx + 1] = 0;
+            oPixels[pIdx + 2] = 0;
+            oPixels[pIdx + 3] = 230;
+          }
+        } else if (mode === 'cutout') {
+          if (!isSelected) {
+            oPixels[pIdx] = 0;
+            oPixels[pIdx + 1] = 0;
+            oPixels[pIdx + 2] = 0;
+            oPixels[pIdx + 3] = 255;
+          }
+        }
+      }
+
+      ctxOverlay.putImageData(overlayImg, 0, 0);
+
+      // Update Selection Percentage Stat
+      const pct = ((selectedCount / mask.length) * 100).toFixed(1);
+      document.getElementById('selectedPercentage').innerText = `${pct}%`;
+
+      // Draw Animated Marching Ants Boundary Contour
+      drawMarchingAnts();
+    }
+
+    // --- MARCHING ANTS ON CANVAS ---
+    const antsCanvas = document.getElementById('antsCanvas');
+    const ctxAnts = antsCanvas.getContext('2d');
+    let antsOffset = 0;
+    let antsRafId = null;
+    let cachedBoundaryPath = null; // Path2D cache — rebuilt only when mask changes
+
+    function initAntsCanvas(w, h) {
+      antsCanvas.width = w;
+      antsCanvas.height = h;
+    }
+
+    function buildBoundaryPath() {
+      const w = state.imgWidth;
+      const h = state.imgHeight;
+      const mask = state.maskData;
+      const path = new Path2D();
+      // Sample every 2px — halves work, ants still look clean
+      const s = Math.max(1, Math.floor(Math.min(w, h) / 600));
+
+      for (let y = 0; y < h; y += s) {
+        for (let x = 0; x < w; x += s) {
+          if (mask[y * w + x] <= 128) continue;
+          const left  = x > 0     ? mask[y * w + (x - s)] > 128 : false;
+          const right = x < w - s ? mask[y * w + (x + s)] > 128 : false;
+          const up    = y > 0     ? mask[(y - s) * w + x] > 128 : false;
+          const down  = y < h - s ? mask[(y + s) * w + x] > 128 : false;
+
+          if (!left)  { path.moveTo(x, y);     path.lineTo(x, y + s); }
+          if (!right) { path.moveTo(x + s, y); path.lineTo(x + s, y + s); }
+          if (!up)    { path.moveTo(x, y);     path.lineTo(x + s, y); }
+          if (!down)  { path.moveTo(x, y + s); path.lineTo(x + s, y + s); }
+        }
+      }
+      return path;
+    }
+
+    function drawMarchingAnts() {
+      if (antsRafId) cancelAnimationFrame(antsRafId);
+      ctxAnts.clearRect(0, 0, antsCanvas.width, antsCanvas.height);
+
+      if (!state.maskData || overlayView.value === 'cutout') {
+        cachedBoundaryPath = null;
+        return;
+      }
+
+      // Rebuild boundary path from current mask
+      cachedBoundaryPath = buildBoundaryPath();
+      animateAnts();
+    }
+
+    function animateAnts() {
+      if (!cachedBoundaryPath) return;
+      ctxAnts.clearRect(0, 0, antsCanvas.width, antsCanvas.height);
+
+      antsOffset = (antsOffset + 0.3) % 12;
+
+      // White dashes
+      ctxAnts.setLineDash([6, 6]);
+      ctxAnts.lineDashOffset = -antsOffset;
+      ctxAnts.strokeStyle = '#ffffff';
+      ctxAnts.lineWidth = 1;
+      ctxAnts.stroke(cachedBoundaryPath);
+
+      // Black dashes offset by 6 — classic Photoshop two-color marching ants
+      ctxAnts.setLineDash([6, 6]);
+      ctxAnts.lineDashOffset = -antsOffset + 6;
+      ctxAnts.strokeStyle = '#000000';
+      ctxAnts.lineWidth = 1;
+      ctxAnts.stroke(cachedBoundaryPath);
+
+      antsRafId = requestAnimationFrame(animateAnts);
+    }
+
+    // --- REFINE EDGE ENGINE (Feather, Smooth, Shift) ---
+
+    document.getElementById('btnApplyRefine').addEventListener('click', applyRefineEdge);
+
+    function applyRefineEdge() {
+      showLoading('Refining selection edge...');
+      setTimeout(() => {
+        const feather = parseInt(document.getElementById('featherRadius').value);
+        const smooth = parseInt(document.getElementById('smoothRadius').value);
+        const shift = parseInt(document.getElementById('shiftEdge').value);
+
+        const w = state.imgWidth;
+        const h = state.imgHeight;
+        let mask = new Uint8ClampedArray(state.maskData);
+
+        // 1. Shift Edge (Dilation / Erosion)
+        if (shift !== 0) {
+          const shifted = new Uint8ClampedArray(w * h);
+          const radius = Math.abs(shift);
+          const isExpand = shift > 0;
+
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              let val = isExpand ? 0 : 255;
+              for (let dy = -radius; dy <= radius; dy++) {
+                for (let dx = -radius; dx <= radius; dx++) {
+                  const nx = Math.min(w - 1, Math.max(0, x + dx));
+                  const ny = Math.min(h - 1, Math.max(0, y + dy));
+                  const mVal = mask[ny * w + nx];
+                  if (isExpand) val = Math.max(val, mVal);
+                  else val = Math.min(val, mVal);
+                }
+              }
+              shifted[y * w + x] = val;
+            }
+          }
+          mask = shifted;
+        }
+
+        // 2. Feathering (Gaussian Blur approximation on mask)
+        if (feather > 0) {
+          const blurred = new Uint8ClampedArray(w * h);
+          const r = feather;
+          for (let y = 0; y < h; y++) {
+            for (let x = 0; x < w; x++) {
+              let sum = 0, count = 0;
+              for (let dy = -r; dy <= r; dy += 2) {
+                for (let dx = -r; dx <= r; dx += 2) {
+                  const nx = Math.min(w - 1, Math.max(0, x + dx));
+                  const ny = Math.min(h - 1, Math.max(0, y + dy));
+                  sum += mask[ny * w + nx];
+                  count++;
+                }
+              }
+              blurred[y * w + x] = sum / count;
+            }
+          }
+          mask = blurred;
+        }
+
+        state.maskData = mask;
+        renderMaskOverlay();
+        hideLoading();
+      }, 50);
+    }
+
+    // --- SELECTION UTILITY ACTIONS ---
+
+    function invertSelection() {
+      if (!state.maskData) return;
+      for (let i = 0; i < state.maskData.length; i++) {
+        state.maskData[i] = 255 - state.maskData[i];
+      }
+      renderMaskOverlay();
+    }
+
+    document.getElementById('btnInvertMask').addEventListener('click', invertSelection);
+
+    document.getElementById('btnClearMask').addEventListener('click', () => {
+      if (!state.maskData) return;
+      state.maskData.fill(0);
+      renderMaskOverlay();
+    });
+
+    // Keyboard Shortcuts
+    window.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'i') {
+        e.preventDefault();
+        invertSelection();
+      }
+      if (e.key === 'D' || e.key === 'd') {
+        if (!e.ctrlKey && !e.metaKey) {
+          state.maskData?.fill(0);
+          renderMaskOverlay();
+        }
+      }
+    });
+
+    // --- BACKGROUND MANIPULATIONS (Blur, B&W, Remove BG) ---
+
+    // Remove Background (Make Unselected Transparent)
+    document.getElementById('btnRemoveBG').addEventListener('click', () => {
+      if (!state.image) return;
+      const w = state.imgWidth;
+      const h = state.imgHeight;
+      const imgData = ctxBase.getImageData(0, 0, w, h);
+      const pixels = imgData.data;
+      const mask = state.maskData;
+
+      for (let i = 0; i < mask.length; i++) {
+        const pIdx = i * 4;
+        pixels[pIdx + 3] = mask[i]; // Apply mask to Alpha channel
+      }
+
+      ctxBase.putImageData(imgData, 0, 0);
+      renderMaskOverlay();
+    });
+
+    // Blur Background
+    document.getElementById('btnBlurBG').addEventListener('click', () => {
+      if (!state.image) return;
+      showLoading('Applying background blur...');
+      setTimeout(() => {
+        const w = state.imgWidth;
+        const h = state.imgHeight;
+        const origData = ctxBase.getImageData(0, 0, w, h);
+        const origPixels = origData.data;
+        const mask = state.maskData;
+
+        // Simple Box Blur pass on background
+        const blurred = ctxBase.createImageData(w, h);
+        const bPixels = blurred.data;
+        const r = 8; // Blur radius
+
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = y * w + x;
+            const pIdx = idx * 4;
+
+            if (mask[idx] < 128) {
+              // Unselected = Blur
+              let sumR = 0, sumG = 0, sumB = 0, count = 0;
+              for (let dy = -r; dy <= r; dy += 3) {
+                for (let dx = -r; dx <= r; dx += 3) {
+                  const nx = Math.min(w - 1, Math.max(0, x + dx));
+                  const ny = Math.min(h - 1, Math.max(0, y + dy));
+                  const nIdx = (ny * w + nx) * 4;
+                  sumR += origPixels[nIdx];
+                  sumG += origPixels[nIdx + 1];
+                  sumB += origPixels[nIdx + 2];
+                  count++;
+                }
+              }
+              bPixels[pIdx] = sumR / count;
+              bPixels[pIdx + 1] = sumG / count;
+              bPixels[pIdx + 2] = sumB / count;
+              bPixels[pIdx + 3] = 255;
+            } else {
+              // Keep original
+              bPixels[pIdx] = origPixels[pIdx];
+              bPixels[pIdx + 1] = origPixels[pIdx + 1];
+              bPixels[pIdx + 2] = origPixels[pIdx + 2];
+              bPixels[pIdx + 3] = 255;
+            }
+          }
+        }
+        ctxBase.putImageData(blurred, 0, 0);
+        hideLoading();
+      }, 50);
+    });
+
+    // Black & White Background
+    document.getElementById('btnBwBG').addEventListener('click', () => {
+      if (!state.image) return;
+      const w = state.imgWidth;
+      const h = state.imgHeight;
+      const imgData = ctxBase.getImageData(0, 0, w, h);
+      const pixels = imgData.data;
+      const mask = state.maskData;
+
+      for (let i = 0; i < mask.length; i++) {
+        if (mask[i] < 128) {
+          const pIdx = i * 4;
+          const gray = pixels[pIdx] * 0.299 + pixels[pIdx + 1] * 0.587 + pixels[pIdx + 2] * 0.114;
+          pixels[pIdx] = gray;
+          pixels[pIdx + 1] = gray;
+          pixels[pIdx + 2] = gray;
+        }
+      }
+      ctxBase.putImageData(imgData, 0, 0);
+    });
+
+    // --- EXPORT PNG CUTOUT ---
+
+    document.getElementById('btnExport').addEventListener('click', () => {
+      if (!state.image) return;
+      
+      const expCanvas = document.createElement('canvas');
+      expCanvas.width = state.imgWidth;
+      expCanvas.height = state.imgHeight;
+      const expCtx = expCanvas.getContext('2d');
+
+      // Draw original image
+      expCtx.drawImage(state.image, 0, 0);
+      const imgData = expCtx.getImageData(0, 0, state.imgWidth, state.imgHeight);
+      const pixels = imgData.data;
+      const mask = state.maskData;
+
+      // Apply alpha mask
+      for (let i = 0; i < mask.length; i++) {
+        pixels[i * 4 + 3] = mask[i];
+      }
+      expCtx.putImageData(imgData, 0, 0);
+
+      // Trigger PNG download
+      const link = document.createElement('a');
+      link.download = 'smart-cutout.png';
+      link.href = expCanvas.toDataURL('image/png');
+      link.click();
+    });
+
+    // --- UI EVENT BINDINGS & CONTROLS ---
+
+    // Brush Tool buttons
+    document.getElementById('toolSmartBrush').addEventListener('click', function() {
+      setActiveTool('smartBrush', this);
+    });
+    document.getElementById('toolMagicWand').addEventListener('click', function() {
+      setActiveTool('magicWand', this);
+    });
+    document.getElementById('toolPan').addEventListener('click', function() {
+      setActiveTool('pan', this);
+    });
+
+    function setActiveTool(tool, element) {
+      state.currentTool = tool;
+      document.querySelectorAll('.tool-btn').forEach(b => {
+        b.classList.remove('bg-blue-600', 'text-white', 'active');
+        b.classList.add('text-zinc-400');
+      });
+      element.classList.add('bg-blue-600', 'text-white', 'active');
+      element.classList.remove('text-zinc-400');
+    }
+
+    // Mode Buttons (Add / Subtract)
+    document.getElementById('modeAdd').addEventListener('click', function() {
+      state.mode = 'add';
+      this.classList.add('bg-blue-600', 'text-white');
+      this.classList.remove('hover:bg-zinc-800', 'text-zinc-400');
+      document.getElementById('modeSubtract').classList.remove('bg-blue-600', 'text-white');
+      document.getElementById('modeSubtract').classList.add('hover:bg-zinc-800', 'text-zinc-400');
+    });
+
+    document.getElementById('modeSubtract').addEventListener('click', function() {
+      state.mode = 'subtract';
+      this.classList.add('bg-blue-600', 'text-white');
+      this.classList.remove('hover:bg-zinc-800', 'text-zinc-400');
+      document.getElementById('modeAdd').classList.remove('bg-blue-600', 'text-white');
+      document.getElementById('modeAdd').classList.add('hover:bg-zinc-800', 'text-zinc-400');
+    });
+
+    // Sliders
+    brushSizeInput.addEventListener('input', (e) => {
+      state.brushSize = parseInt(e.target.value);
+      brushSizeVal.innerText = `${state.brushSize}px`;
+    });
+
+    toleranceInput.addEventListener('input', (e) => {
+      state.tolerance = parseInt(e.target.value);
+      toleranceVal.innerText = state.tolerance;
+    });
+
+    document.getElementById('featherRadius').addEventListener('input', (e) => {
+      document.getElementById('featherVal').innerText = `${e.target.value}px`;
+    });
+    document.getElementById('smoothRadius').addEventListener('input', (e) => {
+      document.getElementById('smoothVal').innerText = e.target.value;
+    });
+    document.getElementById('shiftEdge').addEventListener('input', (e) => {
+      document.getElementById('shiftVal').innerText = `${e.target.value}px`;
+    });
+
+    overlayView.addEventListener('change', renderMaskOverlay);
+
+    // Loading Toast helpers
+    function showLoading(msg) {
+      document.getElementById('loadingMsg').innerText = msg;
+      document.getElementById('loadingToast').classList.remove('hidden');
+    }
+    function hideLoading() {
+      document.getElementById('loadingToast').classList.add('hidden');
+    }
+
+    // --- BRUSH CURSOR ---
+    const brushCursor = document.getElementById('brushCursor');
+
+    function updateBrushCursor(e) {
+      if (!state.image || state.currentTool === 'pan') {
+        brushCursor.style.display = 'none';
+        return;
+      }
+      const rect = baseCanvas.getBoundingClientRect();
+      // Only show cursor when over the canvas
+      if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) {
+        brushCursor.style.display = 'none';
+        return;
+      }
+      // Size in screen pixels = brushSize * zoom
+      const screenRadius = state.brushSize * state.zoom;
+      brushCursor.style.display = 'block';
+      brushCursor.style.left = e.clientX + 'px';
+      brushCursor.style.top = e.clientY + 'px';
+      brushCursor.style.width = (screenRadius * 2) + 'px';
+      brushCursor.style.height = (screenRadius * 2) + 'px';
+      // Red tint for subtract mode
+      brushCursor.style.borderColor = state.mode === 'subtract' ? 'rgba(255,80,80,0.9)' : 'rgba(255,255,255,0.85)';
+    }
+
+    window.addEventListener('mousemove', updateBrushCursor);
+    baseCanvas.addEventListener('mouseleave', () => { brushCursor.style.display = 'none'; });
+  </script>
+</body>
+</html>

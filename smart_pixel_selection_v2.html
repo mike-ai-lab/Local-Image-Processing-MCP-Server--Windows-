@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Pixel Selection v2.0</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background-color: #1e1e1e;
+            color: #ffffff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h2 {
+            margin: 0 0 12px;
+            font-size: 14px;
+            color: #007acc;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+        .container {
+            position: relative;
+            user-select: none;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+        }
+        #canvas {
+            display: block;
+            background-color: #2a2a2a;
+            cursor: crosshair;
+        }
+        #selectionCanvas {
+            position: absolute;
+            top: 0; left: 0;
+            pointer-events: none;
+        }
+        .controls {
+            margin-top: 15px;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        button {
+            background-color: #007acc;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover { background-color: #005999; }
+        button:disabled { background-color: #444; cursor: not-allowed; }
+        label { font-size: 13px; color: #aaa; }
+        input[type=range] { width: 100px; }
+        .hint { font-size: 13px; color: #aaa; max-width: 500px; text-align: center; }
+        #progressWrap {
+            display: none;
+            width: 300px;
+            height: 8px;
+            background: #333;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        #progressFill {
+            height: 100%;
+            width: 0%;
+            background: #007acc;
+            transition: width 0.15s ease;
+        }
+    </style>
+</head>
+<body>
+
+<h2>Smart Pixel Selection — v2.0</h2>
+
+<div class="container">
+    <canvas id="canvas" width="800" height="500"></canvas>
+    <canvas id="selectionCanvas" width="800" height="500"></canvas>
+</div>
+
+<div class="controls">
+    <input type="file" id="imageInput" accept="image/*">
+    <button id="selectBtn">Smart Select</button>
+    <button id="exportBtn" disabled>Export Mask PNG</button>
+    <button id="clearBtn">Clear</button>
+    <label>Tolerance: <input type="range" id="toleranceSlider" min="10" max="120" value="45"> <span id="tolVal">45</span></label>
+</div>
+<div class="controls" style="margin-top:8px">
+    <div id="progressWrap"><div id="progressFill"></div></div>
+    <span class="hint" id="statusHint">Upload an image, then click "Smart Select" or drag to draw a rectangle.</span>
+</div>
+
+<script>
+// ─── Canvas setup ────────────────────────────────────────────────────────────
+const mainCanvas   = document.getElementById('canvas');
+const mainCtx      = mainCanvas.getContext('2d');
+const selCanvas    = document.getElementById('selectionCanvas');
+const selCtx       = selCanvas.getContext('2d');
+const statusHint   = document.getElementById('statusHint');
+const progressWrap = document.getElementById('progressWrap');
+const progressFill = document.getElementById('progressFill');
+const exportBtn    = document.getElementById('exportBtn');
+const selectBtn    = document.getElementById('selectBtn');
+const tolSlider    = document.getElementById('toleranceSlider');
+const tolVal       = document.getElementById('tolVal');
+
+tolSlider.addEventListener('input', () => { tolVal.textContent = tolSlider.value; });
+
+let imageLoaded = false;
+let maskData    = null;   // Uint8Array, 1 = selected pixel
+let selType     = null;   // 'mask' | 'rect' | null
+let dashOffset  = 0;
+let workerInst  = null;
+
+// Rectangle drag
+let dragging  = false;
+let dragStart = { x: 0, y: 0 };
+let dragEnd   = { x: 0, y: 0 };
+
+// ─── Placeholder ─────────────────────────────────────────────────────────────
+function drawPlaceholder() {
+    mainCtx.fillStyle = '#2a2a2a';
+    mainCtx.fillRect(0, 0, mainCanvas.width, mainCanvas.height);
+    mainCtx.fillStyle = '#666';
+    mainCtx.font = '16px sans-serif';
+    mainCtx.textAlign = 'center';
+    mainCtx.fillText('Upload an image to begin', mainCanvas.width / 2, mainCanvas.height / 2);
+    mainCtx.textAlign = 'left';
+}
+
+// ─── Load image ───────────────────────────────────────────────────────────────
+document.getElementById('imageInput').addEventListener('change', e => {
+    if (!e.target.files.length) return;
+    const img = new Image();
+    img.onload = () => {
+        const scale = Math.min(mainCanvas.width / img.width, mainCanvas.height / img.height);
+        const w = img.width  * scale;
+        const h = img.height * scale;
+        const x = (mainCanvas.width  - w) / 2;
+        const y = (mainCanvas.height - h) / 2;
+        mainCtx.clearRect(0, 0, mainCanvas.width, mainCanvas.height);
+        mainCtx.drawImage(img, x, y, w, h);
+        imageLoaded = true;
+        clearSel();
+        statusHint.textContent = 'Image loaded. Click "Smart Select" or drag a rectangle.';
+    };
+    img.src = URL.createObjectURL(e.target.files[0]);
+});
+
+// ─── Web Worker (inlined) ─────────────────────────────────────────────────────
+// Runs entirely off the main thread — no freezing.
+const WORKER_SRC = `
+self.onmessage = function(ev) {
+    const { pixels, width, height, tolerance } = ev.data;
+    const total = width * height;
+
+    // 1. Estimate background from border pixels
+    post('progress', 5);
+    const samples = [];
+    for (let x = 0; x < width; x += 6) {
+        push(x, 0); push(x, height - 1);
+    }
+    for (let y = 0; y < height; y += 6) {
+        push(0, y); push(width - 1, y);
+    }
+    function push(x, y) {
+        const i = (y * width + x) * 4;
+        samples.push([pixels[i], pixels[i+1], pixels[i+2]]);
+    }
+    const n = samples.length;
+    const bg = samples.reduce((a,p) => [a[0]+p[0], a[1]+p[1], a[2]+p[2]], [0,0,0]).map(v => v/n);
+
+    // 2. Per-pixel foreground mask
+    post('progress', 20);
+    const mask = new Uint8Array(total);
+    for (let i = 0; i < total; i++) {
+        const pi = i * 4;
+        const dr = pixels[pi]   - bg[0];
+        const dg = pixels[pi+1] - bg[1];
+        const db = pixels[pi+2] - bg[2];
+        if (Math.sqrt(dr*dr + dg*dg + db*db) > tolerance) mask[i] = 1;
+    }
+
+    // 3. BFS connected components — using typed array queue for speed
+    post('progress', 40);
+    const visited = new Uint8Array(total);
+    const queueBuf = new Int32Array(total);
+    const components = [];
+
+    for (let start = 0; start < total; start++) {
+        if (!mask[start] || visited[start]) continue;
+        let head = 0, tail = 0;
+        queueBuf[tail++] = start;
+        visited[start] = 1;
+        const comp = [];
+
+        while (head < tail) {
+            const idx = queueBuf[head++];
+            comp.push(idx);
+            const cx = idx % width;
+            const cy = (idx / width) | 0;
+            if (cy > 0          && mask[idx-width] && !visited[idx-width]) { visited[idx-width]=1; queueBuf[tail++]=idx-width; }
+            if (cy < height-1   && mask[idx+width] && !visited[idx+width]) { visited[idx+width]=1; queueBuf[tail++]=idx+width; }
+            if (cx > 0          && mask[idx-1]     && !visited[idx-1])     { visited[idx-1]=1;     queueBuf[tail++]=idx-1;     }
+            if (cx < width-1    && mask[idx+1]     && !visited[idx+1])     { visited[idx+1]=1;     queueBuf[tail++]=idx+1;     }
+        }
+        if (comp.length > 150) components.push(comp);
+    }
+
+    // 4. Keep largest component
+    post('progress', 85);
+    if (!components.length) { post('done', null); return; }
+    components.sort((a,b) => b.length - a.length);
+    const final = new Uint8Array(total);
+    for (const idx of components[0]) final[idx] = 1;
+
+    post('progress', 100);
+    self.postMessage({ type: 'done', mask: final.buffer }, [final.buffer]);
+
+    function post(type, value) { self.postMessage({ type, value }); }
+};
+`;
+
+function spawnWorker() {
+    const blob = new Blob([WORKER_SRC], { type: 'application/javascript' });
+    return new Worker(URL.createObjectURL(blob));
+}
+
+// ─── Smart Select button ──────────────────────────────────────────────────────
+selectBtn.addEventListener('click', () => {
+    if (!imageLoaded) { statusHint.textContent = 'Upload an image first.'; return; }
+    if (workerInst) { workerInst.terminate(); workerInst = null; }
+
+    selectBtn.disabled = true;
+    progressWrap.style.display = 'block';
+    progressFill.style.width = '0%';
+    statusHint.textContent = 'Analysing pixels…';
+
+    const imgData = mainCtx.getImageData(0, 0, mainCanvas.width, mainCanvas.height);
+    const pixels  = new Uint8ClampedArray(imgData.data); // copy, then transfer
+
+    workerInst = spawnWorker();
+    workerInst.onmessage = ev => {
+        const msg = ev.data;
+        if (msg.type === 'progress') {
+            progressFill.style.width = msg.value + '%';
+            return;
+        }
+        // 'done'
+        progressWrap.style.display = 'none';
+        selectBtn.disabled = false;
+        workerInst = null;
+
+        if (!msg.mask) {
+            statusHint.textContent = 'No subject detected — try lowering the tolerance.';
+            return;
+        }
+
+        maskData = new Uint8Array(msg.mask);
+        selType  = 'mask';
+        exportBtn.disabled = false;
+        statusHint.textContent = 'Selection complete! Blue overlay = selected region.';
+    };
+
+    workerInst.postMessage(
+        { pixels, width: mainCanvas.width, height: mainCanvas.height, tolerance: Number(tolSlider.value) }
+    );
+});
+
+// ─── Draw filled mask overlay ─────────────────────────────────────────────────
+// Uses putImageData — every selected pixel gets a visible blue tint instantly.
+function drawMaskOverlay() {
+    if (!maskData) return;
+    const w = selCanvas.width;
+    const h = selCanvas.height;
+    const out = selCtx.createImageData(w, h);
+    const d   = out.data;
+    for (let i = 0; i < maskData.length; i++) {
+        if (maskData[i]) {
+            const pi = i * 4;
+            d[pi]   = 30;
+            d[pi+1] = 144;
+            d[pi+2] = 255;
+            d[pi+3] = 110;   // ~43% opacity blue overlay
+        }
+    }
+    selCtx.putImageData(out, 0, 0);
+}
+
+// ─── Marching-ants border (over mask) ────────────────────────────────────────
+function drawMaskAnts() {
+    if (!maskData) return;
+    const w = selCanvas.width;
+    const h = selCanvas.height;
+
+    // Collect edge pixel rects into one Path2D
+    const path = new Path2D();
+    for (let i = 0; i < maskData.length; i++) {
+        if (!maskData[i]) continue;
+        const x = i % w;
+        const y = (i / w) | 0;
+        const isEdge =
+            (x === 0) || (y === 0) || (x === w-1) || (y === h-1) ||
+            !maskData[i-1] || !maskData[i+1] || !maskData[i-w] || !maskData[i+w];
+        if (isEdge) path.rect(x, y, 1, 1);
+    }
+
+    selCtx.save();
+    selCtx.fillStyle = '#ffffff';
+    selCtx.fill(path);
+
+    // Animate the dark dashes over the white edge
+    selCtx.globalCompositeOperation = 'source-atop';
+    selCtx.strokeStyle = '#000';
+    selCtx.lineWidth = 2;
+    selCtx.setLineDash([4, 4]);
+    selCtx.lineDashOffset = -dashOffset;
+    selCtx.stroke(path);
+    selCtx.restore();
+}
+
+// ─── Rectangle drag ───────────────────────────────────────────────────────────
+mainCanvas.addEventListener('mousedown', e => {
+    if (!imageLoaded) return;
+    const r = mainCanvas.getBoundingClientRect();
+    dragStart = { x: e.clientX - r.left, y: e.clientY - r.top };
+    dragEnd   = { ...dragStart };
+    dragging  = true;
+    selType   = 'rect';
+    maskData  = null;
+    exportBtn.disabled = true;
+});
+
+mainCanvas.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    const r = mainCanvas.getBoundingClientRect();
+    dragEnd = { x: e.clientX - r.left, y: e.clientY - r.top };
+});
+
+window.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    const dx = Math.abs(dragEnd.x - dragStart.x);
+    const dy = Math.abs(dragEnd.y - dragStart.y);
+    if (dx < 3 && dy < 3) {
+        clearSel();
+    } else {
+        exportBtn.disabled = false;
+        statusHint.textContent = 'Rectangle selected.';
+    }
+});
+
+function drawRect() {
+    const x = Math.min(dragStart.x, dragEnd.x) + 0.5;
+    const y = Math.min(dragStart.y, dragEnd.y) + 0.5;
+    const w = Math.abs(dragEnd.x - dragStart.x);
+    const h = Math.abs(dragEnd.y - dragStart.y);
+    if (w < 1 || h < 1) return;
+
+    selCtx.save();
+    selCtx.strokeStyle = '#fff';
+    selCtx.lineWidth = 1;
+    selCtx.setLineDash([]);
+    selCtx.strokeRect(x, y, w, h);
+
+    selCtx.strokeStyle = '#000';
+    selCtx.lineWidth = 1;
+    selCtx.setLineDash([4, 4]);
+    selCtx.lineDashOffset = -dashOffset;
+    selCtx.strokeRect(x, y, w, h);
+    selCtx.restore();
+}
+
+// ─── Animation loop ───────────────────────────────────────────────────────────
+function animate() {
+    dashOffset = (dashOffset + 0.4) % 8;
+    selCtx.clearRect(0, 0, selCanvas.width, selCanvas.height);
+
+    if (selType === 'mask') {
+        drawMaskOverlay();
+        drawMaskAnts();
+    } else if (selType === 'rect') {
+        drawRect();
+    }
+
+    requestAnimationFrame(animate);
+}
+
+// ─── Export mask ──────────────────────────────────────────────────────────────
+exportBtn.addEventListener('click', () => {
+    const ec  = document.createElement('canvas');
+    ec.width  = mainCanvas.width;
+    ec.height = mainCanvas.height;
+    const ctx = ec.getContext('2d');
+
+    if (selType === 'mask' && maskData) {
+        const out = ctx.createImageData(ec.width, ec.height);
+        const d   = out.data;
+        for (let i = 0; i < maskData.length; i++) {
+            const pi = i * 4;
+            const v  = maskData[i] ? 255 : 0;
+            d[pi] = d[pi+1] = d[pi+2] = v;
+            d[pi+3] = 255;
+        }
+        ctx.putImageData(out, 0, 0);
+    } else if (selType === 'rect') {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, ec.width, ec.height);
+        ctx.fillStyle = '#fff';
+        ctx.fillRect(
+            Math.min(dragStart.x, dragEnd.x),
+            Math.min(dragStart.y, dragEnd.y),
+            Math.abs(dragEnd.x - dragStart.x),
+            Math.abs(dragEnd.y - dragStart.y)
+        );
+    }
+
+    const a = document.createElement('a');
+    a.download = 'mask.png';
+    a.href = ec.toDataURL('image/png');
+    a.click();
+});
+
+// ─── Clear ────────────────────────────────────────────────────────────────────
+function clearSel() {
+    selType  = null;
+    maskData = null;
+    dragging = false;
+    selCtx.clearRect(0, 0, selCanvas.width, selCanvas.height);
+    exportBtn.disabled = true;
+    statusHint.textContent = 'Selection cleared.';
+}
+document.getElementById('clearBtn').addEventListener('click', clearSel);
+
+drawPlaceholder();
+animate();
+</script>
+</body>
+</html>

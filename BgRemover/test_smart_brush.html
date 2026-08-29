@@ -1,0 +1,708 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Smart Brush Test v2</title>
+<style>
+:root {
+  --bg:#0a0b0f; --surface:#111318; --surface2:#181b22; --border:#252936;
+  --border2:#2e3345; --text:#e8eaf0; --muted:#6b7280; --muted2:#9ca3af;
+  --accent:#6366f1; --green:#10b981; --red:#ef4444; --yellow:#f59e0b;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font:13px/1.5 'Segoe UI',system-ui,sans-serif;
+  display:flex;flex-direction:column;height:100vh;overflow:hidden;}
+button,input,select{font:inherit;color:inherit;cursor:pointer;}
+
+.bar{
+  display:flex;align-items:center;gap:10px;padding:8px 14px;
+  background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap;
+}
+.bar h1{font-size:13px;font-weight:700;color:var(--accent);margin-right:4px;}
+.btn{padding:5px 12px;border-radius:7px;border:1px solid var(--border2);
+  background:var(--surface2);color:var(--muted2);font-size:11px;font-weight:600;transition:.13s;}
+.btn:hover{border-color:var(--accent);color:var(--accent);}
+.btn.on{border-color:var(--accent);color:var(--accent);background:#6366f120;}
+.btn.erase-on{border-color:var(--red);color:var(--red);background:#ef444418;}
+.btn.restore-on{border-color:var(--green);color:var(--green);background:#10b98118;}
+.sep{width:1px;height:22px;background:var(--border2);}
+input[type=file]{display:none;}
+#status{font-size:11px;padding:3px 10px;border-radius:5px;background:var(--surface2);
+  border:1px solid var(--border);color:var(--muted2);margin-left:auto;}
+#status.busy{border-color:var(--yellow);color:var(--yellow);}
+#status.ok{border-color:var(--green);color:var(--green);}
+
+.main{flex:1;display:flex;overflow:hidden;}
+.side{width:210px;flex-shrink:0;background:var(--surface);border-right:1px solid var(--border);
+  padding:12px;display:flex;flex-direction:column;gap:12px;overflow-y:auto;}
+.sec-head{font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  color:var(--muted);margin-bottom:3px;}
+.ctrl-row{display:flex;flex-direction:column;gap:3px;}
+.ctrl-label{display:flex;justify-content:space-between;font-size:11px;color:var(--muted2);}
+.ctrl-label b{color:var(--text);}
+input[type=range]{width:100%;accent-color:var(--accent);}
+.note{font-size:10px;color:var(--muted);line-height:1.5;}
+.view-group{display:flex;gap:5px;flex-wrap:wrap;}
+
+.canvas-area{flex:1;position:relative;overflow:hidden;
+  background:repeating-conic-gradient(#14161d 0 25%,#0f1117 0 50%) 50%/18px 18px;
+  cursor:crosshair;}
+canvas{position:absolute;top:0;left:0;}
+#cBase{z-index:1;}
+#cMask{z-index:2;}
+#cCursor{z-index:3;pointer-events:none;}
+#cProgress{z-index:4;pointer-events:none;opacity:0;transition:opacity .2s;}
+
+.drop-hint{position:absolute;inset:0;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:8px;pointer-events:none;z-index:10;}
+.drop-hint.hidden{display:none;}
+.hint-icon{font-size:44px;opacity:.15;}
+.hint-txt{font-size:15px;color:var(--muted2);font-weight:600;}
+.hint-sub{font-size:11px;color:var(--muted);}
+
+/* Spinner ring drawn in CSS so no extra DOM needed */
+#spinnerWrap{
+  position:absolute;bottom:12px;right:14px;
+  display:none;align-items:center;gap:8px;
+  background:var(--surface);border:1px solid var(--border2);
+  border-radius:8px;padding:6px 12px;z-index:20;font-size:11px;color:var(--yellow);
+}
+#spinnerWrap.active{display:flex;}
+.spin{width:14px;height:14px;border:2px solid var(--border2);
+  border-top-color:var(--yellow);border-radius:50%;animation:spin .7s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <h1>Smart Brush v2</h1>
+  <button class="btn" onclick="document.getElementById('imgPick').click()">📂 Load Image</button>
+  <input type="file" id="imgPick" accept="image/*">
+  <button class="btn" onclick="document.getElementById('maskPick').click()">🎭 Load Mask</button>
+  <input type="file" id="maskPick" accept="image/*">
+  <div class="sep"></div>
+  <button class="btn erase-on" id="btnErase"   onclick="setMode('erase')">✕ Mark BG</button>
+  <button class="btn"          id="btnRestore" onclick="setMode('restore')">✔ Keep Subject</button>
+  <div class="sep"></div>
+  <button class="btn" onclick="undo()">↩ Undo</button>
+  <button class="btn" onclick="clearMask()">🗑 Clear</button>
+  <span id="status">Drop an image</span>
+</div>
+
+<div class="main">
+
+  <div class="side">
+
+    <div>
+      <div class="sec-head">Selection Mode</div>
+      <div class="view-group" style="flex-direction:column;gap:5px">
+        <button class="btn on" id="modeSmartBtn"  onclick="setBrushMode('smart')">🧠 Smart (color+edge)</button>
+        <button class="btn"    id="modeBrushBtn"  onclick="setBrushMode('paint')">🖌 Free Paint</button>
+      </div>
+      <div class="note" style="margin-top:5px">
+        <b>Smart</b>: clicks seed a fill that stops at color+edge boundaries within radius.<br><br>
+        <b>Free Paint</b>: classic round brush, pixel-accurate, no spreading.
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-head">Brush</div>
+      <div class="ctrl-row">
+        <div class="ctrl-label"><span>Radius</span><b id="brushV">18</b>px</div>
+        <input type="range" id="brushR" min="2" max="80" value="18"
+               oninput="brushV.textContent=this.value">
+      </div>
+    </div>
+
+    <div id="smartParams">
+      <div class="sec-head">Smart Fill Settings</div>
+      <div class="ctrl-row">
+        <div class="ctrl-label"><span>Color tolerance</span><b id="tolV">22</b></div>
+        <input type="range" id="tolR" min="1" max="100" value="22"
+               oninput="tolV.textContent=this.value">
+      </div>
+      <div class="ctrl-row" style="margin-top:6px">
+        <div class="ctrl-label"><span>Edge sensitivity</span><b id="edgeV">18</b></div>
+        <input type="range" id="edgeR" min="0" max="60" value="18"
+               oninput="edgeV.textContent=this.value">
+      </div>
+      <div class="ctrl-row" style="margin-top:6px">
+        <div class="ctrl-label"><span>Max spread radius</span><b id="spreadV">40</b>px</div>
+        <input type="range" id="spreadR" min="4" max="200" value="40"
+               oninput="spreadV.textContent=this.value">
+      </div>
+      <div class="note" style="margin-top:5px">
+        <b>Color tolerance</b>: how different a pixel's color can be from the seed to still get selected.<br><br>
+        <b>Edge sensitivity</b>: stops fill at luminance jumps between adjacent pixels. Higher = stops at subtler edges.<br><br>
+        <b>Max spread</b>: hard cap on how far (px) the fill can travel from your brush center. Prevents runaway selection.
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-head">Mask Overlay</div>
+      <div class="ctrl-row">
+        <div class="ctrl-label"><span>Opacity</span><b id="opV">55</b>%</div>
+        <input type="range" id="opR" min="10" max="100" value="55"
+               oninput="opV.textContent=this.value; cMask.style.opacity=this.value/100">
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-head">View</div>
+      <div class="view-group">
+        <button class="btn on" id="vAll"    onclick="setView('all')">Image+Mask</button>
+        <button class="btn"    id="vMask"   onclick="setView('mask')">Mask</button>
+        <button class="btn"    id="vResult" onclick="setView('result')">Result</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="sec-head">Stats</div>
+      <div id="statsBox" class="note" style="color:var(--muted2)">—</div>
+    </div>
+
+  </div>
+
+  <div class="canvas-area" id="canvasArea">
+    <canvas id="cBase"></canvas>
+    <canvas id="cMask"></canvas>
+    <canvas id="cCursor"></canvas>
+
+    <div class="drop-hint" id="dropHint">
+      <div class="hint-icon">🖼</div>
+      <div class="hint-txt">Drop an image here</div>
+      <div class="hint-sub">or use Load Image above</div>
+    </div>
+
+    <!-- Spinner shown while worker is computing -->
+    <div id="spinnerWrap">
+      <div class="spin"></div>
+      <span id="spinnerMsg">Processing…</span>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+// Web Worker source (inlined as blob) — does all heavy BFS off the main thread
+// ─────────────────────────────────────────────────────────────────────────────
+const WORKER_SRC = `
+self.onmessage = function(e) {
+  const { pixels, imgW, imgH, seeds, tolerance, edgeSensitivity, maxSpread } = e.data;
+  // pixels: Uint8ClampedArray RGBA, length = imgW*imgH*4
+
+  // Helper: get RGBA at pixel index
+  function rgba(idx) {
+    const o = idx * 4;
+    return [pixels[o], pixels[o+1], pixels[o+2], pixels[o+3]];
+  }
+
+  // Color distance (CIE-like weighted RGB)
+  function colorDist(a, b) {
+    const rmean = (a[0]+b[0])/2;
+    const dr=a[0]-b[0], dg=a[1]-b[1], db=a[2]-b[2];
+    return Math.sqrt((2+rmean/256)*dr*dr + 4*dg*dg + (2+(255-rmean)/256)*db*db);
+  }
+
+  // Luminance of a pixel
+  function lum(c) { return 0.299*c[0]+0.587*c[1]+0.114*c[2]; }
+
+  // Compute average seed color
+  let rS=0,gS=0,bS=0;
+  for(const [sx,sy] of seeds){ const c=rgba(sy*imgW+sx); rS+=c[0];gS+=c[1];bS+=c[2]; }
+  const n=seeds.length||1;
+  const seedColor=[rS/n,gS/n,bS/n,255];
+  const seedCX = seeds.reduce((a,s)=>a+s[0],0)/n;
+  const seedCY = seeds.reduce((a,s)=>a+s[1],0)/n;
+
+  const visited  = new Uint8Array(imgW*imgH);
+  const selected = new Uint8Array(imgW*imgH); // 1 = selected
+  const queue    = [];
+
+  // Seed the queue
+  for(const [sx,sy] of seeds){
+    const i=sy*imgW+sx;
+    if(!visited[i]){ visited[i]=1; queue.push(i); }
+  }
+
+  const dirs=[1,-1,imgW,-imgW];
+  let head=0;
+  const maxSpreadSq = maxSpread*maxSpread;
+
+  while(head < queue.length){
+    const idx = queue[head++];
+    const px  = idx % imgW;
+    const py  = Math.floor(idx / imgW);
+
+    // Hard spatial cap from brush center
+    const dx=px-seedCX, dy=py-seedCY;
+    if(dx*dx+dy*dy > maxSpreadSq) continue;
+
+    const c = rgba(idx);
+    if(colorDist(c, seedColor) > tolerance) continue;
+
+    selected[idx] = 1;
+
+    // Check 4-connected neighbours
+    for(const d of dirs){
+      const ni = idx+d;
+      if(ni<0||ni>=imgW*imgH) continue;
+      // Prevent horizontal wrap-around
+      if(d===1  && px===imgW-1) continue;
+      if(d===-1 && px===0)      continue;
+      if(visited[ni]) continue;
+      visited[ni]=1;
+
+      // Edge check: if luminance jump between current and neighbour exceeds
+      // edgeSensitivity, stop the fill here (acts as edge barrier)
+      if(edgeSensitivity > 0){
+        const nc = rgba(ni);
+        const edgeMag = Math.abs(lum(c)-lum(nc));
+        if(edgeMag > edgeSensitivity) continue;
+      }
+
+      queue.push(ni);
+    }
+  }
+
+  // Return selected as transferable
+  self.postMessage({ selected: selected.buffer }, [selected.buffer]);
+};
+`;
+
+const workerBlob = new Blob([WORKER_SRC], { type: 'application/javascript' });
+const workerURL  = URL.createObjectURL(workerBlob);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// App State
+// ─────────────────────────────────────────────────────────────────────────────
+let origImg   = null;
+let imgW = 0, imgH = 0;
+let maskData  = null;       // Uint8ClampedArray: 0=subject, 255=BG
+let srcPixels = null;       // Uint8ClampedArray RGBA of original image (flat)
+let mode      = 'erase';   // 'erase' | 'restore'
+let brushMode = 'smart';   // 'smart' | 'paint'
+let painting  = false;
+let workerBusy= false;
+let view      = 'all';
+const undoStack = [];
+const MAX_UNDO  = 15;
+
+const cBase   = document.getElementById('cBase');
+const cMask   = document.getElementById('cMask');
+const cCursor = document.getElementById('cCursor');
+const area    = document.getElementById('canvasArea');
+const dropHint= document.getElementById('dropHint');
+const spinner = document.getElementById('spinnerWrap');
+const spinMsg = document.getElementById('spinnerMsg');
+const statusEl= document.getElementById('status');
+
+const bCtx  = cBase.getContext('2d');
+const mCtx  = cMask.getContext('2d', { willReadFrequently: true });
+const curCtx= cCursor.getContext('2d');
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Resize
+// ─────────────────────────────────────────────────────────────────────────────
+function resizeCanvases() {
+  const w = area.offsetWidth, h = area.offsetHeight;
+  [cBase, cMask, cCursor].forEach(c => { c.width = w; c.height = h; });
+  redraw();
+}
+window.addEventListener('resize', resizeCanvases);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Image loading
+// ─────────────────────────────────────────────────────────────────────────────
+function loadImageFile(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    origImg = img;
+    imgW = img.naturalWidth;
+    imgH = img.naturalHeight;
+
+    // Cache full RGBA pixel data for worker
+    const tmp = document.createElement('canvas');
+    tmp.width = imgW; tmp.height = imgH;
+    const tctx = tmp.getContext('2d', { willReadFrequently: true });
+    tctx.drawImage(img, 0, 0);
+    srcPixels = tctx.getImageData(0, 0, imgW, imgH).data;
+
+    maskData = new Uint8ClampedArray(imgW * imgH).fill(0);
+    undoStack.length = 0;
+    URL.revokeObjectURL(url);
+    dropHint.classList.add('hidden');
+    resizeCanvases();
+    setStatus('Loaded ' + imgW + '×' + imgH, 'ok');
+  };
+  img.src = url;
+}
+
+function loadMaskFile(file) {
+  if (!file || !origImg) return;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    const mc = document.createElement('canvas');
+    mc.width = imgW; mc.height = imgH;
+    const mct = mc.getContext('2d', { willReadFrequently: true });
+    mct.drawImage(img, 0, 0, imgW, imgH);
+    const id = mct.getImageData(0, 0, imgW, imgH).data;
+    // Alpha channel: transparent=BG(255), opaque=subject(0)
+    for (let i = 0; i < maskData.length; i++) {
+      maskData[i] = id[i * 4 + 3] < 128 ? 255 : 0;
+    }
+    URL.revokeObjectURL(url);
+    redraw();
+    setStatus('Mask loaded', 'ok');
+  };
+  img.src = url;
+}
+
+document.getElementById('imgPick').onchange  = e => loadImageFile(e.target.files[0]);
+document.getElementById('maskPick').onchange = e => loadMaskFile(e.target.files[0]);
+
+// Drag & drop
+area.addEventListener('dragover', e => e.preventDefault());
+area.addEventListener('drop', e => {
+  e.preventDefault();
+  const f = [...e.dataTransfer.files].find(f => f.type.startsWith('image/'));
+  if (f) loadImageFile(f);
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Geometry
+// ─────────────────────────────────────────────────────────────────────────────
+function getImageRect() {
+  const cw = cBase.width, ch = cBase.height;
+  const scale = Math.min(cw / imgW, ch / imgH, 1);
+  const dw = imgW * scale, dh = imgH * scale;
+  return { x: (cw - dw) / 2, y: (ch - dh) / 2, w: dw, h: dh, scale };
+}
+
+function canvasToImage(cx, cy) {
+  const r = getImageRect();
+  return {
+    x: Math.round((cx - r.x) / r.scale),
+    y: Math.round((cy - r.y) / r.scale),
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Redraw
+// ─────────────────────────────────────────────────────────────────────────────
+function redraw() {
+  if (!origImg || !maskData) return;
+  const rect = getImageRect();
+  const cw = cBase.width, ch = cBase.height;
+
+  bCtx.clearRect(0, 0, cw, ch);
+  mCtx.clearRect(0, 0, cw, ch);
+
+  if (view === 'result') {
+    const off = document.createElement('canvas');
+    off.width = imgW; off.height = imgH;
+    const octx = off.getContext('2d');
+    octx.drawImage(origImg, 0, 0);
+    const id = octx.getImageData(0, 0, imgW, imgH);
+    for (let i = 0; i < maskData.length; i++)
+      id.data[i * 4 + 3] = 255 - maskData[i];
+    octx.putImageData(id, 0, 0);
+    bCtx.drawImage(off, rect.x, rect.y, rect.w, rect.h);
+    return;
+  }
+
+  if (view === 'mask') {
+    const off = document.createElement('canvas');
+    off.width = imgW; off.height = imgH;
+    const octx = off.getContext('2d');
+    const id = octx.createImageData(imgW, imgH);
+    for (let i = 0; i < maskData.length; i++) {
+      const v = maskData[i];
+      id.data[i*4]=id.data[i*4+1]=id.data[i*4+2]=v; id.data[i*4+3]=255;
+    }
+    octx.putImageData(id, 0, 0);
+    bCtx.fillStyle='#111'; bCtx.fillRect(0,0,cw,ch);
+    bCtx.drawImage(off, rect.x, rect.y, rect.w, rect.h);
+    return;
+  }
+
+  // view === 'all': image + red overlay on BG pixels
+  bCtx.drawImage(origImg, rect.x, rect.y, rect.w, rect.h);
+
+  const off = document.createElement('canvas');
+  off.width = imgW; off.height = imgH;
+  const octx = off.getContext('2d');
+  const id = octx.createImageData(imgW, imgH);
+  for (let i = 0; i < maskData.length; i++) {
+    if (maskData[i] > 0) {
+      id.data[i*4]   = 220;
+      id.data[i*4+1] = 50;
+      id.data[i*4+2] = 50;
+      id.data[i*4+3] = Math.round(maskData[i] * 0.75);
+    }
+  }
+  octx.putImageData(id, 0, 0);
+  mCtx.drawImage(off, rect.x, rect.y, rect.w, rect.h);
+
+  updateStats();
+}
+
+function updateStats() {
+  if (!maskData) return;
+  let bg = 0;
+  for (let i = 0; i < maskData.length; i++) if (maskData[i] > 127) bg++;
+  const total = maskData.length;
+  document.getElementById('statsBox').innerHTML =
+    `BG: <b>${(bg/total*100).toFixed(1)}%</b> &nbsp; Subject: <b>${((total-bg)/total*100).toFixed(1)}%</b>`;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Smart fill via Worker
+// ─────────────────────────────────────────────────────────────────────────────
+function smartFillWorker(ix, iy, onDone) {
+  if (!srcPixels) return;
+  const radius    = parseInt(document.getElementById('brushR').value);
+  const tolerance = parseInt(document.getElementById('tolR').value);
+  const edgeSens  = parseInt(document.getElementById('edgeR').value);
+  const maxSpread = parseInt(document.getElementById('spreadR').value);
+
+  // Collect seed points within brush circle (in image coords)
+  const seeds = [];
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      if (dx*dx + dy*dy <= radius*radius) {
+        const nx = ix+dx, ny = iy+dy;
+        if (nx >= 0 && ny >= 0 && nx < imgW && ny < imgH)
+          seeds.push([nx, ny]);
+      }
+    }
+  }
+  if (!seeds.length) { onDone(null); return; }
+
+  // Transfer a copy of pixels to avoid detaching srcPixels
+  const pixelsCopy = srcPixels.slice().buffer;
+
+  const worker = new Worker(workerURL);
+  worker.onmessage = e => {
+    worker.terminate();
+    onDone(new Uint8Array(e.data.selected));
+  };
+  worker.postMessage(
+    { pixels: pixelsCopy, imgW, imgH, seeds, tolerance, edgeSensitivity: edgeSens, maxSpread },
+    [pixelsCopy]
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Paint stroke (free paint mode — no BFS, just a soft circular stamp)
+// ─────────────────────────────────────────────────────────────────────────────
+function freePaintStroke(ix, iy) {
+  const radius = parseInt(document.getElementById('brushR').value);
+  const val    = mode === 'erase' ? 255 : 0;
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      const dist2 = dx*dx + dy*dy;
+      if (dist2 > radius*radius) continue;
+      const nx = ix+dx, ny = iy+dy;
+      if (nx < 0 || ny < 0 || nx >= imgW || ny >= imgH) continue;
+      // Soft falloff: full strength at center, 0 at edge
+      const t   = 1 - Math.sqrt(dist2) / radius;
+      const idx = ny * imgW + nx;
+      if (mode === 'erase') {
+        maskData[idx] = Math.min(255, maskData[idx] + Math.round(t * 255));
+      } else {
+        maskData[idx] = Math.max(0, maskData[idx] - Math.round(t * 255));
+      }
+    }
+  }
+  redraw();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Stroke dispatcher
+// ─────────────────────────────────────────────────────────────────────────────
+function applyStroke(ix, iy) {
+  if (ix < 0 || iy < 0 || ix >= imgW || iy >= imgH) return;
+
+  if (brushMode === 'paint') {
+    freePaintStroke(ix, iy);
+    return;
+  }
+
+  // Smart mode: one worker per stroke-start (don't stack workers)
+  if (workerBusy) return;
+  workerBusy = true;
+  showSpinner('Analyzing…');
+  setStatus('Processing…', 'busy');
+
+  smartFillWorker(ix, iy, selected => {
+    workerBusy = false;
+    hideSpinner();
+
+    if (!selected) { setStatus('Ready', ''); return; }
+
+    // Apply selected pixels to maskData
+    for (let i = 0; i < selected.length; i++) {
+      if (selected[i]) {
+        maskData[i] = mode === 'erase' ? 255 : 0;
+      }
+    }
+    redraw();
+    setStatus('Done', 'ok');
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Undo / Clear
+// ─────────────────────────────────────────────────────────────────────────────
+function pushUndo() {
+  undoStack.push(maskData.slice());
+  if (undoStack.length > MAX_UNDO) undoStack.shift();
+}
+
+function undo() {
+  if (!undoStack.length) return;
+  maskData = undoStack.pop();
+  redraw();
+  setStatus('Undo', '');
+}
+
+function clearMask() {
+  if (!maskData) return;
+  pushUndo();
+  maskData.fill(0);
+  redraw();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Pointer events
+// ─────────────────────────────────────────────────────────────────────────────
+function getAreaXY(e) {
+  const r   = area.getBoundingClientRect();
+  const src = e.touches ? e.touches[0] : e;
+  return { cx: src.clientX - r.left, cy: src.clientY - r.top };
+}
+
+area.addEventListener('mousedown', e => {
+  if (!origImg || workerBusy) return;
+  painting = true;
+  pushUndo();
+  const { cx, cy } = getAreaXY(e);
+  const ic = canvasToImage(cx, cy);
+  applyStroke(ic.x, ic.y);
+});
+
+area.addEventListener('mousemove', e => {
+  if (!origImg) return;
+  const { cx, cy } = getAreaXY(e);
+  drawCursor(cx, cy);
+
+  if (!painting || workerBusy) return;
+  // In free paint mode allow continuous drag; in smart mode only trigger on mousedown
+  if (brushMode === 'paint') {
+    const ic = canvasToImage(cx, cy);
+    applyStroke(ic.x, ic.y);
+  }
+});
+
+area.addEventListener('mouseup',    () => { painting = false; });
+area.addEventListener('mouseleave', () => {
+  painting = false;
+  curCtx.clearRect(0, 0, cCursor.width, cCursor.height);
+});
+
+area.addEventListener('touchstart', e => {
+  e.preventDefault();
+  if (!origImg || workerBusy) return;
+  painting = true;
+  pushUndo();
+  const { cx, cy } = getAreaXY(e);
+  const ic = canvasToImage(cx, cy);
+  applyStroke(ic.x, ic.y);
+}, { passive: false });
+
+area.addEventListener('touchmove', e => {
+  e.preventDefault();
+  if (!painting || workerBusy) return;
+  const { cx, cy } = getAreaXY(e);
+  if (brushMode === 'paint') {
+    const ic = canvasToImage(cx, cy);
+    applyStroke(ic.x, ic.y);
+  }
+}, { passive: false });
+
+area.addEventListener('touchend', () => { painting = false; });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Cursor ring
+// ─────────────────────────────────────────────────────────────────────────────
+function drawCursor(cx, cy) {
+  const brushR = parseInt(document.getElementById('brushR').value);
+  const rect   = getImageRect();
+  const vpR    = brushR * (rect ? rect.scale : 1);
+  curCtx.clearRect(0, 0, cCursor.width, cCursor.height);
+  curCtx.strokeStyle = mode === 'erase' ? 'rgba(239,68,68,.85)' : 'rgba(16,185,129,.85)';
+  curCtx.lineWidth   = 1.5;
+  curCtx.setLineDash([4, 3]);
+  curCtx.beginPath();
+  curCtx.arc(cx, cy, Math.max(2, vpR), 0, Math.PI * 2);
+  curCtx.stroke();
+  curCtx.setLineDash([]);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Mode / View
+// ─────────────────────────────────────────────────────────────────────────────
+function setMode(m) {
+  mode = m;
+  document.getElementById('btnErase').className   = 'btn' + (m==='erase'   ? ' erase-on'  : '');
+  document.getElementById('btnRestore').className = 'btn' + (m==='restore' ? ' restore-on': '');
+}
+
+function setBrushMode(m) {
+  brushMode = m;
+  document.getElementById('modeSmartBtn').classList.toggle('on', m === 'smart');
+  document.getElementById('modeBrushBtn').classList.toggle('on', m === 'paint');
+  document.getElementById('smartParams').style.display = m === 'smart' ? 'block' : 'none';
+}
+
+function setView(v) {
+  view = v;
+  document.getElementById('vAll').classList.toggle('on',    v==='all');
+  document.getElementById('vMask').classList.toggle('on',   v==='mask');
+  document.getElementById('vResult').classList.toggle('on', v==='result');
+  redraw();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Status / spinner
+// ─────────────────────────────────────────────────────────────────────────────
+function setStatus(msg, cls) {
+  statusEl.textContent = msg;
+  statusEl.className   = cls || '';
+}
+
+function showSpinner(msg) {
+  spinner.classList.add('active');
+  spinMsg.textContent = msg || 'Processing…';
+}
+
+function hideSpinner() {
+  spinner.classList.remove('active');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Init
+// ─────────────────────────────────────────────────────────────────────────────
+resizeCanvases();
+setMode('erase');
+setView('all');
+setBrushMode('smart');
+</script>
+</body>
+</html>
