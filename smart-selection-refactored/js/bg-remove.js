@@ -179,12 +179,113 @@ const FORMAT_MIME = {
     webp: { mime: 'image/webp',    ext: 'webp', quality: 0.92 },
 };
 
+// ─── PPI metadata injection ───────────────────────────────────────────────────
+/**
+ * Takes a raw blob from canvas.toBlob() and injects the document PPI into it.
+ *
+ * PNG  → patches the pHYs chunk (pixels per unit, unit = metre).
+ * JPEG → patches the JFIF APP0 density fields (DPI unit, Xdensity, Ydensity).
+ * WebP → returned unchanged (WebP metadata injection requires EXIF, skipped for now).
+ *
+ * Returns a new Blob with the metadata embedded.
+ */
+async function _injectPPI(blob, ppi, mime) {
+    if (!ppi || ppi <= 0) return blob;
+
+    const buf = await blob.arrayBuffer();
+    const u8  = new Uint8Array(buf);
+
+    // ── PNG ──────────────────────────────────────────────────────────────────
+    if (mime === 'image/png') {
+        // PNG pHYs chunk: 4B width, 4B height (pixels per unit), 1B unit (1 = metre)
+        // Convert PPI → pixels per metre: 1 inch = 0.0254 m
+        const ppm = Math.round(ppi / 0.0254);
+
+        // Find existing pHYs chunk or insert after IHDR
+        // PNG signature = 8 bytes, then chunks: 4B length + 4B type + data + 4B CRC
+        let offset = 8;
+        let insertAfter = -1;  // byte offset after which to insert pHYs
+        let existingPhys = -1;
+
+        while (offset < u8.length - 12) {
+            const len  = (u8[offset]<<24 | u8[offset+1]<<16 | u8[offset+2]<<8 | u8[offset+3]) >>> 0;
+            const type = String.fromCharCode(u8[offset+4], u8[offset+5], u8[offset+6], u8[offset+7]);
+            if (type === 'IHDR') insertAfter = offset + 4 + 4 + len + 4;
+            if (type === 'pHYs') { existingPhys = offset; break; }
+            if (type === 'IDAT') break;
+            offset += 4 + 4 + len + 4;
+        }
+
+        // Build pHYs chunk (9 bytes data + 4B length + 4B type + 4B CRC)
+        function _crc32(data) {
+            let crc = 0xFFFFFFFF;
+            for (const b of data) {
+                crc ^= b;
+                for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ (crc & 1 ? 0xEDB88320 : 0);
+            }
+            return (crc ^ 0xFFFFFFFF) >>> 0;
+        }
+        const chunkData = new Uint8Array(9);
+        const dv = new DataView(chunkData.buffer);
+        dv.setUint32(0, ppm); dv.setUint32(4, ppm); chunkData[8] = 1; // unit = metre
+        const typeBytes = [112, 72, 89, 115]; // 'pHYs'
+        const crcInput  = new Uint8Array([...typeBytes, ...chunkData]);
+        const crc       = _crc32(crcInput);
+        const physChunk = new Uint8Array(4 + 4 + 9 + 4);
+        const cdv       = new DataView(physChunk.buffer);
+        cdv.setUint32(0, 9);
+        physChunk.set(typeBytes, 4);
+        physChunk.set(chunkData, 8);
+        cdv.setUint32(17, crc);
+
+        if (existingPhys >= 0) {
+            // Replace existing pHYs chunk (it's always 9 data bytes = 21 total)
+            const out = new Uint8Array(u8.length);
+            out.set(u8.subarray(0, existingPhys));
+            out.set(physChunk, existingPhys);
+            out.set(u8.subarray(existingPhys + 21), existingPhys + physChunk.length);
+            return new Blob([out], { type: mime });
+        } else if (insertAfter > 0) {
+            // Insert after IHDR
+            const out = new Uint8Array(u8.length + physChunk.length);
+            out.set(u8.subarray(0, insertAfter));
+            out.set(physChunk, insertAfter);
+            out.set(u8.subarray(insertAfter), insertAfter + physChunk.length);
+            return new Blob([out], { type: mime });
+        }
+        return blob; // couldn't find insertion point — return as-is
+    }
+
+    // ── JPEG ─────────────────────────────────────────────────────────────────
+    if (mime === 'image/jpeg') {
+        // Locate JFIF APP0 marker (FF E0) and patch density fields
+        // APP0 structure: FF E0 | 2B length | 5B "JFIF\0" | 2B version | 1B units | 2B Xdensity | 2B Ydensity ...
+        if (u8[0] === 0xFF && u8[1] === 0xD8 &&
+            u8[2] === 0xFF && u8[3] === 0xE0) {
+            const app0Len = (u8[4] << 8 | u8[5]);
+            // Verify JFIF identifier
+            if (u8[6]===74 && u8[7]===70 && u8[8]===73 && u8[9]===70 && u8[10]===0) {
+                const out = new Uint8Array(u8); // copy
+                out[11] = 1;  // version major
+                out[12] = 1;  // version minor
+                out[13] = 1;  // units: 1 = DPI
+                const dpi = Math.round(ppi);
+                out[14] = (dpi >> 8) & 0xFF; out[15] = dpi & 0xFF; // Xdensity
+                out[16] = (dpi >> 8) & 0xFF; out[17] = dpi & 0xFF; // Ydensity
+                return new Blob([out], { type: mime });
+            }
+        }
+        return blob; // non-JFIF JPEG — return as-is
+    }
+
+    return blob; // WebP / unknown — unchanged
+}
+
 export async function exportResult({ format, bgValue, bgColorHex }) {
     if (!resultBlob) throw new Error('No result to export');
 
     const cvs = await compositeWithBg(bgValue, bgColorHex);
     const target = cvs || (() => {
-        // fallback: draw transparent result to canvas
         const c = document.createElement('canvas');
         return new Promise(res => {
             const i = new Image();
@@ -193,18 +294,22 @@ export async function exportResult({ format, bgValue, bgColorHex }) {
         });
     })();
 
-    const f = FORMAT_MIME[format] || FORMAT_MIME.png;
+    const f   = FORMAT_MIME[format] || FORMAT_MIME.png;
+    const ppi = state.documentResolution || 72;
 
     return new Promise((resolve, reject) => {
-        target.toBlob(blob => {
+        target.toBlob(async blob => {
             if (!blob) { reject(new Error('Export failed')); return; }
-            const url  = URL.createObjectURL(blob);
-            const a    = document.createElement('a');
-            a.href     = url;
-            a.download = `no-bg.${f.ext}`;
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(url), 2000);
-            resolve();
+            try {
+                const finalBlob = await _injectPPI(blob, ppi, f.mime);
+                const url = URL.createObjectURL(finalBlob);
+                const a   = document.createElement('a');
+                a.href     = url;
+                a.download = `no-bg.${f.ext}`;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 2000);
+                resolve();
+            } catch (e) { reject(e); }
         }, f.mime, f.quality);
     });
 }
@@ -301,7 +406,6 @@ export async function exportCanvas({ format, bgValue, bgColorHex }) {
     cvs.height = H;
     const ctx  = cvs.getContext('2d');
 
-    // Apply background fill first (under the image)
     if (bgValue === 'white') {
         ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
     } else if (bgValue === 'black') {
@@ -309,23 +413,25 @@ export async function exportCanvas({ format, bgValue, bgColorHex }) {
     } else if (bgValue === 'custom') {
         ctx.fillStyle = bgColorHex || '#ffffff'; ctx.fillRect(0, 0, W, H);
     }
-    // 'transparent' — no fill, keep alpha
 
-    // Draw current canvas content on top
     ctx.drawImage(imgCanvas, 0, 0);
 
-    const f = FORMAT_MIME[format] || FORMAT_MIME.png;
+    const f   = FORMAT_MIME[format] || FORMAT_MIME.png;
+    const ppi = state.documentResolution || 72;
 
     return new Promise((resolve, reject) => {
-        cvs.toBlob(blob => {
+        cvs.toBlob(async blob => {
             if (!blob) { reject(new Error('Export failed')); return; }
-            const url  = URL.createObjectURL(blob);
-            const a    = document.createElement('a');
-            a.href     = url;
-            a.download = `export.${f.ext}`;
-            a.click();
-            setTimeout(() => URL.revokeObjectURL(url), 2000);
-            resolve();
+            try {
+                const finalBlob = await _injectPPI(blob, ppi, f.mime);
+                const url = URL.createObjectURL(finalBlob);
+                const a   = document.createElement('a');
+                a.href     = url;
+                a.download = `export.${f.ext}`;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 2000);
+                resolve();
+            } catch (e) { reject(e); }
         }, f.mime, f.quality);
     });
 }

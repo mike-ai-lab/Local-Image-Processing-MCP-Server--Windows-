@@ -14,11 +14,11 @@
  */
 
 import * as state from './state.js';
-import { dom, showPixelStats, showStatus, updateUndoRedoBtns } from './ui.js';
+import { dom, showPixelStats, showStatus, updateUndoRedoBtns, updateUIContext } from './ui.js';
 import { rebuildContoursFromGlobalMask } from './selection.js';
 import { layerStore, LayerType } from './layers.js';
 import { render, requestRender, initRenderer } from './renderer.js';
-import { historyManager } from './history.js';
+import { historyManager, _cloneContent } from './history.js';
 
 // ─── Canvas contexts ──────────────────────────────────────────────────────────
 let imgCtx    = null;
@@ -64,6 +64,75 @@ export function initEmptyDocument() {
     selectCanvas.height = 550;
     render();   // synchronous on first paint — no content to composite
     resetSelectionOverlay();
+}
+
+// ─── Open a new blank document from the New Document dialog ──────────────────
+/**
+ * Called when the user clicks "Create" in the New Document dialog.
+ * @param {number} w            - document width in px
+ * @param {number} h            - document height in px
+ * @param {string|null} bgColor - '#rrggbb' for filled background, null for transparent
+ * @param {number} resolution   - PPI (stored as metadata, informational)
+ */
+export function openDocument(w, h, bgColor, resolution = 72) {
+    const selectCanvas = document.getElementById('selectionCanvas');
+
+    // Reset document to new dimensions
+    layerStore.reset(w, h);
+
+    // Create the background layer
+    if (bgColor) {
+        // Fill a temp canvas with the chosen color to produce ImageData
+        const tmp    = document.createElement('canvas');
+        tmp.width    = w; tmp.height = h;
+        const tmpCtx = tmp.getContext('2d');
+        tmpCtx.fillStyle = bgColor;
+        tmpCtx.fillRect(0, 0, w, h);
+        const imageData = tmpCtx.getImageData(0, 0, w, h);
+        layerStore.createLayer({
+            name      : 'Background',
+            type      : LayerType.RASTER,
+            imageData,
+            width     : w,
+            height    : h,
+        });
+    } else {
+        layerStore.createEmptyLayer('Background');
+    }
+
+    // Sync canvas dimensions
+    state.setCanvasDimensions(w, h);
+    selectCanvas.width  = w;
+    selectCanvas.height = h;
+
+    // Store document metadata
+    state.setDocumentResolution(resolution);
+    state.setDocumentBgColor(bgColor);
+
+    // Render blank document
+    render();
+
+    // Mark workspace as having an image (hides the canvas drop hint)
+    document.getElementById('canvasWorkspace').classList.add('has-image');
+
+    // Clear history and selection
+    historyManager.clear();
+    state.setGlobalSelectionMask(new Uint8Array(w * h));
+    state.setActiveContours([]); state.setBoundaryPixels([]); state.setAiHints([]);
+    selectCtx.clearRect(0, 0, w, h);
+
+    // Reset compare state
+    _originalImageData = null;
+    setCompareActive(false);
+    const compareBtn = document.getElementById('compareBtn');
+    if (compareBtn) { compareBtn.disabled = true; compareBtn.classList.remove('active-compare'); }
+
+    // Mark document as open
+    state.setDocumentOpen(true);
+
+    updateUndoRedoBtns();
+    showPixelStats(`New document: ${w}×${h}px @ ${resolution} PPI`);
+    setTimeout(zoomFit, 50);
 }
 
 // ─── View transform ───────────────────────────────────────────────────────────
@@ -157,8 +226,56 @@ export function redo() {
 }
 
 // ─── Image loading ────────────────────────────────────────────────────────────
+
+/**
+ * Read PPI from a file's raw bytes.
+ * PNG: reads pHYs chunk (pixels per unit, unit=1 for metre → convert to PPI).
+ * JPEG: reads JFIF APP0 density fields.
+ * Returns 72 if not found / not parseable.
+ */
+async function _readFilePPI(file) {
+    try {
+        const buf = await file.slice(0, 512).arrayBuffer();
+        const u8  = new Uint8Array(buf);
+
+        // PNG signature: 89 50 4E 47 0D 0A 1A 0A
+        if (u8[0] === 0x89 && u8[1] === 0x50) {
+            let off = 8;
+            while (off + 12 <= u8.length) {
+                const len  = (u8[off]<<24|u8[off+1]<<16|u8[off+2]<<8|u8[off+3]) >>> 0;
+                const type = String.fromCharCode(u8[off+4],u8[off+5],u8[off+6],u8[off+7]);
+                if (type === 'pHYs' && len === 9) {
+                    const ppmX = (u8[off+8]<<24|u8[off+9]<<16|u8[off+10]<<8|u8[off+11]) >>> 0;
+                    const unit = u8[off+17]; // 1 = metre
+                    if (unit === 1 && ppmX > 0) return Math.round(ppmX * 0.0254);
+                }
+                if (type === 'IDAT') break;
+                off += 4 + 4 + len + 4;
+            }
+            return 72;
+        }
+
+        // JPEG: FF D8 FF E0 (JFIF)
+        if (u8[0] === 0xFF && u8[1] === 0xD8 &&
+            u8[2] === 0xFF && u8[3] === 0xE0 &&
+            u8[6]===74 && u8[7]===70 && u8[8]===73 && u8[9]===70) {
+            const units = u8[13];
+            const xd    = (u8[14] << 8) | u8[15];
+            if (units === 1 && xd > 0) return xd;       // DPI
+            if (units === 2 && xd > 0) return Math.round(xd * 2.54); // DPC → DPI
+        }
+    } catch { /* ignore */ }
+    return 72;
+}
+
 export function loadImageFile(file) {
     if (!file) return;
+
+    // Read PPI from file metadata in parallel with image decode
+    _readFilePPI(file).then(ppi => {
+        state.setDocumentResolution(ppi);
+    });
+
     const reader = new FileReader();
     reader.onload = ev => {
         const img = new Image();
@@ -195,17 +312,26 @@ export function loadImageFile(file) {
             // Mark workspace so the canvas drop hint is hidden
             document.getElementById('canvasWorkspace').classList.add('has-image');
 
+            // Mark document as open (enables tools, hides welcome screen)
+            state.setDocumentOpen(true);
+
+            // Activate wand tool and remove no-document lock
+            document.body.classList.remove('no-document');
+            const wandRadio = document.getElementById('tool-wand');
+            if (wandRadio) wandRadio.checked = true;
+            state.setCurrentTool('wand');
+            updateUIContext('wand');
+
+            // Close New Document dialog if open
+            const ndOverlay = document.getElementById('newDocOverlay');
+            if (ndOverlay) ndOverlay.classList.remove('active');
+
             // ── 5. Reset selection and interaction state ──────────────────────
-            // Clear history first, then push the image load as the first entry.
-            // This means undo can always return to the blank canvas state.
             historyManager.clear();
             state.setGlobalSelectionMask(new Uint8Array(w * h));
             state.setActiveContours([]); state.setBoundaryPixels([]); state.setAiHints([]);
             selectCtx.clearRect(0, 0, w, h);
 
-            // Push the image load as the first undoable action.
-            // before = null (no content before load), after = loaded imageData.
-            // toolBefore/toolAfter = current tool (file picker doesn't change tools).
             historyManager.push({
                 kind:       'layerContent',
                 layerId:    layer.id,
@@ -224,8 +350,68 @@ export function loadImageFile(file) {
             if (compareBtn) { compareBtn.disabled = true; compareBtn.classList.remove('active-compare'); }
 
             updateUndoRedoBtns();
-            showPixelStats(`Loaded: ${img.width}×${img.height}px → ${w}×${h}px (${file.name || 'Layer 1'})`);
+            showPixelStats(`Loaded: ${img.width}×${img.height}px → ${w}×${h}px @ ${state.documentResolution} PPI`);
             setTimeout(zoomFit, 50);
+        };
+        img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+}
+
+// ─── Add image as a new layer (drag-drop into existing document) ─────────────
+/**
+ * Called when a document is already open and the user drops / opens an image.
+ * The document dimensions stay fixed. The dropped image is scaled proportionally
+ * to fit inside the document boundaries (never upscaled), then inserted as a new
+ * raster layer named after the file. Does NOT reset the document or clear history.
+ */
+export function addImageAsLayer(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+            const docW  = state.canvasWidth;
+            const docH  = state.canvasHeight;
+            const ratio = Math.min(docW / img.width, docH / img.height, 1); // never upscale
+            const w     = Math.round(img.width  * ratio);
+            const h     = Math.round(img.height * ratio);
+
+            const tmp    = document.createElement('canvas');
+            tmp.width    = w; tmp.height = h;
+            tmp.getContext('2d').drawImage(img, 0, 0, w, h);
+            const imageData = tmp.getContext('2d').getImageData(0, 0, w, h);
+
+            // Strip path separators for a clean layer name
+            const layerName = (file.name || 'Dropped Image').replace(/.*[\\/]/, '');
+
+            const layer = layerStore.createLayer({
+                name      : layerName,
+                type      : LayerType.RASTER,
+                imageData,
+                width     : w,
+                height    : h,
+            });
+
+            historyManager.push({
+                kind     : 'layerCreated',
+                snapshot : {
+                    id        : layer.id,
+                    name      : layer.name,
+                    visible   : layer.visible,
+                    opacity   : layer.opacity,
+                    blendMode : layer.blendMode,
+                    locked    : layer.locked,
+                    content   : _cloneContent(layer.content),
+                },
+                toolBefore : state.currentTool,
+                toolAfter  : state.currentTool,
+            });
+
+            requestRender();
+            updateUndoRedoBtns();
+            showPixelStats(`Added layer "${layerName}": ${w}×${h}px`);
+            showStatus(`"${layerName}" added as new layer.`);
         };
         img.src = ev.target.result;
     };

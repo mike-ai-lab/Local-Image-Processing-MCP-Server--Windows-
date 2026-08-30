@@ -8,11 +8,16 @@
  *   - All undo/redo goes through historyManager (via canvas.undo/redo)
  *   - Removed all references to legacy state stacks
  *   - Phase 2B: BG Remove creates a new layer; Compare button tracks hasResult()
+ * Phase 2C / New Document:
+ *   - Boot no longer creates an empty document — shows New Document dialog instead
+ *   - openDocument() / loadImageFile() set state.documentOpen = true
+ *   - No tool is active (tool-none) until a document is open
+ *   - Canvas mouse events are guarded by state.documentOpen
  */
 
 import * as state from './state.js';
 import { dom, updateUIContext, updateUndoRedoBtns, setModeVisually, wireInputSync, showStatus, showConfirm } from './ui.js';
-import { initCanvas, initEmptyDocument, resetSelectionOverlay, loadImageFile, startAnimationLoop, undo, redo, zoomTo, zoomFit, zoomReset, clientToCanvas, setCompareActive, isCompareActive, getOriginalImageData } from './canvas.js';
+import { initCanvas, initEmptyDocument, openDocument, addImageAsLayer, resetSelectionOverlay, loadImageFile, startAnimationLoop, undo, redo, zoomTo, zoomFit, zoomReset, clientToCanvas, setCompareActive, isCompareActive, getOriginalImageData } from './canvas.js';
 import { applyMaskOperation, computeMagicWandMask, computeQuickSelectionMask, computeRectMarqueeMask, computeLassoMask, extractObjectBoundaryMask, smartObjectSelect } from './selection.js';
 import { runAiSelect, clearAiHints } from './ai-selection.js';
 import { checkBackendStatus, runBgRemove, exportResult, exportCanvas, drawResultOnCanvas, hasResult, clearResult } from './bg-remove.js';
@@ -41,19 +46,189 @@ function _redo() { redo(); _syncCompareBtn(); }
 
 // ─── Boot ─────────────────────────────────────────────────────────────────────
 layerStore.init();
-initCanvas();           // also calls initRenderer
+initCanvas();           // sets up canvas contexts and renderer
 wireInputSync();
-initEmptyDocument();    // creates empty layer, renders blank canvas
+// Do NOT call initEmptyDocument() here — we show the New Document dialog first.
+// The canvas stays blank. Selection mask initialised to zero once dialog fires.
 state.setGlobalSelectionMask(new Uint8Array(900 * 550));
-updateUIContext(state.currentTool);
+updateUIContext('none');   // no tool active, toolbar dimmed
 updateUndoRedoBtns();
 startAnimationLoop();
 initLayersPanel();
+
+// Apply no-document body class on startup
+document.body.classList.add('no-document');
+
+// ─── New Document Dialog ──────────────────────────────────────────────────────
+const _ndOverlay   = document.getElementById('newDocOverlay');
+const _ndWidth     = document.getElementById('ndWidth');
+const _ndHeight    = document.getElementById('ndHeight');
+const _ndRes       = document.getElementById('ndResolution');
+const _ndResHint   = document.getElementById('ndResHint');
+const _ndSummary   = document.getElementById('ndSummary');
+const _ndBgLabel   = document.getElementById('ndBgLabel');
+const _ndSwatches  = document.getElementById('ndBgSwatches');
+const _ndCustomClr = document.getElementById('ndBgCustomColor');
+
+let _ndBg = 'white';   // 'white' | 'black' | 'transparent' | '#rrggbb'
+
+// Map swatch data-bg to display label
+const _bgLabels = { white: 'White', black: 'Black', transparent: 'Transparent', custom: 'Custom' };
+
+function _ndBgToHex(bg) {
+    if (bg === 'white')       return '#ffffff';
+    if (bg === 'black')       return '#000000';
+    if (bg === 'transparent') return null;
+    return bg;  // already '#rrggbb' for custom
+}
+
+function _ndUpdateSummary() {
+    const w   = parseInt(_ndWidth.value,  10) || 0;
+    const h   = parseInt(_ndHeight.value, 10) || 0;
+    const res = _ndRes.value;
+    const bgName = _bgLabels[_ndBg] || _ndBg;
+    _ndSummary.textContent = `${w} × ${h} px  ·  ${res} PPI  ·  ${bgName}`;
+}
+
+function _ndUpdateResHint() {
+    const v = parseInt(_ndRes.value, 10);
+    if (v <= 72)       _ndResHint.textContent = 'Screen & Web use';
+    else if (v <= 150) _ndResHint.textContent = 'Medium quality print';
+    else               _ndResHint.textContent = 'High-quality print';
+}
+
+// Open the dialog (show + always allow close only if a document is already open)
+function _openNdDialog(allowClose) {
+    _ndOverlay.classList.add('active');
+    document.getElementById('ndCloseBtn').style.display = allowClose ? '' : 'none';
+    _ndUpdateSummary();
+}
+
+function _closeNdDialog() {
+    _ndOverlay.classList.remove('active');
+}
+
+// Show dialog on boot (no allowClose — user must create or open)
+_openNdDialog(false);
+
+// New button in header — allow close if document already open
+document.getElementById('newDocBtn').addEventListener('click', () => {
+    _openNdDialog(state.documentOpen);
+});
+
+// Close button (only visible when a document is already open)
+document.getElementById('ndCloseBtn').addEventListener('click', _closeNdDialog);
+
+// Click backdrop to close (only when a document is open)
+_ndOverlay.addEventListener('mousedown', e => {
+    if (e.target === _ndOverlay && state.documentOpen) _closeNdDialog();
+});
+
+// Escape to close (only when document open)
+window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && _ndOverlay.classList.contains('active') && state.documentOpen) {
+        _closeNdDialog();
+    }
+});
+
+// Resolution hint update
+_ndRes.addEventListener('change', () => { _ndUpdateResHint(); _ndUpdateSummary(); });
+
+// Width / Height live summary
+_ndWidth.addEventListener('input',  _ndUpdateSummary);
+_ndHeight.addEventListener('input', _ndUpdateSummary);
+
+// Swap W/H
+document.getElementById('ndSwapBtn').addEventListener('click', () => {
+    const tmp = _ndWidth.value;
+    _ndWidth.value  = _ndHeight.value;
+    _ndHeight.value = tmp;
+    _ndUpdateSummary();
+});
+
+// Background swatches
+_ndSwatches.querySelectorAll('.nd-swatch').forEach(sw => {
+    sw.addEventListener('click', () => {
+        const bg = sw.dataset.bg;
+        if (bg === 'custom') {
+            _ndCustomClr.click();
+            return;
+        }
+        _ndBg = bg;
+        _ndSwatches.querySelectorAll('.nd-swatch').forEach(s => s.classList.remove('active'));
+        sw.classList.add('active');
+        _ndBgLabel.textContent = _bgLabels[bg] || bg;
+        _ndUpdateSummary();
+    });
+});
+
+_ndCustomClr.addEventListener('input', () => {
+    _ndBg = _ndCustomClr.value;   // '#rrggbb'
+    _ndSwatches.querySelectorAll('.nd-swatch').forEach(s => s.classList.remove('active'));
+    _ndSwatches.querySelector('[data-bg="custom"]').classList.add('active');
+    _ndBgLabel.textContent = `Custom (${_ndBg})`;
+    _ndUpdateSummary();
+});
+
+// Preset tabs
+document.querySelectorAll('.nd-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+        document.querySelectorAll('.nd-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        document.querySelectorAll('.nd-preset-grid').forEach(p => p.style.display = 'none');
+        document.querySelector(`.nd-preset-grid[data-panel="${tab.dataset.tab}"]`).style.display = 'grid';
+    });
+});
+
+// Preset click → fill in width/height/resolution/bg
+document.querySelectorAll('.nd-preset').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.nd-preset').forEach(b => b.classList.remove('selected'));
+        btn.classList.add('selected');
+
+        _ndWidth.value  = btn.dataset.w;
+        _ndHeight.value = btn.dataset.h;
+        _ndRes.value    = btn.dataset.res;
+        _ndUpdateResHint();
+
+        // Set background swatch
+        const presetBg = btn.dataset.bg || 'white';
+        _ndBg = presetBg === 'transparent' ? 'transparent'
+              : presetBg === 'black'       ? 'black'
+              : 'white';
+        _ndSwatches.querySelectorAll('.nd-swatch').forEach(s => s.classList.remove('active'));
+        const target = _ndSwatches.querySelector(`[data-bg="${_ndBg}"]`);
+        if (target) target.classList.add('active');
+        _ndBgLabel.textContent = _bgLabels[_ndBg] || _ndBg;
+
+        _ndUpdateSummary();
+    });
+});
+
+// Create button
+document.getElementById('ndCreateBtn').addEventListener('click', () => {
+    const w   = Math.max(1, Math.min(16000, parseInt(_ndWidth.value,  10) || 1920));
+    const h   = Math.max(1, Math.min(16000, parseInt(_ndHeight.value, 10) || 1080));
+    const res = parseInt(_ndRes.value, 10) || 72;
+    const bg  = _ndBgToHex(_ndBg);
+
+    _closeNdDialog();
+    openDocument(w, h, bg, res);
+
+    // Activate default tool (wand) now that we have a document
+    document.getElementById('tool-wand').checked = true;
+    state.setCurrentTool('wand');
+    document.body.classList.remove('no-document');
+    updateUIContext('wand');
+    updateUndoRedoBtns();
+    showStatus(`New document created: ${w}×${h}px @ ${res} PPI`);
+});
 
 // ─── Tool radio changes ───────────────────────────────────────────────────────
 document.querySelectorAll('input[name="tool"]').forEach(radio => {
     radio.addEventListener('change', e => {
         if (!e.target.checked) return;
+        if (e.target.value === 'none') return;   // no-document placeholder, ignore
         state.setCurrentTool(e.target.value);
 
         // Only clear AI hints when leaving for BG Remove — hints are preserved
@@ -105,33 +280,45 @@ document.getElementById('resetBtn').addEventListener('click', async () => {
     });
     if (!confirmed) return;
 
-    // Re-initialise document to empty state
-    initEmptyDocument();
+    // Clear all document state
     historyManager.clear();
     state.setGlobalSelectionMask(new Uint8Array(900 * 550));
     state.setActiveContours([]); state.setBoundaryPixels([]); state.setAiHints([]);
-
-    // Reset zoom/pan
     zoomReset();
 
-    // Reset tool to wand
-    document.getElementById('tool-wand').checked = true;
-    state.setCurrentTool('wand');
-    updateUIContext('wand');
-
-    // Reset compare button (export stays enabled — canvas is always exportable)
+    // Reset compare + BG remove
     setCompareActive(false);
     document.getElementById('compareBtn').disabled = true;
     document.getElementById('compareBtn').classList.remove('active-compare');
-
-    // Reset BG remove result
     clearResult();
+
+    // Return to no-document state — show New Document dialog
+    state.setDocumentOpen(false);
+    document.body.classList.add('no-document');
+    document.getElementById('canvasWorkspace').classList.remove('has-image');
+    document.getElementById('tool-none').checked = true;
+    state.setCurrentTool('none');
+    updateUIContext('none');
     updateUndoRedoBtns();
+
+    // Show dialog (no close allowed — user must create or open)
+    _openNdDialog(false);
     showStatus('Workspace reset.');
 });
 
-// ─── Image loader ─────────────────────────────────────────────────────────────
-dom.imageLoader().addEventListener('change', e => loadImageFile(e.target.files[0]));
+// ─── Image loader (header Open button) ───────────────────────────────────────
+// When a document is open → add as new layer. When no document → open as new doc.
+dom.imageLoader().addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (state.documentOpen) {
+        addImageAsLayer(file);
+    } else {
+        loadImageFile(file);
+    }
+    // Reset so the same file can be picked again
+    e.target.value = '';
+});
 
 // ─── Drag and drop ────────────────────────────────────────────────────────────
 const _dropOverlay = document.getElementById('dropOverlay');
@@ -146,14 +333,18 @@ document.addEventListener('dragover', e => {
     e.dataTransfer.dropEffect = 'copy';
 });
 document.addEventListener('dragleave', e => {
-    // Only hide when leaving the window entirely
     if (e.relatedTarget === null) _dropOverlay.classList.remove('active');
 });
 document.addEventListener('drop', e => {
     e.preventDefault();
     _dropOverlay.classList.remove('active');
     const file = e.dataTransfer.files[0];
-    if (file && file.type.startsWith('image/')) {
+    if (!file || !file.type.startsWith('image/')) return;
+    // If a document is already open → add as new layer, keeping doc dimensions
+    // If no document yet → open as new document (auto-size to image)
+    if (state.documentOpen) {
+        addImageAsLayer(file);
+    } else {
         loadImageFile(file);
     }
 });
@@ -212,12 +403,14 @@ window.addEventListener('keyup', e => {
 
 document.querySelector('.canvas-container').addEventListener('wheel', e => {
     e.preventDefault();
+    if (!state.documentOpen) return;
     const delta  = e.deltaY < 0 ? 1 : -1;
     const factor = delta > 0 ? 1.12 : 1 / 1.12;
     zoomTo(state.zoom * factor, e.clientX, e.clientY);
 }, { passive: false });
 
 imgCanvas.addEventListener('mousedown', e => {
+    if (!state.documentOpen) return;
     if (e.button === 1 || _spacePanning) {
         _panAnchor = { x: e.clientX, y: e.clientY, panX: state.panX, panY: state.panY };
         imgCanvas.style.cursor = 'grabbing';
@@ -270,6 +463,7 @@ imgCanvas.addEventListener('mousedown', e => {
 });
 
 imgCanvas.addEventListener('mousemove', e => {
+    if (!state.documentOpen) return;
     if (_panAnchor) {
         state.setPan(
             _panAnchor.panX + (e.clientX - _panAnchor.x),
@@ -313,6 +507,7 @@ imgCanvas.addEventListener('mousemove', e => {
 });
 
 imgCanvas.addEventListener('mouseup', e => {
+    if (!state.documentOpen) return;
     if (_panAnchor) {
         _panAnchor = null;
         imgCanvas.style.cursor = _spacePanning ? 'grab' : (state.currentTool === 'ai' ? 'cell' : 'crosshair');

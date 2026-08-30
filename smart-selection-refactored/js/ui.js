@@ -68,6 +68,18 @@ export function updateUIContext(tool) {
     const canvasWorkspace = dom.canvasWorkspace();
     const imageCanvas     = dom.imageCanvas();
 
+    // ── No-document state: hide all options, clear badge, default cursor ──
+    if (tool === 'none') {
+        dom.optGroups().forEach(group => group.classList.remove('visible'));
+        optionsBar.classList.remove('ai-active');
+        canvasWorkspace.classList.remove('ai-ready');
+        imageCanvas.style.cursor = 'default';
+        dom.statusText().textContent = 'Create a new document or open an image to get started.';
+        const badge = document.getElementById('toolNameBadge');
+        if (badge) { badge.textContent = ''; badge.style.color = ''; badge.style.background = ''; badge.style.borderColor = ''; }
+        return;
+    }
+
     dom.optGroups().forEach(group => {
         const tools = group.dataset.tools.split(',');
         group.classList.toggle('visible', tools.includes(tool));

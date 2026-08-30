@@ -9,8 +9,18 @@
  * All undo/redo is now managed exclusively by historyManager in history.js.
  */
 
+// ─── Document open state ──────────────────────────────────────────────────────
+// false = no document open (welcome screen); true = document is active
+export let documentOpen        = false;
+export let documentResolution  = 72;    // PPI — informational, stored for display
+export let documentBgColor     = null;  // null = transparent, '#ffffff' etc. for filled
+
+export function setDocumentOpen(v)       { documentOpen = v; }
+export function setDocumentResolution(v) { documentResolution = v; }
+export function setDocumentBgColor(c)    { documentBgColor = c; }
+
 // ─── Tool / Mode ──────────────────────────────────────────────────────────────
-export let currentTool = 'wand';
+export let currentTool = 'none';
 export let currentMode = 'replace';
 
 export function setCurrentTool(t) { currentTool = t; }

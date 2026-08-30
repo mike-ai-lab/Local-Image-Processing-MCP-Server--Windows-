@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Selection Studio Workspace</title>
-    <link rel="stylesheet" href="./css/styles.css?v=2C6">
+    <link rel="stylesheet" href="./css/styles.css?v=2C11">
     <style>
         /* ── Version stamp (inline in logo) ── */
         /* ── Version stamp (inline in logo) ── */
@@ -52,10 +52,15 @@
 <!-- ─── Top Header ─────────────────────────────────────────────────────── -->
 <header class="ps-header">
     <div class="ps-header-left">
-        <div class="ps-logo">Selection Studio <span style="font-size:9px;font-weight:400;color:var(--text-dim);letter-spacing:.03em;font-family:monospace;">v2C.10</span></div>
+        <div class="ps-logo">Selection Studio <span style="font-size:9px;font-weight:400;color:var(--text-dim);letter-spacing:.03em;font-family:monospace;">v2C.11</span></div>
         <div class="ps-global-actions">
-            <label for="imageLoader" class="btn btn-primary" title="Upload Image" style="margin-right: 8px; padding: 4px 8px;">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <button id="newDocBtn" class="btn btn-primary" title="New Document" style="padding:4px 10px;gap:5px;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+                New
+            </button>
+            <label for="imageLoader" class="btn" title="Open Image File" style="padding:4px 10px;gap:5px;border:1px solid var(--border-color);">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                Open
             </label>
             <input type="file" id="imageLoader" accept="image/*">
             <button id="undoBtn" class="btn" title="Undo (Ctrl+Z)">
@@ -235,7 +240,10 @@
 <div class="ps-body">
     <!-- ─── Vertical Toolbar ────────────────────────────────────────────── -->
     <aside class="ps-toolbar">
-        <input type="radio" name="tool" value="wand" id="tool-wand" class="tool-radio" checked>
+        <!-- Hidden "no tool" radio — checked when no document is open -->
+        <input type="radio" name="tool" value="none" id="tool-none" class="tool-radio" checked>
+
+        <input type="radio" name="tool" value="wand" id="tool-wand" class="tool-radio">
         <label for="tool-wand" class="tool-label" title="Magic Wand">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 21.5l14-14M16 3l5 5M10 5l1 1M18 13l1 1M5 10l1 1M3 3l1 1"/></svg>
         </label>
@@ -299,9 +307,9 @@
         <footer class="ps-footer">
             <div style="display: flex; align-items: center;">
                 <div id="aiProgress"><div id="aiProgressFill"></div></div>
-                <span id="pixelStats">Canvas initialized. Upload an image or interact with the default canvas.</span>
+                <span id="pixelStats">No document open. Click New to create a document or Open to load an image.</span>
             </div>
-            <span class="hint-text" id="statusText">Click on the image to select color regions using Magic Wand.</span>
+            <span class="hint-text" id="statusText">Create a new document or open an image to get started.</span>
         </footer>
     </main>
 
@@ -343,6 +351,228 @@
     </aside>
 </div>
 
+<!-- ─── New Document Dialog ──────────────────────────────────────────── -->
+<div id="newDocOverlay" class="nd-overlay">
+    <div class="nd-dialog" role="dialog" aria-modal="true" aria-labelledby="ndTitle">
+
+        <!-- Header -->
+        <div class="nd-header">
+            <span id="ndTitle" class="nd-title">New Document</span>
+            <button class="nd-close-btn" id="ndCloseBtn" title="Close" aria-label="Close">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </div>
+
+        <div class="nd-body">
+            <!-- ── Left: Presets ── -->
+            <div class="nd-presets-col">
+                <div class="nd-section-label">Presets</div>
+
+                <div class="nd-preset-tabs">
+                    <button class="nd-tab active" data-tab="photo">Photo</button>
+                    <button class="nd-tab" data-tab="print">Print</button>
+                    <button class="nd-tab" data-tab="web">Web</button>
+                    <button class="nd-tab" data-tab="art">Art &amp; Illus.</button>
+                </div>
+
+                <!-- Photo presets -->
+                <div class="nd-preset-grid" data-panel="photo">
+                    <button class="nd-preset" data-w="4000" data-h="6000" data-res="300" data-bg="white">
+                        <span class="nd-preset-name">2×3 Portrait</span>
+                        <span class="nd-preset-size">4000 × 6000 px</span>
+                    </button>
+                    <button class="nd-preset" data-w="6000" data-h="4000" data-res="300" data-bg="white">
+                        <span class="nd-preset-name">2×3 Landscape</span>
+                        <span class="nd-preset-size">6000 × 4000 px</span>
+                    </button>
+                    <button class="nd-preset" data-w="2400" data-h="3600" data-res="300" data-bg="white">
+                        <span class="nd-preset-name">4×6 Portrait</span>
+                        <span class="nd-preset-size">2400 × 3600 px</span>
+                    </button>
+                    <button class="nd-preset" data-w="3600" data-h="2400" data-res="300" data-bg="white">
+                        <span class="nd-preset-name">4×6 Landscape</span>
+                        <span class="nd-preset-size">3600 × 2400 px</span>
+                    </button>
+                    <button class="nd-preset" data-w="3000" data-h="3000" data-res="300" data-bg="white">
+                        <span class="nd-preset-name">Square</span>
+                        <span class="nd-preset-size">3000 × 3000 px</span>
+                    </button>
+                    <button class="nd-preset" data-w="4961" data-h="7016" data-res="300" data-bg="white">
+                        <span class="nd-preset-name">A4 Portrait</span>
+                        <span class="nd-preset-size">4961 × 7016 px</span>
+                    </button>
+                </div>
+
+                <!-- Print presets -->
+                <div class="nd-preset-grid" data-panel="print" style="display:none">
+                    <button class="nd-preset" data-w="2480" data-h="3508" data-res="300" data-bg="white">
+                        <span class="nd-preset-name">A4 Portrait</span>
+                        <span class="nd-preset-size">2480 × 3508 px · 300 PPI</span>
+                    </button>
+                    <button class="nd-preset" data-w="3508" data-h="2480" data-res="300" data-bg="white">
+                        <span class="nd-preset-name">A4 Landscape</span>
+                        <span class="nd-preset-size">3508 × 2480 px · 300 PPI</span>
+                    </button>
+                    <button class="nd-preset" data-w="3307" data-h="4677" data-res="300" data-bg="white">
+                        <span class="nd-preset-name">A3 Portrait</span>
+                        <span class="nd-preset-size">3307 × 4677 px · 300 PPI</span>
+                    </button>
+                    <button class="nd-preset" data-w="2550" data-h="3300" data-res="300" data-bg="white">
+                        <span class="nd-preset-name">US Letter Portrait</span>
+                        <span class="nd-preset-size">2550 × 3300 px · 300 PPI</span>
+                    </button>
+                    <button class="nd-preset" data-w="3300" data-h="2550" data-res="300" data-bg="white">
+                        <span class="nd-preset-name">US Letter Landscape</span>
+                        <span class="nd-preset-size">3300 × 2550 px · 300 PPI</span>
+                    </button>
+                    <button class="nd-preset" data-w="3300" data-h="5100" data-res="300" data-bg="white">
+                        <span class="nd-preset-name">US Legal Portrait</span>
+                        <span class="nd-preset-size">3300 × 5100 px · 300 PPI</span>
+                    </button>
+                </div>
+
+                <!-- Web presets -->
+                <div class="nd-preset-grid" data-panel="web" style="display:none">
+                    <button class="nd-preset" data-w="1920" data-h="1080" data-res="72" data-bg="white">
+                        <span class="nd-preset-name">HD 1080p</span>
+                        <span class="nd-preset-size">1920 × 1080 px · 72 PPI</span>
+                    </button>
+                    <button class="nd-preset" data-w="3840" data-h="2160" data-res="72" data-bg="white">
+                        <span class="nd-preset-name">4K UHD</span>
+                        <span class="nd-preset-size">3840 × 2160 px · 72 PPI</span>
+                    </button>
+                    <button class="nd-preset" data-w="1280" data-h="720" data-res="72" data-bg="white">
+                        <span class="nd-preset-name">HD 720p</span>
+                        <span class="nd-preset-size">1280 × 720 px · 72 PPI</span>
+                    </button>
+                    <button class="nd-preset" data-w="1080" data-h="1080" data-res="72" data-bg="transparent">
+                        <span class="nd-preset-name">Instagram Square</span>
+                        <span class="nd-preset-size">1080 × 1080 px · 72 PPI</span>
+                    </button>
+                    <button class="nd-preset" data-w="1080" data-h="1920" data-res="72" data-bg="transparent">
+                        <span class="nd-preset-name">Instagram Story</span>
+                        <span class="nd-preset-size">1080 × 1920 px · 72 PPI</span>
+                    </button>
+                    <button class="nd-preset" data-w="1200" data-h="628" data-res="72" data-bg="white">
+                        <span class="nd-preset-name">Facebook Cover</span>
+                        <span class="nd-preset-size">1200 × 628 px · 72 PPI</span>
+                    </button>
+                    <button class="nd-preset" data-w="1500" data-h="500" data-res="72" data-bg="white">
+                        <span class="nd-preset-name">Twitter Banner</span>
+                        <span class="nd-preset-size">1500 × 500 px · 72 PPI</span>
+                    </button>
+                    <button class="nd-preset" data-w="2560" data-h="1440" data-res="72" data-bg="white">
+                        <span class="nd-preset-name">YouTube Thumbnail</span>
+                        <span class="nd-preset-size">2560 × 1440 px · 72 PPI</span>
+                    </button>
+                </div>
+
+                <!-- Art & Illustration presets -->
+                <div class="nd-preset-grid" data-panel="art" style="display:none">
+                    <button class="nd-preset" data-w="1920" data-h="1080" data-res="72" data-bg="transparent">
+                        <span class="nd-preset-name">Concept Art Wide</span>
+                        <span class="nd-preset-size">1920 × 1080 px</span>
+                    </button>
+                    <button class="nd-preset" data-w="2000" data-h="2000" data-res="300" data-bg="white">
+                        <span class="nd-preset-name">Square Canvas</span>
+                        <span class="nd-preset-size">2000 × 2000 px</span>
+                    </button>
+                    <button class="nd-preset" data-w="3508" data-h="4961" data-res="300" data-bg="white">
+                        <span class="nd-preset-name">Illustration A4</span>
+                        <span class="nd-preset-size">3508 × 4961 px</span>
+                    </button>
+                    <button class="nd-preset" data-w="800" data-h="600" data-res="72" data-bg="transparent">
+                        <span class="nd-preset-name">Sticker / Decal</span>
+                        <span class="nd-preset-size">800 × 600 px</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- ── Right: Settings ── -->
+            <div class="nd-settings-col">
+                <div class="nd-section-label">Document Settings</div>
+
+                <!-- Dimensions -->
+                <div class="nd-field-row">
+                    <label class="nd-label">Width</label>
+                    <div class="nd-dim-row">
+                        <input type="number" id="ndWidth" class="nd-input" min="1" max="16000" value="1920">
+                        <span class="nd-unit">px</span>
+                    </div>
+                </div>
+                <div class="nd-field-row">
+                    <label class="nd-label">Height</label>
+                    <div class="nd-dim-row">
+                        <input type="number" id="ndHeight" class="nd-input" min="1" max="16000" value="1080">
+                        <span class="nd-unit">px</span>
+                    </div>
+                </div>
+
+                <!-- Swap W/H -->
+                <div class="nd-field-row" style="justify-content:flex-end;padding-right:0;">
+                    <button class="nd-swap-btn" id="ndSwapBtn" title="Swap width and height">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                        Swap
+                    </button>
+                </div>
+
+                <div class="nd-divider"></div>
+
+                <!-- Resolution -->
+                <div class="nd-field-row">
+                    <label class="nd-label">Resolution</label>
+                    <div class="nd-dim-row">
+                        <select id="ndResolution" class="nd-select">
+                            <option value="72"  selected>72</option>
+                            <option value="96">96</option>
+                            <option value="150">150</option>
+                            <option value="300">300</option>
+                        </select>
+                        <span class="nd-unit">PPI</span>
+                    </div>
+                </div>
+
+                <!-- Resolution hint -->
+                <div class="nd-hint" id="ndResHint">Screen &amp; Web use</div>
+
+                <div class="nd-divider"></div>
+
+                <!-- Background Color -->
+                <div class="nd-field-row">
+                    <label class="nd-label">Background</label>
+                </div>
+                <div class="nd-bg-swatches" id="ndBgSwatches">
+                    <button class="nd-swatch active" data-bg="white"       title="White"        style="background:#ffffff;"></button>
+                    <button class="nd-swatch"        data-bg="black"       title="Black"        style="background:#000000;"></button>
+                    <button class="nd-swatch nd-swatch-transparent" data-bg="transparent" title="Transparent"></button>
+                    <button class="nd-swatch nd-swatch-custom"      data-bg="custom"      title="Custom color">
+                        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+                    </button>
+                    <input type="color" id="ndBgCustomColor" value="#ffffff" style="display:none;width:0;height:0;opacity:0;position:absolute;">
+                </div>
+                <div class="nd-bg-label" id="ndBgLabel">White</div>
+
+                <div class="nd-divider"></div>
+
+                <!-- Summary -->
+                <div class="nd-summary" id="ndSummary">1920 × 1080 px &nbsp;·&nbsp; 72 PPI &nbsp;·&nbsp; White</div>
+
+                <!-- Actions -->
+                <div class="nd-actions">
+                    <label for="imageLoader" class="btn nd-open-btn" title="Open an image file — sets document size to match image">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                        Open Image…
+                    </label>
+                    <button class="btn nd-create-btn" id="ndCreateBtn">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="20 6 9 17 4 12"/></svg>
+                        Create
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- ─── Custom Confirm Dialog ─────────────────────────────────────────── -->
 <div id="confirmOverlay" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.6);backdrop-filter:blur(2px);align-items:center;justify-content:center;">
     <div id="confirmBox" style="background:var(--bg-panel);border:1px solid var(--border-color);border-radius:6px;padding:24px 28px;min-width:320px;max-width:420px;box-shadow:0 8px 32px rgba(0,0,0,0.6);">
@@ -358,6 +588,6 @@
     </div>
 </div>
 
-<script type="module" src="./js/app.js?v=2C10"></script>
+<script type="module" src="./js/app.js?v=2C11"></script>
 </body>
 </html>
