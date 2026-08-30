@@ -472,22 +472,6 @@ export function renderOverlay() {
         }
         selectCtx.restore();
     }
-
-    if (state.currentTool === 'ai' && state.aiHints.length === 0 && !state.aiPainting) {
-        const cx = selectCanvas.width / 2, cy = selectCanvas.height / 2;
-        selectCtx.save();
-        selectCtx.fillStyle = 'rgba(0,0,0,0.45)';
-        if (selectCtx.roundRect) selectCtx.roundRect(cx - 200, cy - 42, 400, 84, 8);
-        else selectCtx.rect(cx - 200, cy - 42, 400, 84);
-        selectCtx.fill();
-        selectCtx.fillStyle = '#7ec87e'; selectCtx.font = 'bold 13px sans-serif';
-        selectCtx.textAlign = 'center'; selectCtx.fillText('✦ AI Select', cx, cy - 18);
-        selectCtx.fillStyle = '#ccc'; selectCtx.font = '12px sans-serif';
-        selectCtx.fillText('Click on your subject to start selection', cx, cy + 4);
-        selectCtx.fillStyle = '#888'; selectCtx.font = '11px sans-serif';
-        selectCtx.fillText('Shift+drag = add more  · Alt+drag = remove  · Click to re-seed', cx, cy + 24);
-        selectCtx.textAlign = 'left'; selectCtx.restore();
-    }
 }
 
 // ─── Animation loop ───────────────────────────────────────────────────────────

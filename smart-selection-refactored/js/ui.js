@@ -46,17 +46,40 @@ const STATUS_HINTS = {
     bgrm:           'Load an image, then click ▶ Remove BG. Use Export to download the result.'
 };
 
+// ─── Tool display names (shown in options bar badge) ──────────────────────────
+const TOOL_NAMES = {
+    wand:           '✦ Magic Wand',
+    quick:          '✦ Quick Selection',
+    'rect-marquee': '✦ Rect Marquee',
+    lasso:          '✦ Lasso',
+    marquee:        '✦ Object Marquee',
+    smart:          '✦ Smart Object',
+    ai:             '✦ AI Select',
+    bgrm:           '✂ BG Remove',
+};
+
 // ─── Tool/mode UI context update ──────────────────────────────────────────────
 export function updateUIContext(tool) {
-    const optionsBar = dom.optionsBar();
+    const optionsBar      = dom.optionsBar();
     const canvasWorkspace = dom.canvasWorkspace();
-    const imageCanvas = dom.imageCanvas();
+    const imageCanvas     = dom.imageCanvas();
 
     // Show/hide option groups based on active tool
     dom.optGroups().forEach(group => {
         const tools = group.dataset.tools.split(',');
         group.classList.toggle('visible', tools.includes(tool));
     });
+
+    // Tool name badge
+    const badge = document.getElementById('toolNameBadge');
+    if (badge) {
+        badge.textContent = TOOL_NAMES[tool] || tool;
+        const isBgrm = tool === 'bgrm';
+        const isAi   = tool === 'ai';
+        badge.style.color       = isBgrm ? '#7ec87e' : isAi ? '#7ec87e' : 'var(--text-dim)';
+        badge.style.background  = isBgrm || isAi ? 'rgba(30,58,30,0.6)' : 'rgba(255,255,255,0.06)';
+        badge.style.borderColor = isBgrm || isAi ? '#2d5a2d' : 'var(--border-color)';
+    }
 
     // AI theme
     if (tool === 'ai') {
@@ -123,4 +146,49 @@ export function wireInputSync() {
     dom.brushSizeInput().addEventListener('input', e => { dom.brushSize().value = e.target.value; });
     dom.aiSensitivity().addEventListener('input', e => { dom.aiSensitivityVal().value = e.target.value; });
     dom.aiSensitivityVal().addEventListener('input', e => { dom.aiSensitivity().value = e.target.value; });
+}
+
+// ─── Custom confirm dialog ────────────────────────────────────────────────────
+// Returns a Promise<boolean> — resolves true on confirm, false on cancel.
+export function showConfirm({ title = 'Are you sure?', message = '', okLabel = 'OK', okDanger = false } = {}) {
+    return new Promise(resolve => {
+        const overlay  = document.getElementById('confirmOverlay');
+        const titleEl  = document.getElementById('confirmTitle');
+        const msgEl    = document.getElementById('confirmMsg');
+        const okBtn    = document.getElementById('confirmOkBtn');
+        const cancelBtn = document.getElementById('confirmCancelBtn');
+
+        titleEl.textContent  = title;
+        msgEl.textContent    = message;
+        okBtn.textContent    = okLabel;
+        okBtn.style.background   = okDanger ? '#ef4444' : 'var(--accent)';
+        okBtn.style.borderColor  = okDanger ? '#ef4444' : 'var(--accent)';
+
+        overlay.style.display = 'flex';
+
+        function cleanup(result) {
+            overlay.style.display = 'none';
+            okBtn.removeEventListener('click', onOk);
+            cancelBtn.removeEventListener('click', onCancel);
+            overlay.removeEventListener('mousedown', onBdClick);
+            document.removeEventListener('keydown', onKey);
+            resolve(result);
+        }
+
+        const onOk       = () => cleanup(true);
+        const onCancel   = () => cleanup(false);
+        const onBdClick  = e => { if (e.target === overlay) cleanup(false); };
+        const onKey      = e => {
+            if (e.key === 'Enter')  { e.preventDefault(); cleanup(true); }
+            if (e.key === 'Escape') { e.preventDefault(); cleanup(false); }
+        };
+
+        okBtn.addEventListener('click', onOk);
+        cancelBtn.addEventListener('click', onCancel);
+        overlay.addEventListener('mousedown', onBdClick);
+        document.addEventListener('keydown', onKey);
+
+        // Focus cancel by default (safer for destructive actions)
+        setTimeout(() => cancelBtn.focus(), 50);
+    });
 }

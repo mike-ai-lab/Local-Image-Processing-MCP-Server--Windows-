@@ -5,7 +5,7 @@
  */
 
 import * as state from './state.js';
-import { dom, updateUIContext, updateUndoRedoBtns, setModeVisually, wireInputSync, showStatus } from './ui.js';
+import { dom, updateUIContext, updateUndoRedoBtns, setModeVisually, wireInputSync, showStatus, showConfirm } from './ui.js';
 import { initCanvas, renderDefaultScene, resetSelectionOverlay, loadImageFile, startAnimationLoop, undo, redo, zoomTo, zoomFit, zoomReset, clientToCanvas, setCompareActive, isCompareActive, getOriginalImageData } from './canvas.js';
 import { applyMaskOperation, computeMagicWandMask, computeQuickSelectionMask, computeRectMarqueeMask, computeLassoMask, extractObjectBoundaryMask, smartObjectSelect } from './selection.js';
 import { runAiSelect, clearAiHints } from './ai-selection.js';
@@ -44,6 +44,40 @@ document.querySelectorAll('input[name="mode"]').forEach(radio => {
 document.getElementById('clearBtn').addEventListener('click', resetSelectionOverlay);
 document.getElementById('undoBtn').addEventListener('click', undo);
 document.getElementById('redoBtn').addEventListener('click', redo);
+
+// ─── Reset workspace ──────────────────────────────────────────────────────────
+document.getElementById('resetBtn').addEventListener('click', async () => {
+    const confirmed = await showConfirm({
+        title:    'Reset workspace?',
+        message:  'This will clear the image, all selections, undo history, and BG remove results. Cannot be undone.',
+        okLabel:  'Reset',
+        okDanger: true,
+    });
+    if (!confirmed) return;
+
+    // Reset canvas to default scene
+    renderDefaultScene();
+    // Reset all state stacks
+    state.undoStack.length = state.redoStack.length = 0;
+    state.imageUndoStack.length = state.imageRedoStack.length = 0;
+    state.setGlobalSelectionMask(new Uint8Array(900 * 550));
+    state.setActiveContours([]); state.setBoundaryPixels([]); state.setAiHints([]);
+    // Reset zoom/pan
+    zoomReset();
+    // Reset tool to wand
+    document.getElementById('tool-wand').checked = true;
+    state.setCurrentTool('wand');
+    updateUIContext('wand');
+    // Reset compare + export buttons
+    setCompareActive(false);
+    document.getElementById('compareBtn').disabled = true;
+    document.getElementById('compareBtn').classList.remove('active-compare');
+    document.getElementById('exportBtn').disabled = true;
+    // Reset BG remove result
+    clearResult();
+    updateUndoRedoBtns();
+    showStatus('Workspace reset.');
+});
 
 // ─── Image loader ─────────────────────────────────────────────────────────────
 dom.imageLoader().addEventListener('change', e => loadImageFile(e.target.files[0]));

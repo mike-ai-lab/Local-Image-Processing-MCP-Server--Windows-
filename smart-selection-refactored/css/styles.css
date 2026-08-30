@@ -27,24 +27,30 @@
 
         /* ─── Top Main Header ─────────────────────────────────────────── */
         .ps-header {
-            height: 40px; background: var(--bg-panel);
-            border-bottom: 1px solid var(--border-color);
+            height: 48px; box-sizing: border-box;
+            background-color: #1e1e1e;
+            border-bottom: 1px solid #3c3c3c;
             display: flex; align-items: center; justify-content: space-between;
-            padding: 0 16px; flex-shrink: 0;
+            padding: 0 20px; flex-shrink: 0; color: #cccccc;
         }
-        
-        .ps-header-left { display: flex; align-items: center; gap: 16px; }
+
+        .ps-header-left { display: flex; align-items: center; gap: 12px; }
+        .ps-global-actions { display: flex; align-items: center; height: 100%; gap: 4px; }
         .ps-logo { color: var(--text-light); font-size: 14px; font-weight: 600; letter-spacing: 0.5px; }
-        
+
         .ps-header-right { display: flex; align-items: center; gap: 8px; }
         
         /* ─── Dynamic Options Bar ─────────────────────────────────────── */
         .ps-options-bar {
             height: 36px; background: var(--bg-panel);
             border-bottom: 1px solid var(--border-color);
-            display: flex; align-items: center; padding: 0 8px; gap: 16px;
+            display: flex; align-items: center; padding: 0 8px; gap: 8px;
             flex-shrink: 0; transition: background 0.2s;
+            overflow-x: auto; overflow-y: hidden;
+            flex-wrap: nowrap; white-space: nowrap;
+            scrollbar-width: none;
         }
+        .ps-options-bar::-webkit-scrollbar { display: none; }
         
         .ps-options-bar.ai-active {
             background: #1a221a;
