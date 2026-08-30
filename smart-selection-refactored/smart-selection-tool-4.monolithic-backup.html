@@ -1,0 +1,1397 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Selection Studio Workspace</title>
+    <style>
+        /* CSS Reset & Variables */
+        :root {
+            --bg-dark: #1e1e1e;
+            --bg-panel: #252526;
+            --bg-workspace: #111111;
+            --border-color: #3c3c3c;
+            --text-main: #cccccc;
+            --text-light: #ffffff;
+            --text-dim: #888888;
+            --accent: #005fb8;
+            --accent-hover: #0078d4;
+            --ai-accent: #7ec87e;
+            --ai-bg: #1e3a1e;
+            --border-ai: #2d5a2d;
+            --font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        * { box-sizing: border-box; }
+        
+        body {
+            margin: 0; padding: 0;
+            background-color: var(--bg-workspace); color: var(--text-main);
+            font-family: var(--font-family); font-size: 12px;
+            display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+            user-select: none;
+        }
+
+        /* â”€â”€â”€ Top Main Header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+        .ps-header {
+            height: 40px; background: var(--bg-panel);
+            border-bottom: 1px solid var(--border-color);
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 16px; flex-shrink: 0;
+        }
+        
+        .ps-header-left { display: flex; align-items: center; gap: 16px; }
+        .ps-logo { color: var(--text-light); font-size: 14px; font-weight: 600; letter-spacing: 0.5px; }
+        
+        .ps-header-right { display: flex; align-items: center; gap: 8px; }
+        
+        /* â”€â”€â”€ Dynamic Options Bar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+        .ps-options-bar {
+            height: 36px; background: var(--bg-panel);
+            border-bottom: 1px solid var(--border-color);
+            display: flex; align-items: center; padding: 0 8px; gap: 16px;
+            flex-shrink: 0; transition: background 0.2s;
+        }
+        
+        .ps-options-bar.ai-active {
+            background: #1a221a;
+            border-bottom: 1px solid var(--border-ai);
+        }
+
+        .opt-group {
+            display: none; /* Hidden by default, toggled via JS */
+            align-items: center; gap: 8px; height: 100%;
+            border-right: 1px solid var(--border-color); padding-right: 16px;
+        }
+        .opt-group.visible { display: flex; }
+        
+        .ps-options-bar.ai-active .opt-group { border-right-color: var(--border-ai); }
+
+        .ai-badge {
+            font-size: 10px; font-weight: 700; color: var(--ai-accent);
+            background: var(--ai-bg); border: 1px solid var(--border-ai);
+            padding: 2px 6px; border-radius: 2px; letter-spacing: 0.5px;
+            display: none;
+        }
+        .opt-group.visible .ai-badge { display: block; }
+
+        /* â”€â”€â”€ Main Layout â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+        .ps-body { display: flex; flex: 1; overflow: hidden; }
+
+        /* â”€â”€â”€ Vertical Left Toolbar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+        .ps-toolbar {
+            width: 44px; background: var(--bg-panel);
+            border-right: 1px solid var(--border-color);
+            display: flex; flex-direction: column; align-items: center;
+            padding: 8px 0; gap: 4px; flex-shrink: 0;
+        }
+
+        /* â”€â”€â”€ Workspace Area â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+        .ps-workspace {
+            flex: 1; display: flex; flex-direction: column;
+            position: relative; overflow: hidden;
+        }
+
+        .canvas-container {
+            flex: 1; display: flex; align-items: center; justify-content: center;
+            overflow: auto; padding: 20px;
+        }
+
+        .canvas-workspace {
+            position: relative; background: #111;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 4px 20px rgba(0,0,0,0.8);
+            border-radius: 0; /* Sharp corners */
+        }
+
+        #imageCanvas { display: block; cursor: crosshair; }
+        #selectionCanvas { position: absolute; top: 0; left: 0; pointer-events: none; }
+        
+        .canvas-workspace.ai-ready #imageCanvas { cursor: cell; }
+        .canvas-workspace.ai-painting #imageCanvas { cursor: crosshair; }
+
+        /* â”€â”€â”€ Bottom Status Bar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+        .ps-footer {
+            height: 28px; background: var(--bg-panel);
+            border-top: 1px solid var(--border-color);
+            display: flex; align-items: center; padding: 0 16px; gap: 16px;
+            color: var(--text-dim); flex-shrink: 0;
+        }
+
+        #aiProgress {
+            display: none; height: 4px; width: 120px;
+            background: #333; border-radius: 0; overflow: hidden;
+            margin-right: 10px;
+        }
+        #aiProgressFill { height: 100%; width: 0%; background: var(--ai-accent); transition: width 0.1s; }
+
+        .hint-text { margin-left: auto; color: var(--text-main); }
+
+        /* â”€â”€â”€ UI Controls (Buttons, Inputs, Radios) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+        .btn {
+            background-color: transparent; color: var(--text-main); border: 1px solid transparent;
+            padding: 4px 10px; border-radius: 2px; cursor: pointer;
+            font-size: 12px; font-weight: 500;
+            display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s;
+        }
+        .btn:hover:not(:disabled) { background-color: rgba(255,255,255,0.1); color: var(--text-light); }
+        .btn:disabled { opacity: 0.4; cursor: default; }
+        
+        .btn-primary { background-color: var(--accent); color: #fff; border-color: var(--accent); }
+        .btn-primary:hover:not(:disabled) { background-color: var(--accent-hover); }
+        
+        .btn-ai { background-color: var(--ai-bg); color: var(--ai-accent); border: 1px solid var(--border-ai); }
+        .btn-ai:hover:not(:disabled) { background-color: #265026; }
+
+        input[type="file"] { display: none; }
+        
+        label { font-size: 11px; color: var(--text-main); display: flex; align-items: center; gap: 4px; cursor: pointer;}
+        .ai-active label { color: var(--ai-accent); }
+        
+        select, input[type="number"] {
+            background: #333; color: var(--text-light); border: 1px solid #444;
+            padding: 3px 4px; border-radius: 2px; font-size: 11px; outline: none;
+            font-family: var(--font-family);
+        }
+        select:focus, input[type="number"]:focus { border-color: var(--accent); }
+        .ai-active select, .ai-active input[type="number"] { border-color: var(--border-ai); background: #1a221a;}
+
+        input[type="range"] {
+            -webkit-appearance: none; width: 70px; height: 4px; background: #444;
+            border-radius: 2px; outline: none; margin: 0 4px;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none; width: 12px; height: 12px;
+            border-radius: 50%; background: var(--text-light); cursor: pointer;
+        }
+        .ai-active input[type="range"]::-webkit-slider-thumb { background: var(--ai-accent); }
+
+        input[type="checkbox"] { accent-color: var(--accent); }
+        .ai-active input[type="checkbox"] { accent-color: var(--ai-accent); }
+
+        /* Toolbar Icon Radios */
+        .tool-radio { display: none; }
+        .tool-label {
+            display: flex; align-items: center; justify-content: center;
+            width: 32px; height: 32px; border-radius: 2px; cursor: pointer;
+            color: var(--text-dim); transition: 0.15s;
+        }
+        .tool-label:hover { background: rgba(255,255,255,0.08); color: var(--text-light); }
+        .tool-radio:checked + .tool-label { background: #3c3c3c; color: var(--text-light); box-shadow: inset 2px 0 0 var(--accent); }
+        
+        /* Specific AI tool styling */
+        #tool-ai:checked + .tool-label { box-shadow: inset 2px 0 0 var(--ai-accent); background: var(--ai-bg); color: var(--ai-accent); }
+
+        /* Mode Radios (Options Bar) */
+        .mode-radio { display: none; }
+        .mode-label {
+            display: flex; align-items: center; justify-content: center;
+            width: 24px; height: 24px; border-radius: 2px; cursor: pointer;
+            background: transparent; color: var(--text-dim); border: 1px solid transparent;
+        }
+        .mode-label:hover { background: rgba(255,255,255,0.08); }
+        .mode-radio:checked + .mode-label { background: #3c3c3c; color: var(--text-light); border-color: #555; }
+        .ai-active .mode-radio:checked + .mode-label { background: var(--ai-bg); border-color: var(--border-ai); color: var(--ai-accent); }
+    </style>
+</head>
+<body>
+
+<!-- â”€â”€â”€ Top Header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<header class="ps-header">
+    <div class="ps-header-left">
+        <div class="ps-logo">Selection Studio</div>
+        <div class="ps-global-actions">
+            <label for="imageLoader" class="btn btn-primary" style="margin-right: 8px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                Upload Image
+            </label>
+            <input type="file" id="imageLoader" accept="image/*">
+            <button id="undoBtn" class="btn" title="Undo (Ctrl+Z)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+            </button>
+            <button id="redoBtn" class="btn" title="Redo (Ctrl+Y)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+            </button>
+            <button id="clearBtn" class="btn">Clear</button>
+        </div>
+    </div>
+    <div class="ps-header-right">
+        <label style="color: var(--text-dim);">Overlay:</label>
+        <select id="overlayStyle">
+            <option value="ants">Marching Ants</option>
+            <option value="mask">Red Mask</option>
+        </select>
+    </div>
+</header>
+
+<!-- â”€â”€â”€ Dynamic Options Bar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+<div class="ps-options-bar" id="optionsBar">
+    
+    <!-- AI Badge (Visible only on AI tool) -->
+    <div class="opt-group" data-tools="ai">
+        <span class="ai-badge">âœ¦ AI SELECT</span>
+    </div>
+
+    <!-- Mode Select (Visible for all) -->
+    <div class="opt-group visible" data-tools="wand,quick,rect-marquee,lasso,marquee,smart,ai">
+        <label style="margin-right: 4px;">Mode:</label>
+        <input type="radio" name="mode" value="replace" id="mode-replace" class="mode-radio" checked>
+        <label for="mode-replace" class="mode-label" title="New Selection">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16"/></svg>
+        </label>
+        <input type="radio" name="mode" value="add" id="mode-add" class="mode-radio">
+        <label for="mode-add" class="mode-label" title="Add to Selection (Shift)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="10" height="10" fill="currentColor"/><rect x="10" y="10" width="10" height="10" fill="currentColor"/></svg>
+        </label>
+        <input type="radio" name="mode" value="subtract" id="mode-subtract" class="mode-radio">
+        <label for="mode-subtract" class="mode-label" title="Subtract from Selection (Alt)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="12" height="12" fill="currentColor"/><rect x="12" y="12" width="8" height="8" fill="var(--bg-panel)" stroke="none"/></svg>
+        </label>
+    </div>
+
+    <!-- Wand Specific -->
+    <div class="opt-group" data-tools="wand">
+        <label>Tolerance:</label>
+        <input type="range" id="toleranceRange" min="0" max="255" value="32">
+        <input type="number" id="toleranceInput" min="0" max="255" value="32" style="width:45px;">
+    </div>
+    <div class="opt-group" data-tools="wand">
+        <label for="contiguousCheck">
+            <input type="checkbox" id="contiguousCheck" checked> Contiguous
+        </label>
+    </div>
+
+    <!-- Quick Selection Specific -->
+    <div class="opt-group" data-tools="quick">
+        <label>Brush Size:</label>
+        <input type="range" id="brushSize" min="5" max="100" value="20">
+        <input type="number" id="brushSizeInput" min="5" max="100" value="20" style="width:45px;">
+    </div>
+
+    <!-- AI Specific -->
+    <div class="opt-group" data-tools="ai">
+        <label>Sensitivity:</label>
+        <input type="range" id="aiSensitivity" min="5" max="60" value="22">
+        <input type="number" id="aiSensitivityVal" min="5" max="60" value="22" style="width:45px;">
+    </div>
+    <div class="opt-group" data-tools="ai">
+        <label for="aiRefineEdge">
+            <input type="checkbox" id="aiRefineEdge" checked> Refine Edge
+        </label>
+    </div>
+    <div class="opt-group" data-tools="ai">
+        <label>Hint:</label>
+        <select id="aiHintMode">
+            <option value="fg">âž• Foreground</option>
+            <option value="bg">âž– Background</option>
+        </select>
+    </div>
+    <div class="opt-group" data-tools="ai" style="border-right: none;">
+        <button id="aiRecomputeBtn" class="btn btn-ai" title="Manually re-run AI with current hints">â†» Re-run</button>
+        <button id="aiClearHintsBtn" class="btn" style="border: 1px solid var(--border-ai);">Clear Hints</button>
+    </div>
+</div>
+
+<div class="ps-body">
+    <!-- â”€â”€â”€ Vertical Toolbar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <aside class="ps-toolbar">
+        <input type="radio" name="tool" value="wand" id="tool-wand" class="tool-radio" checked>
+        <label for="tool-wand" class="tool-label" title="Magic Wand">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2.5 21.5l14-14M16 3l5 5M10 5l1 1M18 13l1 1M5 10l1 1M3 3l1 1"/></svg>
+        </label>
+
+        <input type="radio" name="tool" value="quick" id="tool-quick" class="tool-radio">
+        <label for="tool-quick" class="tool-label" title="Quick Selection">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5zM16 8L2 22M17.5 15H9"/></svg>
+        </label>
+
+        <input type="radio" name="tool" value="rect-marquee" id="tool-rect" class="tool-radio">
+        <label for="tool-rect" class="tool-label" title="Rectangular Marquee">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 2"><rect x="3" y="3" width="18" height="18"/></svg>
+        </label>
+
+        <input type="radio" name="tool" value="lasso" id="tool-lasso" class="tool-radio">
+        <label for="tool-lasso" class="tool-label" title="Lasso Tool">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 8c0-4.5 9-4.5 9 0s-9 12-5 13 8-10 4-13"/></svg>
+        </label>
+
+        <input type="radio" name="tool" value="marquee" id="tool-marquee" class="tool-radio">
+        <label for="tool-marquee" class="tool-label" title="Object Marquee">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="3" y="3" width="18" height="18" stroke-dasharray="2 2"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg>
+        </label>
+
+        <input type="radio" name="tool" value="smart" id="tool-smart" class="tool-radio">
+        <label for="tool-smart" class="tool-label" title="Smart Object">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2v20M17 5l-10 14M22 12H2M19 17L5 7"/></svg>
+        </label>
+
+        <div style="width: 24px; height: 1px; background: var(--border-color); margin: 4px 0;"></div>
+
+        <input type="radio" name="tool" value="ai" id="tool-ai" class="tool-radio">
+        <label for="tool-ai" class="tool-label" title="AI Select">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2l2 7 7 2-7 2-2 7-2-7-7-2 7-2 2-7z"/></svg>
+        </label>
+    </aside>
+
+    <!-- â”€â”€â”€ Main Workspace â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+    <main class="ps-workspace">
+        <div class="canvas-container">
+            <div class="canvas-workspace" id="canvasWorkspace">
+                <canvas id="imageCanvas" width="900" height="550"></canvas>
+                <canvas id="selectionCanvas" width="900" height="550"></canvas>
+            </div>
+        </div>
+        
+        <!-- â”€â”€â”€ Bottom Footer (Status) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
+        <footer class="ps-footer">
+            <div style="display: flex; align-items: center;">
+                <div id="aiProgress"><div id="aiProgressFill"></div></div>
+                <span id="pixelStats">Canvas initialized. Upload an image or interact with the default canvas.</span>
+            </div>
+            <span class="hint-text" id="statusText">Click on the image to select color regions using Magic Wand.</span>
+        </footer>
+    </main>
+</div>
+
+<script>
+// â”€â”€â”€ Refactored UI State Management â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+let currentTool = 'wand';
+let currentMode = 'replace';
+
+const optionsBar = document.getElementById('optionsBar');
+const optGroups = document.querySelectorAll('.opt-group');
+const toolRadios = document.querySelectorAll('input[name="tool"]');
+const modeRadios = document.querySelectorAll('input[name="mode"]');
+
+const statusHints = {
+    wand:          'Click on the image to select color regions using Magic Wand.',
+    quick:         'Click and drag to paint a selection â€” stops automatically at edges.',
+    'rect-marquee':'Drag to draw a rectangular selection. Hold Shift to constrain to a square.',
+    lasso:         'Click and drag to draw a freeform selection path. Release to close.',
+    marquee:       'Drag a rectangle around any object to auto-select its region.',
+    smart:         'Drag a rectangle around an object â€” Smart Object uses color clustering to isolate it.',
+    ai:            'Click the subject to seed AI selection. Then Shift+drag to add FG hints, Alt+drag for BG hints.'
+};
+
+function updateUIContext() {
+    // Toggle Options Bar Groups
+    optGroups.forEach(group => {
+        const tools = group.dataset.tools.split(',');
+        if (tools.includes(currentTool)) {
+            group.classList.add('visible');
+        } else {
+            group.classList.remove('visible');
+        }
+    });
+
+    // Theme switching for AI tool
+    if (currentTool === 'ai') {
+        optionsBar.classList.add('ai-active');
+        canvasWorkspace.classList.add('ai-ready');
+    } else {
+        optionsBar.classList.remove('ai-active');
+        canvasWorkspace.classList.remove('ai-ready');
+        aiHints = [];
+        redrawAiHintDots();
+    }
+
+    // Update Status Text
+    statusText.textContent = statusHints[currentTool] || '';
+
+    // Update Canvas Cursor
+    imgCanvas.style.cursor = currentTool === 'lasso' ? 'crosshair' : (currentTool === 'rect-marquee' ? 'nw-resize' : 'crosshair');
+}
+
+// Bind Tool Radios
+toolRadios.forEach(radio => {
+    radio.addEventListener('change', (e) => {
+        if (e.target.checked) {
+            currentTool = e.target.value;
+            updateUIContext();
+        }
+    });
+});
+
+// Bind Mode Radios
+modeRadios.forEach(radio => {
+    radio.addEventListener('change', (e) => {
+        if (e.target.checked) {
+            currentMode = e.target.value;
+        }
+    });
+});
+
+function setModeVisually(modeStr) {
+    currentMode = modeStr;
+    const rb = document.getElementById('mode-' + modeStr);
+    if (rb) rb.checked = true;
+}
+
+// â”€â”€â”€ Canvas & DOM refs (Preserved Logic) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+const imgCanvas      = document.getElementById('imageCanvas');
+const imgCtx         = imgCanvas.getContext('2d', { willReadFrequently: true });
+const selectCanvas   = document.getElementById('selectionCanvas');
+const selectCtx      = selectCanvas.getContext('2d');
+const canvasWorkspace = document.getElementById('canvasWorkspace');
+
+const toleranceRange = document.getElementById('toleranceRange');
+const toleranceInput = document.getElementById('toleranceInput');
+const contiguousCheck = document.getElementById('contiguousCheck');
+const clearBtn       = document.getElementById('clearBtn');
+const undoBtn        = document.getElementById('undoBtn');
+const redoBtn        = document.getElementById('redoBtn');
+const overlayStyle   = document.getElementById('overlayStyle');
+const statusText     = document.getElementById('statusText');
+const pixelStats     = document.getElementById('pixelStats');
+const imageLoader    = document.getElementById('imageLoader');
+
+const aiSensitivity  = document.getElementById('aiSensitivity');
+const aiSensitivityVal = document.getElementById('aiSensitivityVal');
+const aiRefineEdge   = document.getElementById('aiRefineEdge');
+const aiHintMode     = document.getElementById('aiHintMode');
+const aiRecomputeBtn = document.getElementById('aiRecomputeBtn');
+const aiClearHintsBtn = document.getElementById('aiClearHintsBtn');
+const aiProgress     = document.getElementById('aiProgress');
+const aiProgressFill = document.getElementById('aiProgressFill');
+
+// â”€â”€â”€ State â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+let isDragging = false;
+let dragStart  = { x: 0, y: 0 };
+let dragEnd    = { x: 0, y: 0 };
+let dashOffset = 0;
+let lastTimestamp = 0;
+
+let globalSelectionMask = null;
+let activeContours      = [];
+let boundaryPixels      = [];
+
+const undoStack = [];
+const redoStack = [];
+const MAX_HISTORY = 30;
+
+// AI Select state
+let aiHints      = [];   
+let aiWorker     = null;
+let aiPainting   = false;
+let aiPaintType  = 'fg';
+let aiLastPoint  = null;
+
+// Lasso state
+let lassoPoints  = [];   
+let lassoActive  = false;
+
+// â”€â”€â”€ Undo / Redo â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function snapshotForUndo() {
+    if (!globalSelectionMask) return;
+    undoStack.push(globalSelectionMask.slice());
+    if (undoStack.length > MAX_HISTORY) undoStack.shift();
+    redoStack.length = 0;
+    updateUndoRedoBtns();
+}
+function undo() {
+    if (!undoStack.length) return;
+    redoStack.push(globalSelectionMask.slice());
+    globalSelectionMask = undoStack.pop();
+    rebuildContoursFromGlobalMask();
+    updateUndoRedoBtns();
+}
+function redo() {
+    if (!redoStack.length) return;
+    undoStack.push(globalSelectionMask.slice());
+    globalSelectionMask = redoStack.pop();
+    rebuildContoursFromGlobalMask();
+    updateUndoRedoBtns();
+}
+function updateUndoRedoBtns() {
+    undoBtn.disabled = undoStack.length === 0;
+    redoBtn.disabled = redoStack.length === 0;
+    undoBtn.style.opacity = undoBtn.disabled ? '0.4' : '1';
+    redoBtn.style.opacity = redoBtn.disabled ? '0.4' : '1';
+}
+
+// â”€â”€â”€ Default Scene â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function renderDefaultScene() {
+    imgCtx.fillStyle = '#2d3748';
+    imgCtx.fillRect(0, 0, imgCanvas.width, imgCanvas.height);
+    imgCtx.fillStyle = '#e53e3e';
+    imgCtx.beginPath(); imgCtx.arc(250, 275, 90, 0, Math.PI * 2); imgCtx.fill();
+    imgCtx.fillStyle = '#ecc94b';
+    imgCtx.fillRect(500, 180, 160, 200);
+    imgCtx.fillStyle = '#38a169';
+    imgCtx.beginPath(); imgCtx.moveTo(400, 100); imgCtx.lineTo(470, 220); imgCtx.lineTo(330, 220); imgCtx.closePath(); imgCtx.fill();
+    imgCtx.fillStyle = '#a0aec0'; imgCtx.font = '16px sans-serif';
+    imgCtx.fillText('Click any shape to select, or drag marquee when Marquee mode is selected.', 180, 50);
+    resetGlobalMask();
+}
+
+function resetGlobalMask() {
+    if (globalSelectionMask && globalSelectionMask.some(v => v === 1)) snapshotForUndo();
+    globalSelectionMask = new Uint8Array(imgCanvas.width * imgCanvas.height);
+    activeContours = []; boundaryPixels = [];
+    selectCtx.clearRect(0, 0, selectCanvas.width, selectCanvas.height);
+    pixelStats.textContent = 'Selection cleared.';
+}
+
+// â”€â”€â”€ Input sync â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+toleranceRange.addEventListener('input', e => toleranceInput.value = e.target.value);
+toleranceInput.addEventListener('input', e => toleranceRange.value = e.target.value);
+document.getElementById('brushSize').addEventListener('input', e => document.getElementById('brushSizeInput').value = e.target.value);
+document.getElementById('brushSizeInput').addEventListener('input', e => document.getElementById('brushSize').value = e.target.value);
+aiSensitivity.addEventListener('input', e => aiSensitivityVal.value = e.target.value);
+aiSensitivityVal.addEventListener('input', e => aiSensitivity.value = e.target.value);
+
+clearBtn.addEventListener('click', resetGlobalMask);
+undoBtn.addEventListener('click', undo);
+redoBtn.addEventListener('click', redo);
+
+// â”€â”€â”€ Image Loader â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+imageLoader.addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+            const ratio = Math.min(900 / img.width, 550 / img.height);
+            const w = Math.round(img.width * ratio);
+            const h = Math.round(img.height * ratio);
+            imgCanvas.width = selectCanvas.width = w;
+            imgCanvas.height = selectCanvas.height = h;
+            imgCtx.drawImage(img, 0, 0, w, h);
+            undoStack.length = redoStack.length = 0;
+            globalSelectionMask = new Uint8Array(w * h);
+            activeContours = []; boundaryPixels = [];
+            aiHints = []; redrawAiHintDots();
+            selectCtx.clearRect(0, 0, selectCanvas.width, selectCanvas.height);
+            updateUndoRedoBtns();
+            pixelStats.textContent = `Loaded image (${img.width}Ã—${img.height}px â†’ ${w}Ã—${h}px)`;
+        };
+        img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+});
+
+// â”€â”€â”€ Color utils â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function rgbToLab(r, g, b) {
+    let rn = r/255, gn = g/255, bn = b/255;
+    rn = rn > 0.04045 ? Math.pow((rn+0.055)/1.055, 2.4) : rn/12.92;
+    gn = gn > 0.04045 ? Math.pow((gn+0.055)/1.055, 2.4) : gn/12.92;
+    bn = bn > 0.04045 ? Math.pow((bn+0.055)/1.055, 2.4) : bn/12.92;
+    let x = (rn*0.4124 + gn*0.3576 + bn*0.1805)/0.95047;
+    let y = (rn*0.2126 + gn*0.7152 + bn*0.0722)/1.00000;
+    let z = (rn*0.0193 + gn*0.1192 + bn*0.9505)/1.08883;
+    x = x > 0.008856 ? Math.cbrt(x) : 7.787*x + 16/116;
+    y = y > 0.008856 ? Math.cbrt(y) : 7.787*y + 16/116;
+    z = z > 0.008856 ? Math.cbrt(z) : 7.787*z + 16/116;
+    return [(116*y)-16, 500*(x-y), 200*(y-z)];
+}
+function deltaE(a, b) {
+    return Math.sqrt((a[0]-b[0])**2 + (a[1]-b[1])**2 + (a[2]-b[2])**2);
+}
+
+// â”€â”€â”€ Magic Wand â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function computeMagicWandMask(seedX, seedY, tolerance, contiguous) {
+    const W = imgCanvas.width, H = imgCanvas.height, N = W*H;
+    const data = imgCtx.getImageData(0,0,W,H).data;
+    const mask = new Uint8Array(N), visited = new Uint8Array(N);
+    const si = (seedY*W+seedX)*4;
+    const seedLab = rgbToLab(data[si], data[si+1], data[si+2]);
+    const tol = (tolerance/255)*100;
+    const matches = i4 => deltaE(seedLab, rgbToLab(data[i4], data[i4+1], data[i4+2])) <= tol;
+    if (contiguous) {
+        const q = [seedY*W+seedX]; visited[seedY*W+seedX] = 1;
+        let head = 0;
+        while (head < q.length) {
+            const p = q[head++]; mask[p] = 1;
+            const x = p%W, y = (p/W)|0;
+            for (const n of [y>0?p-W:-1, y<H-1?p+W:-1, x>0?p-1:-1, x<W-1?p+1:-1]) {
+                if (n >= 0 && !visited[n]) { visited[n]=1; if(matches(n*4)) q.push(n); }
+            }
+        }
+    } else {
+        for (let i=0; i<N; i++) if(matches(i*4)) mask[i]=1;
+    }
+    const cleaned = cleanBinaryMask(mask, W, H, 1);
+    return contiguous ? cleaned : keepLargestComponents(cleaned, W, H, 10);
+}
+
+// â”€â”€â”€ Morphological clean â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function cleanBinaryMask(mask, W, H, radius) {
+    radius = radius || 1;
+    let current = mask;
+    for (let pass = 0; pass < radius; pass++) {
+        const tmp = new Uint8Array(current.length);
+        for (let y=1; y<H-1; y++) for (let x=1; x<W-1; x++) {
+            const i = y*W+x;
+            if (current[i] && current[i-1] && current[i+1] && current[i-W] && current[i+W]) tmp[i]=1;
+        }
+        current = tmp;
+    }
+    for (let pass = 0; pass < radius; pass++) {
+        const tmp = new Uint8Array(current.length);
+        for (let y=1; y<H-1; y++) for (let x=1; x<W-1; x++) {
+            const i = y*W+x;
+            if (current[i]) { tmp[i]=tmp[i-1]=tmp[i+1]=tmp[i-W]=tmp[i+W]=1; }
+        }
+        current = tmp;
+    }
+    return current;
+}
+
+// â”€â”€â”€ Keep only the N largest connected components â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function keepLargestComponents(mask, W, H, maxComponents) {
+    maxComponents = maxComponents || 1;
+    const N = W * H;
+    const visited = new Uint8Array(N);
+    const components = []; 
+    const qBuf = new Int32Array(N);
+
+    for (let start = 0; start < N; start++) {
+        if (!mask[start] || visited[start]) continue;
+        let head = 0, tail = 0;
+        qBuf[tail++] = start; visited[start] = 1;
+        const comp = [];
+        while (head < tail) {
+            const p = qBuf[head++]; comp.push(p);
+            const px = p%W, py = (p/W)|0;
+            if (py>0     && mask[p-W] && !visited[p-W]) { visited[p-W]=1; qBuf[tail++]=p-W; }
+            if (py<H-1   && mask[p+W] && !visited[p+W]) { visited[p+W]=1; qBuf[tail++]=p+W; }
+            if (px>0     && mask[p-1] && !visited[p-1]) { visited[p-1]=1; qBuf[tail++]=p-1; }
+            if (px<W-1   && mask[p+1] && !visited[p+1]) { visited[p+1]=1; qBuf[tail++]=p+1; }
+        }
+        components.push(comp);
+    }
+
+    components.sort((a, b) => b.length - a.length);
+    const result = new Uint8Array(N);
+    const keep = Math.min(maxComponents, components.length);
+    for (let c = 0; c < keep; c++)
+        for (const idx of components[c]) result[idx] = 1;
+    return result;
+}
+
+// â”€â”€â”€ Mask operations â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function applyMaskOperation(newMask, mode) {
+    snapshotForUndo();
+    for (let i=0; i<globalSelectionMask.length; i++) {
+        if      (mode === 'add')      globalSelectionMask[i] |= newMask[i];
+        else if (mode === 'subtract') globalSelectionMask[i] &= (~newMask[i] & 1);
+        else                          globalSelectionMask[i]  = newMask[i];
+    }
+    rebuildContoursFromGlobalMask();
+}
+
+// â”€â”€â”€ Object Marquee â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function extractObjectBoundaryMask(rect) {
+    const W = imgCanvas.width, H = imgCanvas.height;
+    const rx = Math.max(0, Math.min(rect.x, W-1)), ry = Math.max(0, Math.min(rect.y, H-1));
+    const rw = Math.min(rect.w, W-rx), rh = Math.min(rect.h, H-ry);
+    if (rw<5||rh<5) return new Uint8Array(W*H);
+
+    const fullData = imgCtx.getImageData(0, 0, W, H).data;
+    const bgSamples = [], fgSamples = [];
+    const borderBand = Math.max(2, Math.round(Math.min(rw, rh) * 0.08));
+
+    for (let y=0; y<rh; y++) for (let x=0; x<rw; x++) {
+        const gx=rx+x, gy=ry+y, i=(gy*W+gx)*4;
+        const px = [fullData[i], fullData[i+1], fullData[i+2]];
+        const onBorder = x<borderBand || x>=rw-borderBand || y<borderBand || y>=rh-borderBand;
+        const inCore   = x>=borderBand*2 && x<rw-borderBand*2 && y>=borderBand*2 && y<rh-borderBand*2;
+        if (onBorder) bgSamples.push(px);
+        if (inCore)   fgSamples.push(px);
+    }
+
+    const K = 3;
+    const bgCenters = kMeans(bgSamples, K);
+    const fgCenters = kMeans(fgSamples, K);
+
+    const rawMask = new Uint8Array(W*H);
+    for (let y=0; y<rh; y++) for (let x=0; x<rw; x++) {
+        const gx=rx+x, gy=ry+y, i=(gy*W+gx)*4;
+        const lab = rgbToLab(fullData[i], fullData[i+1], fullData[i+2]);
+        const dFg = Math.min(...fgCenters.map(c => deltaE(lab, c)));
+        const dBg = Math.min(...bgCenters.map(c => deltaE(lab, c)));
+        if (dFg < dBg) rawMask[gy*W+gx] = 1;
+    }
+
+    const cleaned = cleanBinaryMask(rawMask, W, H, 2);
+    return keepLargestComponents(cleaned, W, H, 3);
+}
+
+// â”€â”€â”€ Quick Selection â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+let quickStrokePoints = [];
+function computeQuickSelectionMask(strokePoints, brushRadius) {
+    const W=imgCanvas.width, H=imgCanvas.height, N=W*H;
+    const data = imgCtx.getImageData(0,0,W,H).data;
+    const added=new Uint8Array(N), visited=new Uint8Array(N);
+    const tol = parseInt(toleranceInput.value,10);
+    const edgeSens = (Math.max(8,tol)/255)*80;
+    const labCache = new Array(N);
+    const getLab = i => { if(!labCache[i]){const i4=i*4;labCache[i]=rgbToLab(data[i4],data[i4+1],data[i4+2]);} return labCache[i]; };
+    const queue = [];
+    for (const pt of strokePoints) {
+        const sx=Math.round(pt.x),sy=Math.round(pt.y);
+        for (let dy=-brushRadius;dy<=brushRadius;dy++) for (let dx=-brushRadius;dx<=brushRadius;dx++) {
+            if (dx*dx+dy*dy>brushRadius*brushRadius) continue;
+            const nx=sx+dx,ny=sy+dy;
+            if (nx<0||nx>=W||ny<0||ny>=H) continue;
+            const ni=ny*W+nx;
+            if (!visited[ni]) { visited[ni]=1; added[ni]=1; queue.push(ni); }
+        }
+    }
+    let head=0;
+    while (head<queue.length) {
+        const p=queue[head++], px=p%W, py=(p/W)|0, pLab=getLab(p);
+        for (const n of [py>0?p-W:-1, py<H-1?p+W:-1, px>0?p-1:-1, px<W-1?p+1:-1]) {
+            if (n===-1||visited[n]) continue; visited[n]=1;
+            if (deltaE(pLab, getLab(n)) <= edgeSens) { added[n]=1; queue.push(n); }
+        }
+    }
+    return keepLargestComponents(cleanBinaryMask(added, W, H, 1), W, H, 5);
+}
+
+// â”€â”€â”€ Smart Object â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function smartObjectSelect(rect) {
+    const W=imgCanvas.width, H=imgCanvas.height;
+    const rx=Math.max(0,Math.min(rect.x,W-1)), ry=Math.max(0,Math.min(rect.y,H-1));
+    const rw=Math.min(rect.w,W-rx), rh=Math.min(rect.h,H-ry);
+    if (rw<5||rh<5) return new Uint8Array(W*H);
+    const fullData = imgCtx.getImageData(0,0,W,H).data;
+
+    const fg=[], bg=[];
+    const inX=Math.floor(rw*0.25), inY=Math.floor(rh*0.25);
+    for (let y=0;y<rh;y++) for (let x=0;x<rw;x++) {
+        const gx=rx+x,gy=ry+y, i=(gy*W+gx)*4;
+        const px=[fullData[i],fullData[i+1],fullData[i+2]];
+        (x>=inX&&x<rw-inX&&y>=inY&&y<rh-inY ? fg : bg).push(px);
+    }
+
+    const K=5;
+    const fgC=kMeans(fg,K), bgC=kMeans(bg,K);
+    const rawMask=new Uint8Array(W*H);
+
+    for (let y=0;y<rh;y++) for (let x=0;x<rw;x++) {
+        const gx=rx+x,gy=ry+y, i=(gy*W+gx)*4;
+        const lab=rgbToLab(fullData[i],fullData[i+1],fullData[i+2]);
+        const dFg = Math.min(...fgC.map(c=>deltaE(lab,c)));
+        const dBg = Math.min(...bgC.map(c=>deltaE(lab,c)));
+        if (dFg < dBg) rawMask[gy*W+gx]=1;
+    }
+
+    const cleaned = cleanBinaryMask(rawMask, W, H, 2);
+    return keepLargestComponents(cleaned, W, H, 3);
+}
+function kMeans(pixels, k) {
+    if (!pixels.length) return Array.from({length:k}, ()=>[0,0,0]);
+    const maxS=1500, step=Math.max(1,Math.floor(pixels.length/maxS));
+    const sample = pixels.filter((_,i)=>i%step===0);
+    const labs = sample.map(p=>rgbToLab(p[0],p[1],p[2]));
+    const stride=Math.max(1,Math.floor(labs.length/k));
+    const centers = Array.from({length:k},(_,i)=>[...labs[Math.min(i*stride+Math.floor(stride/2),labs.length-1)]]);
+    for (let iter=0;iter<10;iter++) {
+        const sums=Array.from({length:k},()=>[0,0,0]), counts=Array(k).fill(0);
+        for (const lab of labs) {
+            let best=0, bd=Infinity;
+            for (let c=0;c<k;c++){const d=deltaE(lab,centers[c]);if(d<bd){bd=d;best=c;}}
+            sums[best][0]+=lab[0];sums[best][1]+=lab[1];sums[best][2]+=lab[2];counts[best]++;
+        }
+        let changed=false;
+        for (let c=0;c<k;c++) if(counts[c]>0){
+            const nc=[sums[c][0]/counts[c],sums[c][1]/counts[c],sums[c][2]/counts[c]];
+            if(deltaE(nc,centers[c])>0.01) changed=true; centers[c]=nc;
+        }
+        if(!changed) break;
+    }
+    return centers;
+}
+
+// â”€â”€â”€ AI SELECT â€” Web Worker source â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+const AI_WORKER_SRC = `
+self.onmessage = function(ev) {
+    const { pixels, width, height, fgHints, bgHints, sensitivity, refineEdge } = ev.data;
+    const N = width * height;
+    const BINS = 16;
+    post('progress', 5);
+
+    function getL(i) { return pixels[i*4+0]; }  
+    function getRGB(i) { return [pixels[i*4], pixels[i*4+1], pixels[i*4+2]]; }
+    function bin(v) { return Math.min(BINS-1, (v/256*BINS)|0); }
+    function idx3(r,g,b) { return bin(r)*BINS*BINS + bin(g)*BINS + bin(b); }
+
+    post('progress', 10);
+    const fgSeedMask = new Uint8Array(N);
+    const bgSeedMask = new Uint8Array(N);
+    const hintRadius = Math.max(8, Math.round((width + height) * 0.012));
+
+    function markHint(hints, seedMask) {
+        for (const h of hints) {
+            const hx = Math.round(h.x), hy = Math.round(h.y);
+            for (let dy = -hintRadius; dy <= hintRadius; dy++) {
+                for (let dx = -hintRadius; dx <= hintRadius; dx++) {
+                    if (dx*dx+dy*dy > hintRadius*hintRadius) continue;
+                    const nx = hx+dx, ny = hy+dy;
+                    if (nx<0||nx>=width||ny<0||ny>=height) continue;
+                    seedMask[ny*width+nx] = 1;
+                }
+            }
+        }
+    }
+
+    markHint(fgHints, fgSeedMask);
+
+    if (bgHints.length === 0) {
+        const strip = Math.max(4, Math.round((width+height)*0.02));
+        for (let x=0;x<width;x++) { for(let y=0;y<strip;y++) bgSeedMask[y*width+x]=1; for(let y=height-strip;y<height;y++) bgSeedMask[y*width+x]=1; }
+        for (let y=0;y<height;y++) { for(let x=0;x<strip;x++) bgSeedMask[y*width+x]=1; for(let x=width-strip;x<width;x++) bgSeedMask[y*width+x]=1; }
+    } else {
+        markHint(bgHints, bgSeedMask);
+    }
+
+    post('progress', 20);
+    const fgHist = new Float32Array(BINS*BINS*BINS);
+    const bgHist = new Float32Array(BINS*BINS*BINS);
+    let fgCount = 0, bgCount = 0;
+
+    for (let i=0;i<N;i++) {
+        if (fgSeedMask[i]) {
+            fgHist[idx3(pixels[i*4],pixels[i*4+1],pixels[i*4+2])]++;
+            fgCount++;
+        } else if (bgSeedMask[i]) {
+            bgHist[idx3(pixels[i*4],pixels[i*4+1],pixels[i*4+2])]++;
+            bgCount++;
+        }
+    }
+
+    if (fgCount > 0) for (let i=0;i<fgHist.length;i++) fgHist[i] /= fgCount;
+    if (bgCount > 0) for (let i=0;i<bgHist.length;i++) bgHist[i] /= bgCount;
+
+    const smooth = 1e-5;
+    for (let i=0;i<fgHist.length;i++) { fgHist[i]+=smooth; bgHist[i]+=smooth; }
+
+    post('progress', 40);
+    let mask = new Uint8Array(N);
+    const sens = sensitivity / 100.0; 
+    function scoreMask(currentMask, iterFgHist, iterBgHist) {
+        const next = new Uint8Array(N);
+        for (let i=0;i<N;i++) {
+            const hi = idx3(pixels[i*4],pixels[i*4+1],pixels[i*4+2]);
+            const pFg = iterFgHist[hi];
+            const pBg = iterBgHist[hi];
+            if (pFg >= pBg * (1.0 - sens)) next[i] = 1;
+        }
+        for (let i=0;i<N;i++) if (fgSeedMask[i]) next[i] = 1;
+        for (let i=0;i<N;i++) if (bgSeedMask[i]) next[i] = 0;
+        return next;
+    }
+
+    mask = scoreMask(mask, fgHist, bgHist);
+
+    post('progress', 55);
+    let diffs = [];
+    const sStep = Math.max(1, Math.floor(N / 2000));
+    for (let i=0; i<N-1; i+=sStep) {
+        const a=i*4, b=(i+1)*4;
+        const dr=pixels[a]-pixels[b], dg=pixels[a+1]-pixels[b+1], db_=pixels[a+2]-pixels[b+2];
+        diffs.push(Math.sqrt(dr*dr+dg*dg+db_*db_));
+    }
+    diffs.sort((a,b)=>a-b);
+    const p80 = diffs[Math.floor(diffs.length*0.80)] || 30;
+    const edgeTol = p80 * (sensitivity / 30.0);
+
+    const visited = new Uint8Array(N);
+    const queue   = new Int32Array(N);
+    let qHead = 0, qTail = 0;
+
+    for (let i=0;i<N;i++) {
+        if (fgSeedMask[i] && !visited[i]) { visited[i]=1; queue[qTail++]=i; }
+    }
+
+    while (qHead < qTail) {
+        const p = queue[qHead++];
+        mask[p] = 1;
+        const px = p%width, py = (p/width)|0;
+        const pr = pixels[p*4], pg = pixels[p*4+1], pb = pixels[p*4+2];
+        const nbrs = [py>0?p-width:-1, py<height-1?p+width:-1, px>0?p-1:-1, px<width-1?p+1:-1];
+        for (const n of nbrs) {
+            if (n===-1 || visited[n] || bgSeedMask[n]) continue;
+            const dr=pr-pixels[n*4], dg=pg-pixels[n*4+1], db_=pb-pixels[n*4+2];
+            if (Math.sqrt(dr*dr+dg*dg+db_*db_) > edgeTol) continue;
+            visited[n]=1; queue[qTail++]=n;
+        }
+    }
+    for (let i=0;i<N;i++) mask[i] = visited[i] ? 1 : 0;
+    for (let i=0;i<N;i++) if (bgSeedMask[i]) mask[i] = 0;
+
+    post('progress', 70);
+    const refFgHist = new Float32Array(BINS*BINS*BINS);
+    const refBgHist = new Float32Array(BINS*BINS*BINS);
+    let rfg=0, rbg=0;
+    for (let i=0;i<N;i++) {
+        const hi = idx3(pixels[i*4],pixels[i*4+1],pixels[i*4+2]);
+        if (mask[i]) { refFgHist[hi]++; rfg++; }
+        else         { refBgHist[hi]++; rbg++; }
+    }
+    if (rfg>0) for(let i=0;i<refFgHist.length;i++) refFgHist[i] = refFgHist[i]/rfg + smooth;
+    if (rbg>0) for(let i=0;i<refBgHist.length;i++) refBgHist[i] = refBgHist[i]/rbg + smooth;
+
+    mask = scoreMask(mask, refFgHist, refBgHist);
+
+    const v2 = new Uint8Array(N);
+    const q2 = new Int32Array(N); let h2=0, t2=0;
+    for (let i=0;i<N;i++) if (fgSeedMask[i]&&!v2[i]) { v2[i]=1; q2[t2++]=i; }
+    while (h2<t2) {
+        const p=q2[h2++], px=p%width, py=(p/width)|0;
+        const pr=pixels[p*4],pg=pixels[p*4+1],pb=pixels[p*4+2];
+        for (const n of [py>0?p-width:-1, py<height-1?p+width:-1, px>0?p-1:-1, px<width-1?p+1:-1]) {
+            if (n===-1||v2[n]||bgSeedMask[n]) continue;
+            const dr=pr-pixels[n*4],dg=pg-pixels[n*4+1],db_=pb-pixels[n*4+2];
+            if (Math.sqrt(dr*dr+dg*dg+db_*db_) > edgeTol) continue;
+            v2[n]=1; q2[t2++]=n;
+        }
+    }
+    for (let i=0;i<N;i++) { mask[i]=v2[i]?1:0; if(bgSeedMask[i]) mask[i]=0; }
+
+    post('progress', 85);
+    let cur = mask;
+    for (let pass=0; pass<2; pass++) {
+        const e = new Uint8Array(N);
+        for (let y=1;y<height-1;y++) for (let x=1;x<width-1;x++) {
+            const i=y*width+x;
+            if (cur[i]&&cur[i-1]&&cur[i+1]&&cur[i-width]&&cur[i+width]) e[i]=1;
+        }
+        const d = new Uint8Array(N);
+        for (let y=1;y<height-1;y++) for (let x=1;x<width-1;x++) {
+            const i=y*width+x;
+            if (e[i]) { d[i]=d[i-1]=d[i+1]=d[i-width]=d[i+width]=1; }
+        }
+        cur = d;
+    }
+    const clean = cur;
+
+    post('progress', 92);
+    let finalMask = clean;
+    if (refineEdge) {
+        const feathered = new Uint8Array(N);
+        for (let y=1;y<height-1;y++) for (let x=1;x<width-1;x++) {
+            const i=y*width+x;
+            if (!clean[i]) continue;
+            const isBorder = !clean[i-1]||!clean[i+1]||!clean[i-width]||!clean[i+width];
+            if (!isBorder) { feathered[i]=1; continue; }
+            const hi=idx3(pixels[i*4],pixels[i*4+1],pixels[i*4+2]);
+            if (refFgHist[hi] > refBgHist[hi] * 0.7) feathered[i]=1;
+        }
+        finalMask = feathered;
+    }
+
+    post('progress', 100);
+    self.postMessage({ type: 'done', mask: finalMask.buffer }, [finalMask.buffer]);
+
+    function post(type, value) { self.postMessage({ type, value }); }
+};
+`;
+
+function spawnAiWorker() {
+    const blob = new Blob([AI_WORKER_SRC], { type: 'application/javascript' });
+    return new Worker(URL.createObjectURL(blob));
+}
+
+function redrawAiHintDots() {} 
+
+// â”€â”€â”€ Run AI segmentation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function runAiSelect() {
+    if (!globalSelectionMask) return;
+    const fgHints = aiHints.filter(h => h.type === 'fg');
+    const bgHints = aiHints.filter(h => h.type === 'bg');
+    if (fgHints.length === 0) {
+        statusText.textContent = 'Click on the subject first to place a foreground seed.';
+        return;
+    }
+    if (aiWorker) { aiWorker.terminate(); aiWorker = null; }
+
+    aiProgress.style.display = 'block';
+    aiProgressFill.style.width = '0%';
+    selectBtn_disabled(true);
+    statusText.textContent = 'AI segmentingâ€¦';
+
+    const imgData = imgCtx.getImageData(0, 0, imgCanvas.width, imgCanvas.height);
+    const pixels  = new Uint8ClampedArray(imgData.data);
+
+    aiWorker = spawnAiWorker();
+    aiWorker.onmessage = ev => {
+        const msg = ev.data;
+        if (msg.type === 'progress') { aiProgressFill.style.width = msg.value + '%'; return; }
+
+        aiProgress.style.display = 'none';
+        selectBtn_disabled(false);
+        aiWorker = null;
+
+        if (!msg.mask) { statusText.textContent = 'AI selection failed.'; return; }
+
+        const newMask = new Uint8Array(msg.mask);
+        applyMaskOperation(newMask, currentMode);
+
+        const selected = newMask.reduce((a,v) => a+v, 0);
+        statusText.textContent = `AI selection done â€” ${selected.toLocaleString()} px. Shift+drag to add FG, Alt+drag for BG.`;
+    };
+
+    aiWorker.postMessage({
+        pixels,
+        width:       imgCanvas.width,
+        height:      imgCanvas.height,
+        fgHints,
+        bgHints,
+        sensitivity: parseInt(aiSensitivity.value, 10),
+        refineEdge:  aiRefineEdge.checked
+    });
+}
+
+function selectBtn_disabled(v) {
+    imgCanvas.style.pointerEvents = v ? 'none' : '';
+}
+
+aiRecomputeBtn.addEventListener('click', runAiSelect);
+aiClearHintsBtn.addEventListener('click', () => {
+    aiHints = [];
+    redrawAiHintDots();
+    statusText.textContent = 'Hints cleared. Click the subject to start.';
+});
+
+// â”€â”€â”€ Rectangular Marquee â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function computeRectMarqueeMask(x, y, w, h) {
+    const W = imgCanvas.width, H = imgCanvas.height;
+    const mask = new Uint8Array(W * H);
+    const x0 = Math.max(0, x), y0 = Math.max(0, y);
+    const x1 = Math.min(W, x + w), y1 = Math.min(H, y + h);
+    for (let ry = y0; ry < y1; ry++)
+        for (let rx = x0; rx < x1; rx++)
+            mask[ry * W + rx] = 1;
+    return mask;
+}
+
+// â”€â”€â”€ Lasso â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function computeLassoMask(points) {
+    const W = imgCanvas.width, H = imgCanvas.height;
+    const mask = new Uint8Array(W * H);
+    if (points.length < 3) return mask;
+
+    for (let y = 0; y < H; y++) {
+        const intersections = [];
+        const n = points.length;
+        for (let i = 0; i < n; i++) {
+            const p1 = points[i], p2 = points[(i + 1) % n];
+            const minY = Math.min(p1.y, p2.y), maxY = Math.max(p1.y, p2.y);
+            if (y < minY || y >= maxY) continue;
+            const t = (y - p1.y) / (p2.y - p1.y);
+            intersections.push(p1.x + t * (p2.x - p1.x));
+        }
+        intersections.sort((a, b) => a - b);
+        for (let i = 0; i < intersections.length - 1; i += 2) {
+            const x0 = Math.max(0, Math.ceil(intersections[i]));
+            const x1 = Math.min(W - 1, Math.floor(intersections[i + 1]));
+            for (let x = x0; x <= x1; x++) mask[y * W + x] = 1;
+        }
+    }
+    return mask;
+}
+
+// â”€â”€â”€ Build contours â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function rebuildContoursFromGlobalMask() {
+    const W=imgCanvas.width, H=imgCanvas.height;
+    let count=0; boundaryPixels=[];
+    for (let y=0;y<H;y++) for (let x=0;x<W;x++) {
+        const i=y*W+x;
+        if (globalSelectionMask[i]===1) {
+            count++;
+            if (x===0||y===0||x===W-1||y===H-1||
+                !globalSelectionMask[i-1]||!globalSelectionMask[i+1]||
+                !globalSelectionMask[i-W]||!globalSelectionMask[i+W])
+                boundaryPixels.push(i);
+        }
+    }
+    pixelStats.textContent = `Selected: ${count.toLocaleString()} px (${((count/(W*H))*100).toFixed(1)}%)`;
+    activeContours = boundaryPixels.length > 0 ? [true] : [];
+}
+
+// â”€â”€â”€ Render overlay â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function renderOverlay() {
+    selectCtx.clearRect(0, 0, selectCanvas.width, selectCanvas.height);
+    const W=imgCanvas.width, H=imgCanvas.height;
+
+    if (globalSelectionMask) {
+        if (overlayStyle.value === 'mask') {
+            const id=selectCtx.createImageData(W,H), buf=id.data;
+            for (let i=0;i<globalSelectionMask.length;i++) if (globalSelectionMask[i]===1) {
+                const bi=i*4; buf[bi]=220;buf[bi+1]=30;buf[bi+2]=30;buf[bi+3]=140;
+            }
+            selectCtx.putImageData(id, 0, 0);
+        } else if (boundaryPixels.length > 0) {
+            const dashPeriod=8, offset=Math.floor(dashOffset)%dashPeriod;
+            const id=selectCtx.createImageData(W,H), buf=id.data;
+            for (let i=0;i<boundaryPixels.length;i++) {
+                const fi=boundaryPixels[i], phase=(i+offset)%dashPeriod;
+                const v=phase<4 ? 255 : 0;
+                const bi=fi*4; buf[bi]=v;buf[bi+1]=v;buf[bi+2]=v;buf[bi+3]=255;
+            }
+            selectCtx.putImageData(id, 0, 0);
+        }
+    }
+
+    if (isDragging && (currentTool === 'rect-marquee' || currentTool === 'marquee' || currentTool === 'smart')) {
+        let x=Math.min(dragStart.x,dragEnd.x), y=Math.min(dragStart.y,dragEnd.y);
+        let w=Math.abs(dragEnd.x-dragStart.x), h=Math.abs(dragEnd.y-dragStart.y);
+        
+        if (currentTool === 'rect-marquee') {
+            const s = Math.min(w, h);
+            selectCtx.save();
+            selectCtx.strokeStyle = 'rgba(255,255,255,0.9)';
+            selectCtx.fillStyle   = 'rgba(255,255,255,0.06)';
+            selectCtx.lineWidth   = 1.5;
+            selectCtx.setLineDash([5, 3]);
+            selectCtx.lineDashOffset = -dashOffset * 2;
+            selectCtx.fillRect(x, y, w, h);
+            selectCtx.strokeRect(x, y, w, h);
+            selectCtx.restore();
+        } else {
+            selectCtx.save();
+            selectCtx.strokeStyle='rgba(0,200,255,0.9)'; selectCtx.fillStyle='rgba(0,150,255,0.1)';
+            selectCtx.lineWidth=1.5; selectCtx.setLineDash([4,3]);
+            selectCtx.fillRect(x,y,w,h); selectCtx.strokeRect(x,y,w,h);
+            selectCtx.restore();
+        }
+    }
+
+    if (currentTool === 'lasso' && lassoActive && lassoPoints.length > 1) {
+        selectCtx.save();
+        selectCtx.beginPath();
+        selectCtx.moveTo(lassoPoints[0].x, lassoPoints[0].y);
+        for (let i = 1; i < lassoPoints.length; i++)
+            selectCtx.lineTo(lassoPoints[i].x, lassoPoints[i].y);
+        selectCtx.lineTo(lassoPoints[0].x, lassoPoints[0].y);
+        selectCtx.strokeStyle = 'rgba(255,255,255,0.85)';
+        selectCtx.lineWidth   = 1.5;
+        selectCtx.setLineDash([5, 3]);
+        selectCtx.lineDashOffset = -dashOffset * 2;
+        selectCtx.stroke();
+        selectCtx.beginPath();
+        selectCtx.arc(lassoPoints[0].x, lassoPoints[0].y, 4, 0, Math.PI * 2);
+        selectCtx.fillStyle = 'rgba(255,220,0,0.9)';
+        selectCtx.setLineDash([]);
+        selectCtx.fill();
+        selectCtx.restore();
+    }
+
+    if (isDragging && currentTool === 'quick') {
+        selectCtx.save();
+        selectCtx.strokeStyle='rgba(255,255,255,0.85)'; selectCtx.lineWidth=1.5; selectCtx.setLineDash([]);
+        const r=parseInt(document.getElementById('brushSize').value,10);
+        selectCtx.beginPath(); selectCtx.arc(dragEnd.x,dragEnd.y,r,0,Math.PI*2); selectCtx.stroke();
+        selectCtx.restore();
+    }
+
+    if (aiPainting && currentTool === 'ai') {
+        selectCtx.save();
+        selectCtx.strokeStyle = aiPaintType === 'fg' ? 'rgba(80,220,80,0.9)' : 'rgba(220,60,60,0.9)';
+        selectCtx.lineWidth=2; selectCtx.setLineDash([]);
+        selectCtx.beginPath(); selectCtx.arc(dragEnd.x,dragEnd.y,10,0,Math.PI*2); selectCtx.stroke();
+        selectCtx.restore();
+    }
+
+    if (currentTool === 'ai' && aiHints.length > 0) {
+        selectCtx.save();
+        selectCtx.setLineDash([]);
+        for (const h of aiHints) {
+            const isFg = h.type === 'fg';
+            selectCtx.beginPath();
+            selectCtx.arc(h.x, h.y, 7, 0, Math.PI * 2);
+            selectCtx.strokeStyle = isFg ? 'rgba(255,255,255,0.7)' : 'rgba(255,180,180,0.7)';
+            selectCtx.lineWidth = 1.5;
+            selectCtx.stroke();
+            selectCtx.beginPath();
+            selectCtx.arc(h.x, h.y, 5, 0, Math.PI * 2);
+            selectCtx.fillStyle = isFg ? 'rgba(60,210,60,0.95)' : 'rgba(210,50,50,0.95)';
+            selectCtx.fill();
+        }
+        selectCtx.restore();
+    }
+
+    if (currentTool === 'ai' && aiHints.length === 0 && !aiPainting) {
+        const cx = selectCanvas.width / 2, cy = selectCanvas.height / 2;
+        selectCtx.save();
+        selectCtx.fillStyle = 'rgba(0,0,0,0.45)';
+        selectCtx.roundRect ? selectCtx.roundRect(cx - 200, cy - 42, 400, 84, 8) : selectCtx.rect(cx-200,cy-42,400,84);
+        selectCtx.fill();
+        selectCtx.fillStyle = '#7ec87e';
+        selectCtx.font = 'bold 13px sans-serif';
+        selectCtx.textAlign = 'center';
+        selectCtx.fillText('âœ¦ AI Select', cx, cy - 18);
+        selectCtx.fillStyle = '#ccc';
+        selectCtx.font = '12px sans-serif';
+        selectCtx.fillText('Click on your subject to start selection', cx, cy + 4);
+        selectCtx.fillStyle = '#888';
+        selectCtx.font = '11px sans-serif';
+        selectCtx.fillText('Shift+drag = add more  Â·  Alt+drag = remove  Â·  Click to re-seed', cx, cy + 24);
+        selectCtx.textAlign = 'left';
+        selectCtx.restore();
+    }
+}
+
+// â”€â”€â”€ Animation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+function animate(ts) {
+    if (!lastTimestamp) lastTimestamp = ts;
+    dashOffset = (dashOffset + (ts-lastTimestamp)*0.012) % 8;
+    lastTimestamp = ts;
+    renderOverlay();
+    requestAnimationFrame(animate);
+}
+
+// â”€â”€â”€ Keyboard shortcuts â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+window.addEventListener('keydown', e => {
+    if (currentTool !== 'ai') {
+        if (e.key === 'Shift') { setModeVisually('add'); }
+        if (e.key === 'Alt')   { setModeVisually('subtract'); e.preventDefault(); }
+    } else {
+        if (e.key === 'Shift') aiHintMode.value = 'fg';
+        if (e.key === 'Alt')   { aiHintMode.value = 'bg'; e.preventDefault(); }
+    }
+    if ((e.ctrlKey||e.metaKey) && e.key==='z') { e.preventDefault(); undo(); }
+    if ((e.ctrlKey||e.metaKey) && (e.key==='y'||e.key==='Z')) { e.preventDefault(); redo(); }
+});
+window.addEventListener('keyup', e => {
+    if (currentTool !== 'ai') {
+        if (e.key==='Shift'||e.key==='Alt') setModeVisually('replace');
+    } else {
+        if (e.key==='Shift'||e.key==='Alt') aiHintMode.value = 'fg';
+    }
+});
+
+// â”€â”€â”€ Mouse events â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+imgCanvas.addEventListener('mousedown', e => {
+    const rect = imgCanvas.getBoundingClientRect();
+    dragStart = { x: Math.floor(e.clientX-rect.left), y: Math.floor(e.clientY-rect.top) };
+    dragEnd   = { ...dragStart };
+    isDragging = true;
+
+    if (currentTool === 'quick') {
+        quickStrokePoints = [{ ...dragStart }];
+    }
+
+    if (currentTool === 'lasso') {
+        lassoPoints = [{ ...dragStart }];
+        lassoActive = true;
+    }
+
+    if (currentTool === 'ai') {
+        aiPaintType = e.shiftKey ? 'fg' : (e.altKey ? 'bg' : aiHintMode.value);
+        aiPainting  = true;
+        aiLastPoint = { ...dragStart };
+
+        if (!e.shiftKey && !e.altKey && aiHintMode.value === 'fg' && !e.ctrlKey) {
+            aiHints = [{ x: dragStart.x, y: dragStart.y, type: 'fg' }];
+        } else {
+            aiHints.push({ x: dragStart.x, y: dragStart.y, type: aiPaintType });
+        }
+        redrawAiHintDots();
+    }
+});
+
+imgCanvas.addEventListener('mousemove', e => {
+    if (!isDragging) return;
+    const rect = imgCanvas.getBoundingClientRect();
+    dragEnd = { x: Math.floor(e.clientX-rect.left), y: Math.floor(e.clientY-rect.top) };
+
+    if (currentTool === 'quick') {
+        const last=quickStrokePoints[quickStrokePoints.length-1];
+        const dx=dragEnd.x-last.x, dy=dragEnd.y-last.y;
+        if (dx*dx+dy*dy >= 64) quickStrokePoints.push({...dragEnd});
+    }
+
+    if (currentTool === 'lasso' && lassoActive) {
+        const last = lassoPoints[lassoPoints.length - 1];
+        const dx = dragEnd.x - last.x, dy = dragEnd.y - last.y;
+        if (dx*dx + dy*dy >= 9) lassoPoints.push({ ...dragEnd }); 
+    }
+
+    if (currentTool === 'ai' && aiPainting) {
+        const dx=dragEnd.x-aiLastPoint.x, dy=dragEnd.y-aiLastPoint.y;
+        if (dx*dx+dy*dy >= 100) { 
+            aiHints.push({ x: dragEnd.x, y: dragEnd.y, type: aiPaintType });
+            aiLastPoint = { ...dragEnd };
+            redrawAiHintDots();
+        }
+    }
+});
+
+imgCanvas.addEventListener('mouseup', e => {
+    if (!isDragging) return;
+    isDragging = false;
+    const rect = imgCanvas.getBoundingClientRect();
+    dragEnd = { x: Math.floor(e.clientX-rect.left), y: Math.floor(e.clientY-rect.top) };
+
+    const tol  = parseInt(toleranceInput.value, 10);
+
+    if (currentTool === 'wand') {
+        applyMaskOperation(computeMagicWandMask(dragStart.x, dragStart.y, tol, contiguousCheck.checked), currentMode);
+
+    } else if (currentTool === 'quick') {
+        if (!quickStrokePoints.length) quickStrokePoints.push({...dragEnd});
+        applyMaskOperation(computeQuickSelectionMask(quickStrokePoints, parseInt(document.getElementById('brushSize').value,10)), currentMode);
+        quickStrokePoints=[];
+
+    } else if (currentTool === 'rect-marquee') {
+        let rx = Math.min(dragStart.x, dragEnd.x);
+        let ry = Math.min(dragStart.y, dragEnd.y);
+        let rw = Math.abs(dragEnd.x - dragStart.x);
+        let rh = Math.abs(dragEnd.y - dragStart.y);
+        if (e.shiftKey) { const s = Math.min(rw, rh); rw = s; rh = s; }
+        if (rw > 1 && rh > 1) applyMaskOperation(computeRectMarqueeMask(rx, ry, rw, rh), currentMode);
+
+    } else if (currentTool === 'lasso') {
+        lassoActive = false;
+        if (lassoPoints.length >= 3) {
+            applyMaskOperation(computeLassoMask(lassoPoints), currentMode);
+        }
+        lassoPoints = [];
+
+    } else if (currentTool === 'marquee') {
+        const r={x:Math.min(dragStart.x,dragEnd.x), y:Math.min(dragStart.y,dragEnd.y), w:Math.abs(dragEnd.x-dragStart.x), h:Math.abs(dragEnd.y-dragStart.y)};
+        applyMaskOperation(extractObjectBoundaryMask(r), currentMode);
+
+    } else if (currentTool === 'smart') {
+        const r={x:Math.min(dragStart.x,dragEnd.x), y:Math.min(dragStart.y,dragEnd.y), w:Math.abs(dragEnd.x-dragStart.x), h:Math.abs(dragEnd.y-dragStart.y)};
+        statusText.textContent = 'Analyzingâ€¦';
+        setTimeout(() => {
+            applyMaskOperation(smartObjectSelect(r), currentMode);
+            statusText.textContent = 'Smart Object selection complete.';
+        }, 0);
+
+    } else if (currentTool === 'ai') {
+        aiPainting = false;
+
+        if (aiPaintType === 'bg' && aiHints.filter(h => h.type === 'bg').length > 0) {
+            const bgPts = aiHints.filter(h => h.type === 'bg');
+            const brushRadius = 12; 
+            const subtractMask = computeQuickSelectionMask(bgPts, brushRadius);
+            setModeVisually('subtract');
+            applyMaskOperation(subtractMask, 'subtract');
+        } else {
+            setModeVisually('replace');
+            runAiSelect();
+        }
+    }
+});
+
+imgCanvas.addEventListener('mousemove', e => {
+    if (currentTool !== 'ai') return;
+    if (e.shiftKey)      imgCanvas.title = 'Foreground hint (Shift+drag)';
+    else if (e.altKey)   imgCanvas.title = 'Background hint (Alt+drag)';
+    else                 imgCanvas.title = 'Click to seed subject';
+});
+
+// â”€â”€â”€ Boot â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+updateUIContext();
+renderDefaultScene();
+updateUndoRedoBtns();
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
