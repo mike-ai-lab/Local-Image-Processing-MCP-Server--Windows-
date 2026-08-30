@@ -3,14 +3,30 @@
  * Magic Wand, Quick Selection, Smart Object, Rect Marquee, Lasso,
  * mask operations, contour rebuilding, color math, morphological cleanup.
  * No UI or canvas rendering here.
+ *
+ * Phase 2A changes:
+ *   - All selection algorithms now obtain pixel data via getSelectionSourcePixels()
+ *     (active raster layer content) instead of reading imageCanvas directly.
+ *   - applyMaskOperation() records history via historyManager instead of
+ *     calling state.snapshotForUndo(). updateUndoRedoBtns() is now called
+ *     automatically by historyManager._refreshUI() after every push/undo/redo.
  */
 
 import * as state from './state.js';
 import { dom, showPixelStats } from './ui.js';
+import { getSelectionSourcePixels } from './renderer.js';
+import { historyManager } from './history.js';
 
-// Access the image canvas context directly — avoids circular import with canvas.js
-function getImgCtx() {
-    return dom.imageCanvas().getContext('2d', { willReadFrequently: true });
+// ─── Pixel source ─────────────────────────────────────────────────────────────
+/**
+ * Returns { data: Uint8ClampedArray, width, height } for use by all selection
+ * algorithms. Uses the active raster layer via getSelectionSourcePixels().
+ * Algorithms must use this — never read imageCanvas directly.
+ */
+function _getPixelSource() {
+    const src = getSelectionSourcePixels();
+    if (!src) return null;
+    return { data: src.data, width: src.width, height: src.height };
 }
 
 // ─── Color math ───────────────────────────────────────────────────────────────
@@ -36,7 +52,6 @@ export function deltaE(a, b) {
 export function cleanBinaryMask(mask, W, H, radius) {
     radius = radius || 1;
     let current = mask;
-    // Erosion passes
     for (let pass = 0; pass < radius; pass++) {
         const tmp = new Uint8Array(current.length);
         for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
@@ -45,7 +60,6 @@ export function cleanBinaryMask(mask, W, H, radius) {
         }
         current = tmp;
     }
-    // Dilation passes
     for (let pass = 0; pass < radius; pass++) {
         const tmp = new Uint8Array(current.length);
         for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
@@ -89,7 +103,7 @@ export function keepLargestComponents(mask, W, H, maxComponents) {
     return result;
 }
 
-// ─── k-Means clustering (used by marquee / smart object) ─────────────────────
+// ─── k-Means clustering ───────────────────────────────────────────────────────
 export function kMeans(pixels, k) {
     if (!pixels.length) return Array.from({ length: k }, () => [0, 0, 0]);
     const maxS = 1500, step = Math.max(1, Math.floor(pixels.length / maxS));
@@ -118,9 +132,10 @@ export function kMeans(pixels, k) {
 
 // ─── Magic Wand ───────────────────────────────────────────────────────────────
 export function computeMagicWandMask(seedX, seedY, tolerance, contiguous) {
-    const imgCanvas = dom.imageCanvas();
-    const W = imgCanvas.width, H = imgCanvas.height, N = W * H;
-    const data    = getImgCtx().getImageData(0, 0, W, H).data;
+    const src = _getPixelSource();
+    if (!src) return new Uint8Array(0);
+    const { data, width: W, height: H } = src;
+    const N = W * H;
     const mask    = new Uint8Array(N);
     const visited = new Uint8Array(N);
     const si      = (seedY * W + seedX) * 4;
@@ -148,9 +163,10 @@ export function computeMagicWandMask(seedX, seedY, tolerance, contiguous) {
 
 // ─── Quick Selection ──────────────────────────────────────────────────────────
 export function computeQuickSelectionMask(strokePoints, brushRadius) {
-    const imgCanvas = dom.imageCanvas();
-    const W = imgCanvas.width, H = imgCanvas.height, N = W * H;
-    const data    = getImgCtx().getImageData(0, 0, W, H).data;
+    const src = _getPixelSource();
+    if (!src) return new Uint8Array(0);
+    const { data, width: W, height: H } = src;
+    const N = W * H;
     const added   = new Uint8Array(N);
     const visited = new Uint8Array(N);
     const tol     = parseInt(dom.toleranceInput().value, 10);
@@ -188,15 +204,15 @@ export function computeQuickSelectionMask(strokePoints, brushRadius) {
     return keepLargestComponents(cleanBinaryMask(added, W, H, 1), W, H, 5);
 }
 
-// ─── Object Marquee (boundary-based k-means) ──────────────────────────────────
+// ─── Object Marquee ───────────────────────────────────────────────────────────
 export function extractObjectBoundaryMask(rect) {
-    const imgCanvas = dom.imageCanvas();
-    const W = imgCanvas.width, H = imgCanvas.height;
+    const src = _getPixelSource();
+    if (!src) return new Uint8Array(0);
+    const { data: fullData, width: W, height: H } = src;
     const rx = Math.max(0, Math.min(rect.x, W-1)), ry = Math.max(0, Math.min(rect.y, H-1));
     const rw = Math.min(rect.w, W - rx),            rh = Math.min(rect.h, H - ry);
     if (rw < 5 || rh < 5) return new Uint8Array(W * H);
 
-    const fullData   = getImgCtx().getImageData(0, 0, W, H).data;
     const bgSamples  = [], fgSamples = [];
     const borderBand = Math.max(2, Math.round(Math.min(rw, rh) * 0.08));
 
@@ -228,13 +244,13 @@ export function extractObjectBoundaryMask(rect) {
 
 // ─── Smart Object ─────────────────────────────────────────────────────────────
 export function smartObjectSelect(rect) {
-    const imgCanvas = dom.imageCanvas();
-    const W = imgCanvas.width, H = imgCanvas.height;
+    const src = _getPixelSource();
+    if (!src) return new Uint8Array(0);
+    const { data: fullData, width: W, height: H } = src;
     const rx = Math.max(0, Math.min(rect.x, W-1)), ry = Math.max(0, Math.min(rect.y, H-1));
     const rw = Math.min(rect.w, W - rx),            rh = Math.min(rect.h, H - ry);
     if (rw < 5 || rh < 5) return new Uint8Array(W * H);
 
-    const fullData = getImgCtx().getImageData(0, 0, W, H).data;
     const fg = [], bg = [];
     const inX = Math.floor(rw * 0.25), inY = Math.floor(rh * 0.25);
 
@@ -262,8 +278,9 @@ export function smartObjectSelect(rect) {
 
 // ─── Rectangular Marquee ──────────────────────────────────────────────────────
 export function computeRectMarqueeMask(x, y, w, h) {
-    const imgCanvas = dom.imageCanvas();
-    const W = imgCanvas.width, H = imgCanvas.height;
+    const src = _getPixelSource();
+    if (!src) return new Uint8Array(0);
+    const { width: W, height: H } = src;
     const mask = new Uint8Array(W * H);
     const x0 = Math.max(0, x), y0 = Math.max(0, y);
     const x1 = Math.min(W, x + w), y1 = Math.min(H, y + h);
@@ -275,8 +292,9 @@ export function computeRectMarqueeMask(x, y, w, h) {
 
 // ─── Lasso ────────────────────────────────────────────────────────────────────
 export function computeLassoMask(points) {
-    const imgCanvas = dom.imageCanvas();
-    const W = imgCanvas.width, H = imgCanvas.height;
+    const src = _getPixelSource();
+    if (!src) return new Uint8Array(0);
+    const { width: W, height: H } = src;
     const mask = new Uint8Array(W * H);
     if (points.length < 3) return mask;
 
@@ -302,17 +320,32 @@ export function computeLassoMask(points) {
 
 // ─── Rebuild contours from global mask ───────────────────────────────────────
 export function rebuildContoursFromGlobalMask() {
-    const imgCanvas = dom.imageCanvas();
-    const W = imgCanvas.width, H = imgCanvas.height;
+    const src = _getPixelSource();
+    // Use canvas dimensions from the current mask size as the authoritative W×H.
+    // The mask was created at image load time at the correct dimensions.
+    const mask = state.globalSelectionMask;
+    if (!mask) return;
+
+    // Derive W/H from either the pixel source or the mask length
+    let W, H;
+    if (src) {
+        W = src.width;
+        H = src.height;
+    } else {
+        // No active raster layer — derive from mask length (approximate square)
+        // This only happens when the canvas has no loaded image.
+        W = state.canvasWidth;
+        H = state.canvasHeight;
+    }
+
     let count = 0;
     const boundary = [];
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
         const i = y * W + x;
-        if (state.globalSelectionMask[i] === 1) {
+        if (mask[i] === 1) {
             count++;
             if (x === 0 || y === 0 || x === W-1 || y === H-1 ||
-                !state.globalSelectionMask[i-1] || !state.globalSelectionMask[i+1] ||
-                !state.globalSelectionMask[i-W] || !state.globalSelectionMask[i+W])
+                !mask[i-1] || !mask[i+1] || !mask[i-W] || !mask[i+W])
                 boundary.push(i);
         }
     }
@@ -322,12 +355,25 @@ export function rebuildContoursFromGlobalMask() {
 }
 
 // ─── Apply mask operation (add / subtract / replace) ─────────────────────────
+/**
+ * Applies a selection mask operation and records it in historyManager.
+ * The active tool is stored in the command so that undo/redo can restore
+ * the correct tool context alongside the mask state.
+ */
 export function applyMaskOperation(newMask, mode) {
-    state.snapshotForUndo();
+    const before     = state.globalSelectionMask ? state.globalSelectionMask.slice() : null;
+    const toolBefore = state.currentTool;
+
     for (let i = 0; i < state.globalSelectionMask.length; i++) {
         if      (mode === 'add')      state.globalSelectionMask[i] |= newMask[i];
         else if (mode === 'subtract') state.globalSelectionMask[i] &= (~newMask[i] & 1);
         else                          state.globalSelectionMask[i]  = newMask[i];
     }
+
+    const after     = state.globalSelectionMask.slice();
+    const toolAfter = state.currentTool;
+
+    historyManager.push({ kind: 'selection', before, after, toolBefore, toolAfter });
+
     rebuildContoursFromGlobalMask();
 }

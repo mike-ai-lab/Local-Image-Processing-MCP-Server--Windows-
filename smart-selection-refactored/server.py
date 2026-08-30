@@ -41,7 +41,12 @@ def index():
 
 @app.route("/<path:filename>")
 def static_files(filename):
-    return send_from_directory(BASE, filename)
+    resp = send_from_directory(BASE, filename)
+    # Disable caching for JS and CSS so the browser always loads fresh code
+    if filename.endswith(('.js', '.css', '.html')):
+        resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+        resp.headers['Pragma'] = 'no-cache'
+    return resp
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Health

@@ -2,19 +2,28 @@
  * app.js — Application entry point.
  * Initializes all modules, registers all event handlers, starts the app.
  * No algorithms here — just wiring.
+ *
+ * Phase 2A changes:
+ *   - renderDefaultScene() replaced by initEmptyDocument()
+ *   - All undo/redo goes through historyManager (via canvas.undo/redo)
+ *   - Removed all references to legacy state stacks
  */
 
 import * as state from './state.js';
 import { dom, updateUIContext, updateUndoRedoBtns, setModeVisually, wireInputSync, showStatus, showConfirm } from './ui.js';
-import { initCanvas, renderDefaultScene, resetSelectionOverlay, loadImageFile, startAnimationLoop, undo, redo, zoomTo, zoomFit, zoomReset, clientToCanvas, setCompareActive, isCompareActive, getOriginalImageData } from './canvas.js';
+import { initCanvas, initEmptyDocument, resetSelectionOverlay, loadImageFile, startAnimationLoop, undo, redo, zoomTo, zoomFit, zoomReset, clientToCanvas, setCompareActive, isCompareActive, getOriginalImageData } from './canvas.js';
 import { applyMaskOperation, computeMagicWandMask, computeQuickSelectionMask, computeRectMarqueeMask, computeLassoMask, extractObjectBoundaryMask, smartObjectSelect } from './selection.js';
 import { runAiSelect, clearAiHints } from './ai-selection.js';
-import { checkBackendStatus, runBgRemove, exportResult, drawResultOnCanvas, hasResult, clearResult } from './bg-remove.js';
+import { checkBackendStatus, runBgRemove, exportResult, exportCanvas, drawResultOnCanvas, hasResult, clearResult } from './bg-remove.js';
+import { layerStore } from './layers.js';
+import { requestRender } from './renderer.js';
+import { historyManager } from './history.js';
 
 // ─── Boot ─────────────────────────────────────────────────────────────────────
-initCanvas();
+layerStore.init();
+initCanvas();           // also calls initRenderer
 wireInputSync();
-renderDefaultScene();
+initEmptyDocument();    // creates empty layer, renders blank canvas
 state.setGlobalSelectionMask(new Uint8Array(900 * 550));
 updateUIContext(state.currentTool);
 updateUndoRedoBtns();
@@ -25,10 +34,23 @@ document.querySelectorAll('input[name="tool"]').forEach(radio => {
     radio.addEventListener('change', e => {
         if (!e.target.checked) return;
         state.setCurrentTool(e.target.value);
-        // Clear AI hints when leaving AI tool
-        if (e.target.value !== 'ai') {
+
+        // Only clear AI hints when leaving for BG Remove — hints are preserved
+        // when switching between selection tools so you can return to AI Select
+        // and continue refining a selection started with another tool.
+        if (e.target.value === 'bgrm') {
             state.setAiHints([]);
+            state.setGlobalSelectionMask(new Uint8Array(
+                state.canvasWidth * state.canvasHeight
+            ));
+            state.setActiveContours([]);
+            state.setBoundaryPixels([]);
+            const sc = document.getElementById('selectionCanvas');
+            if (sc) {
+                sc.getContext('2d').clearRect(0, 0, sc.width, sc.height);
+            }
         }
+
         updateUIContext(state.currentTool);
     });
 });
@@ -36,7 +58,14 @@ document.querySelectorAll('input[name="tool"]').forEach(radio => {
 // ─── Mode radio changes ───────────────────────────────────────────────────────
 document.querySelectorAll('input[name="mode"]').forEach(radio => {
     radio.addEventListener('change', e => {
-        if (e.target.checked) state.setCurrentMode(e.target.value);
+        if (!e.target.checked) return;
+        state.setCurrentMode(e.target.value);
+        // Sync the AI hint mode dropdown so it reflects the active mode
+        // when the user is on the AI tool
+        if (state.currentTool === 'ai') {
+            const hintEl = dom.aiHintMode();
+            if (hintEl) hintEl.value = e.target.value === 'subtract' ? 'bg' : 'fg';
+        }
     });
 });
 
@@ -55,24 +84,25 @@ document.getElementById('resetBtn').addEventListener('click', async () => {
     });
     if (!confirmed) return;
 
-    // Reset canvas to default scene
-    renderDefaultScene();
-    // Reset all state stacks
-    state.undoStack.length = state.redoStack.length = 0;
-    state.imageUndoStack.length = state.imageRedoStack.length = 0;
+    // Re-initialise document to empty state
+    initEmptyDocument();
+    historyManager.clear();
     state.setGlobalSelectionMask(new Uint8Array(900 * 550));
     state.setActiveContours([]); state.setBoundaryPixels([]); state.setAiHints([]);
+
     // Reset zoom/pan
     zoomReset();
+
     // Reset tool to wand
     document.getElementById('tool-wand').checked = true;
     state.setCurrentTool('wand');
     updateUIContext('wand');
-    // Reset compare + export buttons
+
+    // Reset compare button (export stays enabled — canvas is always exportable)
     setCompareActive(false);
     document.getElementById('compareBtn').disabled = true;
     document.getElementById('compareBtn').classList.remove('active-compare');
-    document.getElementById('exportBtn').disabled = true;
+
     // Reset BG remove result
     clearResult();
     updateUndoRedoBtns();
@@ -82,13 +112,38 @@ document.getElementById('resetBtn').addEventListener('click', async () => {
 // ─── Image loader ─────────────────────────────────────────────────────────────
 dom.imageLoader().addEventListener('change', e => loadImageFile(e.target.files[0]));
 
+// ─── Drag and drop ────────────────────────────────────────────────────────────
+const _dropOverlay = document.getElementById('dropOverlay');
+
+document.addEventListener('dragenter', e => {
+    if (e.dataTransfer.types.includes('Files')) {
+        _dropOverlay.classList.add('active');
+    }
+});
+document.addEventListener('dragover', e => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+});
+document.addEventListener('dragleave', e => {
+    // Only hide when leaving the window entirely
+    if (e.relatedTarget === null) _dropOverlay.classList.remove('active');
+});
+document.addEventListener('drop', e => {
+    e.preventDefault();
+    _dropOverlay.classList.remove('active');
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) {
+        loadImageFile(file);
+    }
+});
+
 // ─── AI controls ─────────────────────────────────────────────────────────────
 dom.aiRecomputeBtn().addEventListener('click', runAiSelect);
 dom.aiClearHintsBtn().addEventListener('click', clearAiHints);
 
 // ─── Keyboard shortcuts ───────────────────────────────────────────────────────
 window.addEventListener('keydown', e => {
-    if (e.code === 'Space') return; // handled separately above
+    if (e.code === 'Space') return;
     if (state.currentTool !== 'ai') {
         if (e.key === 'Shift') setModeVisually('add');
         if (e.key === 'Alt')   { setModeVisually('subtract'); e.preventDefault(); }
@@ -98,7 +153,6 @@ window.addEventListener('keydown', e => {
     }
     if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
     if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Z')) { e.preventDefault(); redo(); }
-    // Zoom shortcuts
     if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) { e.preventDefault(); zoomTo(state.zoom * 1.25); }
     if ((e.ctrlKey || e.metaKey) && e.key === '-') { e.preventDefault(); zoomTo(state.zoom / 1.25); }
     if ((e.ctrlKey || e.metaKey) && e.key === '0') { e.preventDefault(); zoomFit(); }
@@ -117,11 +171,9 @@ window.addEventListener('keyup', e => {
 // ─── Canvas mouse events ──────────────────────────────────────────────────────
 const imgCanvas = dom.imageCanvas();
 
-// ─── Pan state ────────────────────────────────────────────────────────────────
-let _spacePanning  = false;   // Space is held
-let _panAnchor     = null;    // { x, y, panX, panY } at pan start
+let _spacePanning  = false;
+let _panAnchor     = null;
 
-// Space key toggles pan mode cursor
 window.addEventListener('keydown', e => {
     if (e.code === 'Space' && !e.repeat) {
         _spacePanning = true;
@@ -137,16 +189,14 @@ window.addEventListener('keyup', e => {
     }
 });
 
-// ─── Mouse wheel zoom ──────────────────────────────────────────────────────────
 document.querySelector('.canvas-container').addEventListener('wheel', e => {
     e.preventDefault();
-    const delta   = e.deltaY < 0 ? 1 : -1;
-    const factor  = delta > 0 ? 1.12 : 1 / 1.12;
+    const delta  = e.deltaY < 0 ? 1 : -1;
+    const factor = delta > 0 ? 1.12 : 1 / 1.12;
     zoomTo(state.zoom * factor, e.clientX, e.clientY);
 }, { passive: false });
 
 imgCanvas.addEventListener('mousedown', e => {
-    // Middle-mouse pan or Space+click pan
     if (e.button === 1 || _spacePanning) {
         _panAnchor = { x: e.clientX, y: e.clientY, panX: state.panX, panY: state.panY };
         imgCanvas.style.cursor = 'grabbing';
@@ -159,9 +209,7 @@ imgCanvas.addEventListener('mousedown', e => {
     state.setDragEnd({ ...pos });
     state.setIsDragging(true);
 
-    if (state.currentTool === 'quick') {
-        state.setQuickStrokePoints([{ ...pos }]);
-    }
+    if (state.currentTool === 'quick') state.setQuickStrokePoints([{ ...pos }]);
 
     if (state.currentTool === 'lasso') {
         state.setLassoPoints([{ ...pos }]);
@@ -169,12 +217,30 @@ imgCanvas.addEventListener('mousedown', e => {
     }
 
     if (state.currentTool === 'ai') {
-        const paintType = e.shiftKey ? 'fg' : (e.altKey ? 'bg' : dom.aiHintMode().value);
+        // Determine paint type from (in priority order):
+        //   1. Shift held → fg
+        //   2. Alt held → bg
+        //   3. currentMode === 'subtract' → bg  (mode radio drives hint type)
+        //   4. currentMode === 'add' → fg
+        //   5. aiHintMode dropdown value
+        let paintType;
+        if (e.shiftKey) {
+            paintType = 'fg';
+        } else if (e.altKey) {
+            paintType = 'bg';
+        } else if (state.currentMode === 'subtract') {
+            paintType = 'bg';
+        } else if (state.currentMode === 'add') {
+            paintType = 'fg';
+        } else {
+            paintType = dom.aiHintMode().value;
+        }
         state.setAiPaintType(paintType);
         state.setAiPainting(true);
         state.setAiLastPoint({ ...pos });
 
-        if (!e.shiftKey && !e.altKey && dom.aiHintMode().value === 'fg' && !e.ctrlKey) {
+        if (!e.shiftKey && !e.altKey && dom.aiHintMode().value === 'fg' && !e.ctrlKey
+                && state.currentMode === 'replace') {
             state.setAiHints([{ x: pos.x, y: pos.y, type: 'fg' }]);
         } else {
             state.setAiHints([...state.aiHints, { x: pos.x, y: pos.y, type: paintType }]);
@@ -183,7 +249,6 @@ imgCanvas.addEventListener('mousedown', e => {
 });
 
 imgCanvas.addEventListener('mousemove', e => {
-    // Pan in progress
     if (_panAnchor) {
         state.setPan(
             _panAnchor.panX + (e.clientX - _panAnchor.x),
@@ -227,7 +292,6 @@ imgCanvas.addEventListener('mousemove', e => {
 });
 
 imgCanvas.addEventListener('mouseup', e => {
-    // End pan
     if (_panAnchor) {
         _panAnchor = null;
         imgCanvas.style.cursor = _spacePanning ? 'grab' : (state.currentTool === 'ai' ? 'cell' : 'crosshair');
@@ -239,7 +303,6 @@ imgCanvas.addEventListener('mouseup', e => {
 
     const pos = clientToCanvas(e.clientX, e.clientY);
     state.setDragEnd(pos);
-
     const tol = parseInt(dom.toleranceInput().value, 10);
 
     if (state.currentTool === 'wand') {
@@ -291,20 +354,21 @@ imgCanvas.addEventListener('mouseup', e => {
 
     } else if (state.currentTool === 'ai') {
         state.setAiPainting(false);
-
         if (state.aiPaintType === 'bg' && state.aiHints.filter(h => h.type === 'bg').length > 0) {
+            // BG hints always subtract — this is intentional and mode-independent
             const bgPts = state.aiHints.filter(h => h.type === 'bg');
             const subtractMask = computeQuickSelectionMask(bgPts, 12);
             setModeVisually('subtract');
             applyMaskOperation(subtractMask, 'subtract');
         } else {
-            setModeVisually('replace');
+            // FG selection: respect the current mode so AI can add/subtract to
+            // selections made with other tools. Only use replace if mode is replace.
             runAiSelect();
         }
     }
 });
 
-// ─── Zoom controls (header buttons) ──────────────────────────────────────────
+// ─── Zoom controls ────────────────────────────────────────────────────────────
 document.getElementById('zoomInBtn').addEventListener('click',  () => zoomTo(state.zoom * 1.25));
 document.getElementById('zoomOutBtn').addEventListener('click', () => zoomTo(state.zoom / 1.25));
 document.getElementById('zoomFitBtn').addEventListener('click', zoomFit);
@@ -330,9 +394,7 @@ const bgrmRunBtn   = document.getElementById('bgrmRunBtn');
 const bgrmStartBtn = document.getElementById('bgrmStartBtn');
 const bgrmRetryBtn = document.getElementById('bgrmRetryBtn');
 
-// Visual states
 function bgrmSetState(state_) {
-    // state_: 'checking' | 'online' | 'offline' | 'starting'
     bgrmStartBtn.style.display = 'none';
     bgrmRetryBtn.style.display = 'none';
     bgrmDot.style.boxShadow    = 'none';
@@ -361,12 +423,9 @@ function bgrmSetState(state_) {
         bgrmDot.style.boxShadow    = '0 0 5px #f59e0b';
         bgrmLabel.style.color      = '#f59e0b';
         bgrmRunBtn.disabled        = true;
-        bgrmStartBtn.style.display = 'none';
-        bgrmRetryBtn.style.display = 'none';
     }
 }
 
-// Poll until server is up (max ~30s)
 let _pollTimer = null;
 function pollUntilOnline(intervalMs = 1500, maxAttempts = 20) {
     let attempts = 0;
@@ -392,26 +451,13 @@ async function refreshBgrmStatus() {
     bgrmSetState(online ? 'online' : 'offline');
 }
 
-// ─── "Start Server" — calls /start endpoint on the Python HTTP launcher ───────
-// When the app is served by server.py itself (port 7788) the server is already
-// running, so this button only appears when served via another method (port 8080).
-// In that case we call the launcher proxy endpoint if available, otherwise we
-// guide the user with a clear inline message.
 bgrmStartBtn.addEventListener('click', async () => {
     bgrmSetState('starting');
     bgrmLabel.textContent = 'Launching server…';
-
-    // Try the launch proxy (available when using start.ps1 / combined launcher)
     try {
         const r = await fetch('/start-bgserver', { method: 'POST', signal: AbortSignal.timeout(3000) });
-        if (r.ok) {
-            bgrmLabel.textContent = 'Server launched — waiting for it to start…';
-            pollUntilOnline();
-            return;
-        }
+        if (r.ok) { bgrmLabel.textContent = 'Server launched — waiting…'; pollUntilOnline(); return; }
     } catch { /* launcher proxy not available */ }
-
-    // Fallback — show clear inline instructions
     bgrmDot.style.background   = '#f59e0b';
     bgrmDot.style.boxShadow    = '0 0 5px #f59e0b';
     bgrmLabel.style.color      = '#f59e0b';
@@ -420,8 +466,6 @@ bgrmStartBtn.addEventListener('click', async () => {
 });
 
 bgrmRetryBtn.addEventListener('click', refreshBgrmStatus);
-
-// Check on load
 refreshBgrmStatus();
 
 // ─── BgRemove — run ───────────────────────────────────────────────────────────
@@ -449,8 +493,8 @@ bgrmRunBtn.addEventListener('click', async () => {
             bgrmProgressLabel.style.color = '#7ec87e';
             await drawResultOnCanvas();
             bgrmRunBtn.disabled = false;
-            document.getElementById('exportBtn').disabled    = false;
-            document.getElementById('compareBtn').disabled   = false;
+            document.getElementById('exportBtn').disabled  = false;
+            document.getElementById('compareBtn').disabled = false;
             showStatus('Background removed. Use Export ▾ to download.');
         },
         onError(msg) {
@@ -463,7 +507,6 @@ bgrmRunBtn.addEventListener('click', async () => {
     });
 });
 
-// Re-check whenever bgrm tool is selected
 document.querySelectorAll('input[name="tool"]').forEach(r => {
     r.addEventListener('change', e => {
         if (e.target.value === 'bgrm' && e.target.checked) {
@@ -471,38 +514,34 @@ document.querySelectorAll('input[name="tool"]').forEach(r => {
             refreshBgrmStatus();
         }
         if (e.target.value !== 'bgrm') {
-            bgrmProgress.style.display   = 'none';
-            bgrmProgressFill.style.width = '0%';
+            bgrmProgress.style.display    = 'none';
+            bgrmProgressFill.style.width  = '0%';
             bgrmProgressLabel.textContent = '';
         }
     });
 });
 
 // ─── Export button + menu ─────────────────────────────────────────────────────
-const exportBtn          = document.getElementById('exportBtn');
-const exportMenu         = document.getElementById('exportMenu');
-const exportBgSelect     = document.getElementById('exportBgSelect');
-const exportBgColor      = document.getElementById('exportBgColor');
-const exportDownloadBtn  = document.getElementById('exportDownloadBtn');
-const exportStatusLine   = document.getElementById('exportStatusLine');
-let   exportFormat       = 'png';
+const exportBtn         = document.getElementById('exportBtn');
+const exportMenu        = document.getElementById('exportMenu');
+const exportBgSelect    = document.getElementById('exportBgSelect');
+const exportBgColor     = document.getElementById('exportBgColor');
+const exportDownloadBtn = document.getElementById('exportDownloadBtn');
+const exportStatusLine  = document.getElementById('exportStatusLine');
+let   exportFormat      = 'png';
 
-// Toggle menu
 exportBtn.addEventListener('click', e => {
     e.stopPropagation();
     exportMenu.style.display = exportMenu.style.display === 'none' ? 'block' : 'none';
 });
 
-// Close on outside click
 document.addEventListener('click', () => { exportMenu.style.display = 'none'; });
 exportMenu.addEventListener('click', e => e.stopPropagation());
 
-// BG select — show/hide color picker
 exportBgSelect.addEventListener('change', () => {
     exportBgColor.style.display = exportBgSelect.value === 'custom' ? 'block' : 'none';
 });
 
-// Format buttons
 document.querySelectorAll('.export-fmt-btn').forEach(btn => {
     btn.addEventListener('click', () => {
         document.querySelectorAll('.export-fmt-btn').forEach(b => b.classList.remove('active-fmt'));
@@ -512,19 +551,17 @@ document.querySelectorAll('.export-fmt-btn').forEach(btn => {
     });
 });
 
-// Download
 exportDownloadBtn.addEventListener('click', async () => {
-    if (!hasResult()) {
-        exportStatusLine.textContent = 'Run BG Remove first.';
-        return;
-    }
     exportStatusLine.textContent = 'Preparing…';
+    exportStatusLine.style.color = 'var(--text-dim)';
     try {
-        await exportResult({
-            format:     exportFormat,
-            bgValue:    exportBgSelect.value,
-            bgColorHex: exportBgColor.value,
-        });
+        if (hasResult()) {
+            // BG Remove result available — export with bg fill options
+            await exportResult({ format: exportFormat, bgValue: exportBgSelect.value, bgColorHex: exportBgColor.value });
+        } else {
+            // No BG Remove result — export the current imageCanvas directly
+            await exportCanvas({ format: exportFormat, bgValue: exportBgSelect.value, bgColorHex: exportBgColor.value });
+        }
         exportStatusLine.textContent = 'Downloaded ✓';
         exportStatusLine.style.color = '#7ec87e';
     } catch (err) {

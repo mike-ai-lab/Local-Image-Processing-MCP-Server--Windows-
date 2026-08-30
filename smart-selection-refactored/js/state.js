@@ -2,6 +2,11 @@
  * state.js — Application state ownership.
  * All mutable global state lives here. Import and mutate via the exported
  * references. No UI or algorithm logic belongs here.
+ *
+ * HISTORY NOTE (Phase 2A):
+ * The legacy undoStack, redoStack, imageUndoStack, imageRedoStack and
+ * snapshotForUndo / snapshotImageForUndo have been REMOVED.
+ * All undo/redo is now managed exclusively by historyManager in history.js.
  */
 
 // ─── Tool / Mode ──────────────────────────────────────────────────────────────
@@ -28,34 +33,6 @@ export let boundaryPixels      = [];
 export function setGlobalSelectionMask(mask) { globalSelectionMask = mask; }
 export function setActiveContours(c)         { activeContours = c; }
 export function setBoundaryPixels(b)         { boundaryPixels = b; }
-
-// ─── Undo / Redo (selection mask) ────────────────────────────────────────────
-export const undoStack  = [];
-export const redoStack  = [];
-export const MAX_HISTORY = 30;
-
-/**
- * Snapshot the current globalSelectionMask onto the undo stack.
- * Lives here (not canvas.js) to avoid a circular import with selection.js.
- */
-export function snapshotForUndo() {
-    if (!globalSelectionMask) return;
-    undoStack.push(globalSelectionMask.slice());
-    if (undoStack.length > MAX_HISTORY) undoStack.shift();
-    redoStack.length = 0;
-}
-
-// ─── Image Undo / Redo (full pixel state — used by BG Remove) ────────────────
-// Each entry: { imageData: ImageData, selectionMask: Uint8Array }
-export const imageUndoStack = [];
-export const imageRedoStack = [];
-export const MAX_IMAGE_HISTORY = 10;
-
-export function snapshotImageForUndo(imageData, mask) {
-    imageUndoStack.push({ imageData, mask: mask ? mask.slice() : null });
-    if (imageUndoStack.length > MAX_IMAGE_HISTORY) imageUndoStack.shift();
-    imageRedoStack.length = 0;
-}
 
 // ─── Zoom / Pan (view transform) ──────────────────────────────────────────────
 export let zoom    = 1.0;

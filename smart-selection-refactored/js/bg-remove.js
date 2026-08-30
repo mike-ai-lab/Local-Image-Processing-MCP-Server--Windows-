@@ -6,7 +6,11 @@
  */
 
 import { dom, showStatus, showPixelStats } from './ui.js';
-import { snapshotImageForUndo, setOriginalImageData, getOriginalImageData } from './canvas.js';
+import { setOriginalImageData, getOriginalImageData } from './canvas.js';
+import { layerStore } from './layers.js';
+import { historyManager, _cloneContent } from './history.js';
+import { invalidateLayer, requestRender } from './renderer.js';
+import * as state from './state.js';
 
 // ─── Backend config ───────────────────────────────────────────────────────────
 // When served by server.py the API is on the same origin (port 7790).
@@ -38,8 +42,6 @@ export async function checkBackendStatus() {
 export async function runBgRemove({ modelId, onProgress, onDone, onError }) {
     const imgCanvas = dom.imageCanvas();
 
-    // Snapshot image state BEFORE processing so it's undoable
-    snapshotImageForUndo();
     // Store original for compare mode (only if not already stored)
     if (!getOriginalImageData()) {
         setOriginalImageData(imgCanvas.getContext('2d', { willReadFrequently: true })
@@ -147,22 +149,79 @@ export async function exportResult({ format, bgValue, bgColorHex }) {
 }
 
 // ─── Draw result onto the main canvas ────────────────────────────────────────
+/**
+ * Applies the BG Remove result to the active raster layer in the document,
+ * then re-renders through renderer. Pushes a layerContent history entry so
+ * the operation is undoable/redoable through the same historyManager.
+ *
+ * No direct imageCanvas writes — result goes through the document model.
+ */
 export async function drawResultOnCanvas() {
     if (!resultBlob) return;
-    const imgCanvas = dom.imageCanvas();
-    const imgCtx    = imgCanvas.getContext('2d');
-    const img       = await createImageBitmap(resultBlob);
-    // Resize canvas to match result if needed
-    if (img.width !== imgCanvas.width || img.height !== imgCanvas.height) {
-        imgCanvas.width  = img.width;
-        imgCanvas.height = img.height;
-        document.getElementById('selectionCanvas').width  = img.width;
-        document.getElementById('selectionCanvas').height = img.height;
+
+    const img = await createImageBitmap(resultBlob);
+    const W   = img.width;
+    const H   = img.height;
+
+    // Get active layer — this is where the result is applied
+    const activeLayer = layerStore.getActiveLayer();
+
+    // Snapshot before state for undo
+    const beforeContent = activeLayer ? _cloneContent(activeLayer.content) : null;
+
+    // Build result ImageData with checkerboard-free transparency
+    // (the checkerboard was only a visual hint on the canvas; the real data is RGBA)
+    const tmpCvs    = document.createElement('canvas');
+    tmpCvs.width    = W;
+    tmpCvs.height   = H;
+    const tmpCtx    = tmpCvs.getContext('2d');
+    tmpCtx.drawImage(img, 0, 0);
+    const resultImageData = tmpCtx.getImageData(0, 0, W, H);
+
+    const afterContent = { type: 'raster', imageData: resultImageData, width: W, height: H };
+
+    if (activeLayer) {
+        // Resize selection canvas if dimensions changed
+        if (W !== dom.imageCanvas().width || H !== dom.imageCanvas().height) {
+            document.getElementById('selectionCanvas').width  = W;
+            document.getElementById('selectionCanvas').height = H;
+        }
+
+        // Update document layer content — invalidates renderer cache
+        layerStore.updateLayerContent(activeLayer.id, afterContent);
+
+        // Push to history so Ctrl+Z undoes exactly this step.
+        // toolBefore = whatever tool was active before BG Remove ran (may be 'bgrm' itself
+        // since the user must be on bgrm tool to click Run, or a selection tool).
+        // toolAfter = 'bgrm' — redo must restore bgrm context.
+        historyManager.push({
+            kind:      'layerContent',
+            layerId:   activeLayer.id,
+            before:    beforeContent,
+            after:     _cloneContent(afterContent),
+            toolBefore: state.currentTool,   // always 'bgrm' in practice
+            toolAfter:  'bgrm',
+        });
+
+        // Re-render document → imageCanvas through the normal path
+        requestRender();
+    } else {
+        // No active raster layer — fall back to direct canvas write (should not happen
+        // in normal use, but kept as a safe fallback so the tool doesn't silently fail)
+        console.warn('[bg-remove] drawResultOnCanvas: no active layer — direct canvas write fallback');
+        const imgCanvas = dom.imageCanvas();
+        const imgCtx    = imgCanvas.getContext('2d');
+        if (W !== imgCanvas.width || H !== imgCanvas.height) {
+            imgCanvas.width  = W;
+            imgCanvas.height = H;
+            document.getElementById('selectionCanvas').width  = W;
+            document.getElementById('selectionCanvas').height = H;
+        }
+        _drawCheckerboard(imgCtx, W, H);
+        imgCtx.drawImage(img, 0, 0);
     }
-    // Draw checkerboard to show transparency, then the result
-    _drawCheckerboard(imgCtx, img.width, img.height);
-    imgCtx.drawImage(img, 0, 0);
-    showPixelStats(`BG removed — ${img.width}×${img.height}px`);
+
+    showPixelStats(`BG removed — ${W}×${H}px`);
 }
 
 function _drawCheckerboard(ctx, w, h) {
@@ -178,3 +237,48 @@ function _drawCheckerboard(ctx, w, h) {
 // ─── Check if a result is available ──────────────────────────────────────────
 export function hasResult() { return resultBlob !== null; }
 export function clearResult() { resultBlob = null; compositeCanvas = null; }
+
+// ─── Export current canvas (no BG Remove result required) ────────────────────
+/**
+ * Exports whatever is currently on imageCanvas — works at any time,
+ * whether or not BG Remove has been run. Applies the same bg-fill and
+ * format options as exportResult.
+ */
+export async function exportCanvas({ format, bgValue, bgColorHex }) {
+    const imgCanvas = dom.imageCanvas();
+    const W = imgCanvas.width;
+    const H = imgCanvas.height;
+
+    const cvs = document.createElement('canvas');
+    cvs.width  = W;
+    cvs.height = H;
+    const ctx  = cvs.getContext('2d');
+
+    // Apply background fill first (under the image)
+    if (bgValue === 'white') {
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+    } else if (bgValue === 'black') {
+        ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+    } else if (bgValue === 'custom') {
+        ctx.fillStyle = bgColorHex || '#ffffff'; ctx.fillRect(0, 0, W, H);
+    }
+    // 'transparent' — no fill, keep alpha
+
+    // Draw current canvas content on top
+    ctx.drawImage(imgCanvas, 0, 0);
+
+    const f = FORMAT_MIME[format] || FORMAT_MIME.png;
+
+    return new Promise((resolve, reject) => {
+        cvs.toBlob(blob => {
+            if (!blob) { reject(new Error('Export failed')); return; }
+            const url  = URL.createObjectURL(blob);
+            const a    = document.createElement('a');
+            a.href     = url;
+            a.download = `export.${f.ext}`;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 2000);
+            resolve();
+        }, f.mime, f.quality);
+    });
+}

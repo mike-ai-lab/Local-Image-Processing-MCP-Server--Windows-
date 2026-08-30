@@ -7,6 +7,7 @@
 import * as state from './state.js';
 import { dom, showStatus, showAiProgress, hideAiProgress, setCanvasPointerEvents, updateUIContext } from './ui.js';
 import { applyMaskOperation, computeQuickSelectionMask } from './selection.js';
+import { getSelectionSourcePixels } from './renderer.js';
 
 // ─── Spawn the external worker ────────────────────────────────────────────────
 function spawnAiWorker() {
@@ -31,10 +32,17 @@ export function runAiSelect() {
     setCanvasPointerEvents(false);
     showStatus('AI segmenting…');
 
-    const imgCanvas = dom.imageCanvas();
-    const imgData   = dom.imageCanvas().getContext('2d', { willReadFrequently: true })
-                          .getImageData(0, 0, imgCanvas.width, imgCanvas.height);
-    const pixels    = new Uint8ClampedArray(imgData.data);
+    // Get pixel data from the active raster layer (authoritative pixel source)
+    const imgData = getSelectionSourcePixels();
+    if (!imgData) {
+        showStatus('No image loaded — load an image first.');
+        hideAiProgress();
+        setCanvasPointerEvents(true);
+        return;
+    }
+    const pixels = new Uint8ClampedArray(imgData.data);
+    const width  = imgData.width;
+    const height = imgData.height;
 
     const worker = spawnAiWorker();
     state.setAiWorker(worker);
@@ -65,8 +73,8 @@ export function runAiSelect() {
 
     worker.postMessage({
         pixels,
-        width:       imgCanvas.width,
-        height:      imgCanvas.height,
+        width:       width,
+        height:      height,
         fgHints,
         bgHints,
         sensitivity: parseInt(dom.aiSensitivity().value, 10),

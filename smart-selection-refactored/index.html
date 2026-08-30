@@ -5,8 +5,56 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Selection Studio Workspace</title>
     <link rel="stylesheet" href="./css/styles.css">
+    <style>
+        /* ── Version stamp ── */
+        #buildStamp {
+            position: fixed; bottom: 6px; right: 10px; z-index: 9000;
+            font-size: 9px; color: #7ec87e; opacity: 0.7;
+            font-family: monospace; pointer-events: none;
+        }
+        /* ── Drag-and-drop overlay ── */
+        #dropOverlay {
+            display: none;
+            position: fixed; inset: 0; z-index: 8000;
+            background: rgba(0,0,0,0.72);
+            align-items: center; justify-content: center;
+            flex-direction: column; gap: 12px;
+            pointer-events: none;
+        }
+        #dropOverlay.active { display: flex; }
+        #dropOverlay .drop-box {
+            border: 3px dashed #7ec87e; border-radius: 12px;
+            padding: 48px 64px; text-align: center;
+            color: #7ec87e; font-size: 22px; font-weight: 700;
+        }
+        #dropOverlay .drop-sub { font-size: 13px; color: #aaa; font-weight: 400; margin-top: 8px; }
+        /* ── Drop hint on canvas area (shown when no image loaded) ── */
+        #canvasDropHint {
+            position: absolute; inset: 0; z-index: 5;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            pointer-events: none; gap: 10px;
+            color: rgba(255,255,255,0.18);
+        }
+        #canvasDropHint svg { opacity: 0.3; }
+        #canvasDropHint .hint-label { font-size: 13px; letter-spacing: .04em; }
+        #canvasDropHint .hint-sub   { font-size: 11px; color: rgba(255,255,255,0.12); }
+        .has-image #canvasDropHint  { display: none; }
+    </style>
 </head>
 <body>
+
+<!-- ── Build version stamp (bottom-right corner) ── -->
+<div id="buildStamp">v2A.10 — 2026-08-30</div>
+
+<!-- ── Full-page drag-over overlay ── -->
+<div id="dropOverlay">
+    <div class="drop-box">
+        <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        Drop image to open
+        <div class="drop-sub">PNG, JPG, WebP, GIF…</div>
+    </div>
+</div>
 
 <!-- ─── Top Header ─────────────────────────────────────────────────────── -->
 <header class="ps-header">
@@ -53,7 +101,7 @@
         <div style="width:1px;height:18px;background:var(--border-color);margin:0 4px;"></div>
         <!-- Export button + dropdown -->
         <div style="position:relative;" id="exportWrap">
-            <button id="exportBtn" class="btn" style="border:1px solid var(--border-color);" disabled>
+            <button id="exportBtn" class="btn" style="border:1px solid var(--border-color);" title="Export current canvas">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 Export ▾
             </button>
@@ -243,6 +291,12 @@
     <main class="ps-workspace">
         <div class="canvas-container">
             <div class="canvas-workspace" id="canvasWorkspace">
+                <!-- Drop hint — visible until first image is loaded -->
+                <div id="canvasDropHint">
+                    <svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                    <span class="hint-label">Drag &amp; drop an image here</span>
+                    <span class="hint-sub">or use the upload button above</span>
+                </div>
                 <canvas id="imageCanvas" width="900" height="550"></canvas>
                 <canvas id="selectionCanvas" width="900" height="550"></canvas>
             </div>

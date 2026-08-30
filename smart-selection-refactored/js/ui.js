@@ -3,9 +3,13 @@
  * Owns reading/writing control values, enabling/disabling buttons,
  * mode/tool visibility, status messages, and progress indicators.
  * No image-processing algorithms here.
+ *
+ * Phase 2A: updateUndoRedoBtns() now derives button state exclusively from
+ * historyManager.canUndo() / canRedo(). The legacy stack imports are gone.
  */
 
-import { setCurrentMode, undoStack, redoStack } from './state.js';
+import { setCurrentMode } from './state.js';
+import { historyManager } from './history.js';
 
 // ─── DOM references ───────────────────────────────────────────────────────────
 export const dom = {
@@ -64,13 +68,11 @@ export function updateUIContext(tool) {
     const canvasWorkspace = dom.canvasWorkspace();
     const imageCanvas     = dom.imageCanvas();
 
-    // Show/hide option groups based on active tool
     dom.optGroups().forEach(group => {
         const tools = group.dataset.tools.split(',');
         group.classList.toggle('visible', tools.includes(tool));
     });
 
-    // Tool name badge
     const badge = document.getElementById('toolNameBadge');
     if (badge) {
         badge.textContent = TOOL_NAMES[tool] || tool;
@@ -81,7 +83,6 @@ export function updateUIContext(tool) {
         badge.style.borderColor = isBgrm || isAi ? '#2d5a2d' : 'var(--border-color)';
     }
 
-    // AI theme
     if (tool === 'ai') {
         optionsBar.classList.add('ai-active');
         canvasWorkspace.classList.add('ai-ready');
@@ -90,19 +91,21 @@ export function updateUIContext(tool) {
         canvasWorkspace.classList.remove('ai-ready');
     }
 
-    // Cursor
     imageCanvas.style.cursor = tool === 'rect-marquee' ? 'nw-resize' : 'crosshair';
-
-    // Status hint
     dom.statusText().textContent = STATUS_HINTS[tool] || '';
 }
 
 // ─── Undo/Redo button states ───────────────────────────────────────────────────
+/**
+ * Derives enabled state exclusively from historyManager.
+ * This is the single source of truth — no stack lengths are checked elsewhere.
+ */
 export function updateUndoRedoBtns() {
     const u = dom.undoBtn();
     const r = dom.redoBtn();
-    u.disabled = undoStack.length === 0;
-    r.disabled = redoStack.length === 0;
+    if (!u || !r) return;
+    u.disabled = !historyManager.canUndo();
+    r.disabled = !historyManager.canRedo();
     u.style.opacity = u.disabled ? '0.4' : '1';
     r.style.opacity = r.disabled ? '0.4' : '1';
 }
@@ -149,22 +152,20 @@ export function wireInputSync() {
 }
 
 // ─── Custom confirm dialog ────────────────────────────────────────────────────
-// Returns a Promise<boolean> — resolves true on confirm, false on cancel.
 export function showConfirm({ title = 'Are you sure?', message = '', okLabel = 'OK', okDanger = false } = {}) {
     return new Promise(resolve => {
-        const overlay  = document.getElementById('confirmOverlay');
-        const titleEl  = document.getElementById('confirmTitle');
-        const msgEl    = document.getElementById('confirmMsg');
-        const okBtn    = document.getElementById('confirmOkBtn');
+        const overlay   = document.getElementById('confirmOverlay');
+        const titleEl   = document.getElementById('confirmTitle');
+        const msgEl     = document.getElementById('confirmMsg');
+        const okBtn     = document.getElementById('confirmOkBtn');
         const cancelBtn = document.getElementById('confirmCancelBtn');
 
-        titleEl.textContent  = title;
-        msgEl.textContent    = message;
-        okBtn.textContent    = okLabel;
-        okBtn.style.background   = okDanger ? '#ef4444' : 'var(--accent)';
-        okBtn.style.borderColor  = okDanger ? '#ef4444' : 'var(--accent)';
-
-        overlay.style.display = 'flex';
+        titleEl.textContent         = title;
+        msgEl.textContent           = message;
+        okBtn.textContent           = okLabel;
+        okBtn.style.background      = okDanger ? '#ef4444' : 'var(--accent)';
+        okBtn.style.borderColor     = okDanger ? '#ef4444' : 'var(--accent)';
+        overlay.style.display       = 'flex';
 
         function cleanup(result) {
             overlay.style.display = 'none';
@@ -175,10 +176,10 @@ export function showConfirm({ title = 'Are you sure?', message = '', okLabel = '
             resolve(result);
         }
 
-        const onOk       = () => cleanup(true);
-        const onCancel   = () => cleanup(false);
-        const onBdClick  = e => { if (e.target === overlay) cleanup(false); };
-        const onKey      = e => {
+        const onOk      = () => cleanup(true);
+        const onCancel  = () => cleanup(false);
+        const onBdClick = e => { if (e.target === overlay) cleanup(false); };
+        const onKey     = e => {
             if (e.key === 'Enter')  { e.preventDefault(); cleanup(true); }
             if (e.key === 'Escape') { e.preventDefault(); cleanup(false); }
         };
@@ -187,8 +188,6 @@ export function showConfirm({ title = 'Are you sure?', message = '', okLabel = '
         cancelBtn.addEventListener('click', onCancel);
         overlay.addEventListener('mousedown', onBdClick);
         document.addEventListener('keydown', onKey);
-
-        // Focus cancel by default (safer for destructive actions)
         setTimeout(() => cancelBtn.focus(), 50);
     });
 }

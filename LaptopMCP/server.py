@@ -1351,7 +1351,7 @@ if __name__ == "__main__":
   try:
     logger.info("LaptopMCP starting on http://127.0.0.1:8766")
     # Using 'sse' transport on host 127.0.0.1 and port 8766 (or 'stdio' if running via stdin/stdout)
-    mcp.run(transport="streamable-http", host="127.0.0.1", port=8766, path="/mcp")
+    mcp.run(transport="sse", host="127.0.0.1", port=8766, path="/mcp")
   except Exception as err:
     logger.error("Error launching LaptopMCP server: %s", err)
     print("\n" + "=" * 60)
