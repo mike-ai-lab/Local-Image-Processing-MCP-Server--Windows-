@@ -361,7 +361,13 @@ export function rebuildContoursFromGlobalMask() {
  * the correct tool context alongside the mask state.
  */
 export function applyMaskOperation(newMask, mode) {
-    const before     = state.globalSelectionMask ? state.globalSelectionMask.slice() : null;
+    // If the global mask size doesn't match the incoming mask, reallocate.
+    // This can happen when the document was resized or source changed.
+    if (!state.globalSelectionMask || state.globalSelectionMask.length !== newMask.length) {
+        state.setGlobalSelectionMask(new Uint8Array(newMask.length));
+    }
+
+    const before     = state.globalSelectionMask.slice();
     const toolBefore = state.currentTool;
 
     for (let i = 0; i < state.globalSelectionMask.length; i++) {

@@ -111,25 +111,51 @@ export function render() {
 
 // ─── Selection source pixels ──────────────────────────────────────────────────
 /**
- * Returns the pixel data that selection algorithms operate against.
+ * Returns pixel data in DOCUMENT space (full canvas W×H) for selection algorithms.
  *
- * AUTHORITATIVE SOURCE: the active raster layer's ImageData.
- * This allows selection tools to operate on the actual editable layer content
- * rather than a flattened composite of all layers.
+ * Always returns an ImageData of exactly (doc.width × doc.height) so that:
+ *  - selection mask indices map 1:1 to canvas pixel coordinates
+ *  - overlay rendering (renderOverlay) is always consistent
+ *  - algorithms receive coordinates that match what the user clicked
  *
- * FALLBACK: composite canvas readback, used ONLY when:
- *   - there is no active layer, OR
- *   - the active layer has no raster ImageData (e.g. it is an empty layer)
- * The fallback is logged to the console so it is never silent.
- * It must not be expanded — if you need composite selection, make it explicit.
+ * For the active raster layer: painted at its offsetX/offsetY onto a
+ * blank document-sized surface. Pixels outside the layer bounds are
+ * transparent (0,0,0,0) — algorithms treat fully-transparent as unselectable.
+ *
+ * Fallback: composite canvas readback when there is no active raster layer.
  */
 export function getSelectionSourcePixels() {
-    const active = appDocument.getActiveLayer();
+    const doc    = appDocument;
+    const W      = doc.width;
+    const H      = doc.height;
+    const active = doc.getActiveLayer();
+
     if (active?.content?.type === 'raster' && active.content.imageData) {
-        return active.content.imageData;
+        const { imageData, width: lw, height: lh } = active.content;
+        const ox = active.offsetX || 0;
+        const oy = active.offsetY || 0;
+
+        // Fast path: layer is same size as doc with no offset — return directly
+        if (ox === 0 && oy === 0 && lw === W && lh === H) {
+            return imageData;
+        }
+
+        // Slow path: stamp layer onto a blank doc-sized surface
+        let surface;
+        if (typeof OffscreenCanvas !== 'undefined') {
+            surface = new OffscreenCanvas(W, H);
+        } else {
+            surface = document.createElement('canvas');
+            surface.width  = W;
+            surface.height = H;
+        }
+        const ctx = surface.getContext('2d');
+        const src = _getLayerSurface(active);
+        if (src) ctx.drawImage(src, ox, oy);
+        return ctx.getImageData(0, 0, W, H);
     }
+
     // Fallback: read composite from imageCanvas
-    // This path is only valid when there is no active raster layer.
     if (_imgCtx && _imgCanvas) {
         console.warn('[renderer] getSelectionSourcePixels: no active raster layer — falling back to composite readback.');
         return _imgCtx.getImageData(0, 0, _imgCanvas.width, _imgCanvas.height);
