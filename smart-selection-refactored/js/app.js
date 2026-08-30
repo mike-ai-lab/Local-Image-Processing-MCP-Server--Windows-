@@ -3,10 +3,11 @@
  * Initializes all modules, registers all event handlers, starts the app.
  * No algorithms here — just wiring.
  *
- * Phase 2A changes:
+ * Phase 2A/2B changes:
  *   - renderDefaultScene() replaced by initEmptyDocument()
  *   - All undo/redo goes through historyManager (via canvas.undo/redo)
  *   - Removed all references to legacy state stacks
+ *   - Phase 2B: BG Remove creates a new layer; Compare button tracks hasResult()
  */
 
 import * as state from './state.js';
@@ -18,6 +19,24 @@ import { checkBackendStatus, runBgRemove, exportResult, exportCanvas, drawResult
 import { layerStore } from './layers.js';
 import { requestRender } from './renderer.js';
 import { historyManager } from './history.js';
+
+// ─── Compare button state helper ──────────────────────────────────────────────
+// Called after every undo/redo so the Compare button reflects whether the
+// result layer is still in the document.
+function _syncCompareBtn() {
+    const btn = document.getElementById('compareBtn');
+    if (!btn) return;
+    const available = hasResult() && !!getOriginalImageData();
+    btn.disabled = !available;
+    if (!available && isCompareActive()) {
+        setCompareActive(false);
+        btn.classList.remove('active-compare');
+    }
+}
+
+// ─── Wrapped undo/redo that also syncs Compare button ─────────────────────────
+function _undo() { undo(); _syncCompareBtn(); }
+function _redo() { redo(); _syncCompareBtn(); }
 
 // ─── Boot ─────────────────────────────────────────────────────────────────────
 layerStore.init();
@@ -71,8 +90,8 @@ document.querySelectorAll('input[name="mode"]').forEach(radio => {
 
 // ─── Header buttons ───────────────────────────────────────────────────────────
 document.getElementById('clearBtn').addEventListener('click', resetSelectionOverlay);
-document.getElementById('undoBtn').addEventListener('click', undo);
-document.getElementById('redoBtn').addEventListener('click', redo);
+document.getElementById('undoBtn').addEventListener('click', _undo);
+document.getElementById('redoBtn').addEventListener('click', _redo);
 
 // ─── Reset workspace ──────────────────────────────────────────────────────────
 document.getElementById('resetBtn').addEventListener('click', async () => {
@@ -151,8 +170,8 @@ window.addEventListener('keydown', e => {
         if (e.key === 'Shift') dom.aiHintMode().value = 'fg';
         if (e.key === 'Alt')   { dom.aiHintMode().value = 'bg'; e.preventDefault(); }
     }
-    if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
-    if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Z')) { e.preventDefault(); redo(); }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); _undo(); }
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Z')) { e.preventDefault(); _redo(); }
     if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) { e.preventDefault(); zoomTo(state.zoom * 1.25); }
     if ((e.ctrlKey || e.metaKey) && e.key === '-') { e.preventDefault(); zoomTo(state.zoom / 1.25); }
     if ((e.ctrlKey || e.metaKey) && e.key === '0') { e.preventDefault(); zoomFit(); }
@@ -493,9 +512,9 @@ bgrmRunBtn.addEventListener('click', async () => {
             bgrmProgressLabel.style.color = '#7ec87e';
             await drawResultOnCanvas();
             bgrmRunBtn.disabled = false;
-            document.getElementById('exportBtn').disabled  = false;
-            document.getElementById('compareBtn').disabled = false;
-            showStatus('Background removed. Use Export ▾ to download.');
+            // Export is always enabled; Compare enabled only if result layer exists
+            _syncCompareBtn();
+            showStatus('Background removed — result on new layer. Original preserved beneath.');
         },
         onError(msg) {
             bgrmProgressFill.style.width  = '0%';

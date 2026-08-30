@@ -154,15 +154,19 @@ class HistoryManager {
                 const layer = layerStore.getLayerById(cmd.snapshot.id);
                 const idx = layer ? layerStore.getAllLayers().indexOf(layer) : -1;
                 layerStore.deleteLayer(cmd.snapshot.id);
+                if (cmd.toolBefore !== undefined) this._restoreTool(cmd.toolBefore);
                 this._render();
-                return { kind: 'layerDeleted', snapshot: cmd.snapshot, index: idx };
+                return { kind: 'layerDeleted', snapshot: cmd.snapshot, index: idx,
+                         toolBefore: cmd.toolBefore, toolAfter: cmd.toolAfter };
             }
 
             case 'layerDeleted': {
                 // Undo deletion = re-insert at original index
                 _insertLayerFromSnapshot(cmd.snapshot, cmd.index);
+                if (cmd.toolAfter !== undefined) this._restoreTool(cmd.toolAfter);
                 this._render();
-                return { kind: 'layerCreated', snapshot: cmd.snapshot };
+                return { kind: 'layerCreated', snapshot: cmd.snapshot,
+                         toolBefore: cmd.toolBefore, toolAfter: cmd.toolAfter };
             }
 
             case 'layerReordered': {
@@ -227,15 +231,19 @@ class HistoryManager {
                 const layer = layerStore.getLayerById(cmd.snapshot.id);
                 const idx = layer ? layerStore.getAllLayers().indexOf(layer) : -1;
                 layerStore.deleteLayer(cmd.snapshot.id);
+                if (cmd.toolBefore !== undefined) this._restoreTool(cmd.toolBefore);
                 this._render();
-                return { kind: 'layerCreated', snapshot: cmd.snapshot, index: idx };
+                return { kind: 'layerCreated', snapshot: cmd.snapshot, index: idx,
+                         toolBefore: cmd.toolBefore, toolAfter: cmd.toolAfter };
             }
 
             case 'layerCreated': {
                 // Redo creation = re-insert
                 _insertLayerFromSnapshot(cmd.snapshot, cmd.index);
+                if (cmd.toolAfter !== undefined) this._restoreTool(cmd.toolAfter);
                 this._render();
-                return { kind: 'layerDeleted', snapshot: cmd.snapshot, index: cmd.index };
+                return { kind: 'layerDeleted', snapshot: cmd.snapshot, index: cmd.index,
+                         toolBefore: cmd.toolBefore, toolAfter: cmd.toolAfter };
             }
 
             case 'layerReordered': {

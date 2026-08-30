@@ -4,14 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Selection Studio Workspace</title>
-    <link rel="stylesheet" href="./css/styles.css">
+    <link rel="stylesheet" href="./css/styles.css?v=2B1">
     <style>
-        /* ── Version stamp ── */
-        #buildStamp {
-            position: fixed; bottom: 6px; right: 10px; z-index: 9000;
-            font-size: 9px; color: #7ec87e; opacity: 0.7;
-            font-family: monospace; pointer-events: none;
-        }
+        /* ── Version stamp (inline in logo) ── */
         /* ── Drag-and-drop overlay ── */
         #dropOverlay {
             display: none;
@@ -44,9 +39,6 @@
 </head>
 <body>
 
-<!-- ── Build version stamp (bottom-right corner) ── -->
-<div id="buildStamp">v2A.10 — 2026-08-30</div>
-
 <!-- ── Full-page drag-over overlay ── -->
 <div id="dropOverlay">
     <div class="drop-box">
@@ -59,7 +51,7 @@
 <!-- ─── Top Header ─────────────────────────────────────────────────────── -->
 <header class="ps-header">
     <div class="ps-header-left">
-        <div class="ps-logo">Selection Studio</div>
+        <div class="ps-logo">Selection Studio <span style="font-size:9px;font-weight:400;color:var(--text-dim);letter-spacing:.03em;font-family:monospace;">v2B.1</span></div>
         <div class="ps-global-actions">
             <label for="imageLoader" class="btn btn-primary" title="Upload Image" style="margin-right: 8px; padding: 4px 8px;">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -328,6 +320,6 @@
     </div>
 </div>
 
-<script type="module" src="./js/app.js"></script>
+<script type="module" src="./js/app.js?v=2B1"></script>
 </body>
 </html>

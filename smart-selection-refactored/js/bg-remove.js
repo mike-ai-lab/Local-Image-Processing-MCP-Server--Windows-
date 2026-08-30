@@ -1,15 +1,20 @@
 /**
  * bg-remove.js — Background removal tool integration.
- * Calls the BgRemover Flask backend (/remove endpoint on port 7788).
- * Handles model availability check, processing, result compositing,
- * and export with format + background fill options.
+ *
+ * Phase 2B:
+ *   - Source pixels come from the active raster layer's ImageData, not imgCanvas.
+ *   - Result is placed on a NEW layer ('BG Removed') above the original.
+ *   - Original layer is preserved and unchanged.
+ *   - History entry is 'layerCreated' so undo simply deletes the result layer.
+ *   - Compare sources from the original layer content, not imgCanvas.
+ *   - No direct imageCanvas writes anywhere in this file.
  */
 
 import { dom, showStatus, showPixelStats } from './ui.js';
 import { setOriginalImageData, getOriginalImageData } from './canvas.js';
-import { layerStore } from './layers.js';
+import { layerStore, LayerType } from './layers.js';
 import { historyManager, _cloneContent } from './history.js';
-import { invalidateLayer, requestRender } from './renderer.js';
+import { requestRender } from './renderer.js';
 import * as state from './state.js';
 
 // ─── Backend config ───────────────────────────────────────────────────────────
@@ -18,8 +23,28 @@ import * as state from './state.js';
 const BG_API = (window.location.port === '7790' || window.location.port === '') ? '' : 'http://127.0.0.1:7790';
 
 // ─── State ────────────────────────────────────────────────────────────────────
-let resultBlob      = null;   // PNG with transparency from backend
+let resultBlob      = null;   // raw transparent PNG from backend
 let compositeCanvas = null;   // final canvas after bg fill applied
+let _resultLayerId  = null;   // ID of the 'BG Removed' layer, if it exists
+
+// ─── Track result layer presence ──────────────────────────────────────────────
+// Called by history undo/redo when layerCreated/layerDeleted fires.
+// Kept internal — history.js doesn't know about this module.
+// Instead we check the document directly in hasResult().
+export function hasResult() {
+    if (!resultBlob) return false;
+    // If we tracked a result layer, verify it still exists in the document
+    if (_resultLayerId) {
+        return layerStore.getLayerById(_resultLayerId) !== null;
+    }
+    return true;
+}
+
+export function clearResult() {
+    resultBlob      = null;
+    compositeCanvas = null;
+    _resultLayerId  = null;
+}
 
 // ─── Model metadata ───────────────────────────────────────────────────────────
 export const MODELS = [
@@ -40,18 +65,43 @@ export async function checkBackendStatus() {
 
 // ─── Run background removal ───────────────────────────────────────────────────
 export async function runBgRemove({ modelId, onProgress, onDone, onError }) {
-    const imgCanvas = dom.imageCanvas();
+    // ── Source: active raster layer ImageData (Phase 2B) ─────────────────────
+    // We never read imgCanvas directly. The active layer is the authoritative
+    // pixel source. If no raster layer exists, fall back to imgCanvas.
+    const activeLayer = layerStore.getActiveLayer();
+    const hasRasterLayer = activeLayer?.content?.type === 'raster' && activeLayer.content.imageData;
 
-    // Store original for compare mode (only if not already stored)
+    // Store original layer content for Compare — captured once before any result
+    // layer exists. Source is the active raster layer, not imgCanvas.
     if (!getOriginalImageData()) {
-        setOriginalImageData(imgCanvas.getContext('2d', { willReadFrequently: true })
-            .getImageData(0, 0, imgCanvas.width, imgCanvas.height));
+        if (hasRasterLayer) {
+            // Store a reference to the active layer's ImageData for Compare.
+            // This is the original content before BG Remove.
+            setOriginalImageData(activeLayer.content.imageData);
+        } else {
+            // Fallback: read composite from imgCanvas
+            const imgCanvas = dom.imageCanvas();
+            setOriginalImageData(
+                imgCanvas.getContext('2d', { willReadFrequently: true })
+                    .getImageData(0, 0, imgCanvas.width, imgCanvas.height)
+            );
+        }
     }
 
-    // Get current canvas content as a blob
-    const sourceBlob = await new Promise(resolve =>
-        imgCanvas.toBlob(resolve, 'image/png')
-    );
+    // Convert the active layer's ImageData to a blob for the backend.
+    // If no raster layer, fall back to imgCanvas blob.
+    let sourceBlob;
+    if (hasRasterLayer) {
+        const { imageData, width, height } = activeLayer.content;
+        const tmp    = document.createElement('canvas');
+        tmp.width    = width;
+        tmp.height   = height;
+        tmp.getContext('2d').putImageData(imageData, 0, 0);
+        sourceBlob = await new Promise(resolve => tmp.toBlob(resolve, 'image/png'));
+    } else {
+        const imgCanvas = dom.imageCanvas();
+        sourceBlob = await new Promise(resolve => imgCanvas.toBlob(resolve, 'image/png'));
+    }
 
     onProgress('Sending to AI model…', 20);
 
@@ -150,11 +200,15 @@ export async function exportResult({ format, bgValue, bgColorHex }) {
 
 // ─── Draw result onto the main canvas ────────────────────────────────────────
 /**
- * Applies the BG Remove result to the active raster layer in the document,
- * then re-renders through renderer. Pushes a layerContent history entry so
- * the operation is undoable/redoable through the same historyManager.
+ * Phase 2B implementation:
  *
- * No direct imageCanvas writes — result goes through the document model.
+ * Creates a NEW raster layer ('BG Removed') above the original layer.
+ * The original layer is preserved and unchanged beneath it.
+ *
+ * History entry is 'layerCreated' — undo deletes the result layer,
+ * redo re-inserts it. The original layer is never touched by undo/redo.
+ *
+ * No direct imageCanvas writes. Everything goes through the document model.
  */
 export async function drawResultOnCanvas() {
     if (!resultBlob) return;
@@ -163,14 +217,7 @@ export async function drawResultOnCanvas() {
     const W   = img.width;
     const H   = img.height;
 
-    // Get active layer — this is where the result is applied
-    const activeLayer = layerStore.getActiveLayer();
-
-    // Snapshot before state for undo
-    const beforeContent = activeLayer ? _cloneContent(activeLayer.content) : null;
-
-    // Build result ImageData with checkerboard-free transparency
-    // (the checkerboard was only a visual hint on the canvas; the real data is RGBA)
+    // Convert blob → ImageData
     const tmpCvs    = document.createElement('canvas');
     tmpCvs.width    = W;
     tmpCvs.height   = H;
@@ -178,65 +225,54 @@ export async function drawResultOnCanvas() {
     tmpCtx.drawImage(img, 0, 0);
     const resultImageData = tmpCtx.getImageData(0, 0, W, H);
 
-    const afterContent = { type: 'raster', imageData: resultImageData, width: W, height: H };
-
-    if (activeLayer) {
-        // Resize selection canvas if dimensions changed
-        if (W !== dom.imageCanvas().width || H !== dom.imageCanvas().height) {
-            document.getElementById('selectionCanvas').width  = W;
-            document.getElementById('selectionCanvas').height = H;
-        }
-
-        // Update document layer content — invalidates renderer cache
-        layerStore.updateLayerContent(activeLayer.id, afterContent);
-
-        // Push to history so Ctrl+Z undoes exactly this step.
-        // toolBefore = whatever tool was active before BG Remove ran (may be 'bgrm' itself
-        // since the user must be on bgrm tool to click Run, or a selection tool).
-        // toolAfter = 'bgrm' — redo must restore bgrm context.
-        historyManager.push({
-            kind:      'layerContent',
-            layerId:   activeLayer.id,
-            before:    beforeContent,
-            after:     _cloneContent(afterContent),
-            toolBefore: state.currentTool,   // always 'bgrm' in practice
-            toolAfter:  'bgrm',
-        });
-
-        // Re-render document → imageCanvas through the normal path
-        requestRender();
-    } else {
-        // No active raster layer — fall back to direct canvas write (should not happen
-        // in normal use, but kept as a safe fallback so the tool doesn't silently fail)
-        console.warn('[bg-remove] drawResultOnCanvas: no active layer — direct canvas write fallback');
-        const imgCanvas = dom.imageCanvas();
-        const imgCtx    = imgCanvas.getContext('2d');
-        if (W !== imgCanvas.width || H !== imgCanvas.height) {
-            imgCanvas.width  = W;
-            imgCanvas.height = H;
-            document.getElementById('selectionCanvas').width  = W;
-            document.getElementById('selectionCanvas').height = H;
-        }
-        _drawCheckerboard(imgCtx, W, H);
-        imgCtx.drawImage(img, 0, 0);
+    // Resize selection canvas if result dimensions differ from current canvas
+    const selCanvas = document.getElementById('selectionCanvas');
+    if (W !== selCanvas.width || H !== selCanvas.height) {
+        selCanvas.width  = W;
+        selCanvas.height = H;
     }
 
-    showPixelStats(`BG removed — ${W}×${H}px`);
-}
+    // Create a new result layer above the current active layer.
+    // layerStore.createLayer inserts above active and activates the new layer.
+    const toolBefore = state.currentTool;   // always 'bgrm' in practice
+    const resultLayer = layerStore.createLayer({
+        name      : 'BG Removed',
+        type      : LayerType.RASTER,
+        imageData : resultImageData,
+        width     : W,
+        height    : H,
+    });
 
-function _drawCheckerboard(ctx, w, h) {
-    const size = 12;
-    for (let y = 0; y < h; y += size) {
-        for (let x = 0; x < w; x += size) {
-            ctx.fillStyle = ((x / size + y / size) % 2 === 0) ? '#cccccc' : '#ffffff';
-            ctx.fillRect(x, y, size, size);
-        }
-    }
+    // Build the snapshot now — createLayer has already inserted it into the document.
+    // We snapshot after insertion so the snapshot reflects all layer properties.
+    const snapshot = {
+        id        : resultLayer.id,
+        name      : resultLayer.name,
+        visible   : resultLayer.visible,
+        opacity   : resultLayer.opacity,
+        blendMode : resultLayer.blendMode,
+        locked    : resultLayer.locked,
+        content   : _cloneContent(resultLayer.content),
+    };
+
+    // Track which layer holds the result so hasResult() can check its presence
+    _resultLayerId = resultLayer.id;
+
+    // Push layerCreated so Ctrl+Z deletes the result layer (restoring the original view)
+    // and Ctrl+Y re-inserts it. toolBefore/toolAfter drive tool-context restore on undo/redo.
+    historyManager.push({
+        kind      : 'layerCreated',
+        snapshot,
+        toolBefore,
+        toolAfter : 'bgrm',
+    });
+
+    requestRender();
+    showPixelStats(`BG removed — ${W}×${H}px (new layer above original)`);
 }
 
 // ─── Check if a result is available ──────────────────────────────────────────
-export function hasResult() { return resultBlob !== null; }
-export function clearResult() { resultBlob = null; compositeCanvas = null; }
+// (defined above alongside clearResult)
 
 // ─── Export current canvas (no BG Remove result required) ────────────────────
 /**
