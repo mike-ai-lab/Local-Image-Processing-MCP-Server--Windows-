@@ -102,7 +102,7 @@ export function render() {
 
         const surface = _getLayerSurface(layer);
         if (surface) {
-            _imgCtx.drawImage(surface, 0, 0);
+            _imgCtx.drawImage(surface, layer.offsetX || 0, layer.offsetY || 0);
         }
 
         _imgCtx.restore();

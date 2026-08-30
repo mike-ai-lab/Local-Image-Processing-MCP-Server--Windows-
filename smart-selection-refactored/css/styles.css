@@ -721,3 +721,19 @@ body.no-document .canvas-workspace #imageCanvas {
     display: inline-flex; align-items: center; gap: 6px;
 }
 .nd-create-btn:hover { background: #0078d4 !important; border-color: #0078d4 !important; }
+
+/* ─── Move Tool ──────────────────────────────────────────────────────────────── */
+#tool-move:checked + .tool-label {
+    background: #2a2a3a;
+    color: #a0b4ff;
+    box-shadow: inset 2px 0 0 #6b8cff;
+}
+
+/* Canvas cursor when move tool is active */
+body.tool-move #imageCanvas,
+body.tool-move .canvas-workspace #imageCanvas {
+    cursor: move !important;
+}
+body.tool-move.move-dragging #imageCanvas {
+    cursor: grabbing !important;
+}

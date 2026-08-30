@@ -50,6 +50,8 @@ export function createLayerDescriptor({ name, type = LayerType.RASTER, imageData
         opacity   : 1.0,
         blendMode : 'source-over',
         locked    : false,
+        offsetX   : 0,   // canvas-space pixel offset from origin (move tool)
+        offsetY   : 0,
         content   : type === LayerType.RASTER
             ? { type: LayerType.RASTER, imageData, width: w, height: h }
             : { type: LayerType.EMPTY,  width: w, height: h },

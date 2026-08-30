@@ -80,6 +80,30 @@ export function updateUIContext(tool) {
         return;
     }
 
+    // ── Move tool: hide selection options, set move cursor ────────────────
+    if (tool === 'move') {
+        dom.optGroups().forEach(group => group.classList.remove('visible'));
+        optionsBar.classList.remove('ai-active');
+        canvasWorkspace.classList.remove('ai-ready');
+        imageCanvas.style.cursor = 'move';
+        document.body.classList.add('tool-move');
+        dom.statusText().textContent = 'Drag to move active layer · Shift+drag = axis lock · Ctrl+drag = duplicate';
+        const badge = document.getElementById('toolNameBadge');
+        if (badge) {
+            badge.textContent    = '✦ Move';
+            badge.style.color       = '#a0b4ff';
+            badge.style.background  = 'rgba(40,40,80,0.6)';
+            badge.style.borderColor = '#4a5a9a';
+        }
+        // Make the tool name badge visible for move tool
+        const toolNameGroup = document.getElementById('toolNameGroup');
+        if (toolNameGroup) toolNameGroup.classList.add('visible');
+        return;
+    }
+
+    // Clear move-tool body class for all other tools
+    document.body.classList.remove('tool-move');
+
     dom.optGroups().forEach(group => {
         const tools = group.dataset.tools.split(',');
         group.classList.toggle('visible', tools.includes(tool));

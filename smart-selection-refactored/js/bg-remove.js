@@ -351,6 +351,13 @@ export async function drawResultOnCanvas() {
     // Create a new result layer above the current active layer.
     // layerStore.createLayer inserts above active and activates the new layer.
     const toolBefore = state.currentTool;   // always 'bgrm' in practice
+
+    // Inherit the source layer's canvas offset so the result lands
+    // exactly on top of the original (even if it was moved with the move tool)
+    const sourceLayer  = layerStore.getActiveLayer();
+    const inheritOffX  = sourceLayer ? (sourceLayer.offsetX || 0) : 0;
+    const inheritOffY  = sourceLayer ? (sourceLayer.offsetY || 0) : 0;
+
     const resultLayer = layerStore.createLayer({
         name      : 'BG Removed',
         type      : LayerType.RASTER,
@@ -358,6 +365,11 @@ export async function drawResultOnCanvas() {
         width     : W,
         height    : H,
     });
+
+    // Apply the inherited offset immediately after creation
+    if (inheritOffX !== 0 || inheritOffY !== 0) {
+        layerStore.setLayerOffset(resultLayer.id, inheritOffX, inheritOffY);
+    }
 
     // Build the snapshot now — createLayer has already inserted it into the document.
     // We snapshot after insertion so the snapshot reflects all layer properties.
@@ -368,6 +380,8 @@ export async function drawResultOnCanvas() {
         opacity   : resultLayer.opacity,
         blendMode : resultLayer.blendMode,
         locked    : resultLayer.locked,
+        offsetX   : resultLayer.offsetX || 0,
+        offsetY   : resultLayer.offsetY || 0,
         content   : _cloneContent(resultLayer.content),
     };
 
@@ -428,6 +442,59 @@ export async function exportCanvas({ format, bgValue, bgColorHex }) {
                 const a   = document.createElement('a');
                 a.href     = url;
                 a.download = `export.${f.ext}`;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 2000);
+                resolve();
+            } catch (e) { reject(e); }
+        }, f.mime, f.quality);
+    });
+}
+
+// ─── Export active layer only ─────────────────────────────────────────────────
+/**
+ * Exports only the active layer's ImageData, with the same bg-fill and format
+ * options as exportCanvas. File is named after the layer (spaces → underscores).
+ */
+export async function exportActiveLayer({ format, bgValue, bgColorHex }) {
+    const layer = layerStore.getActiveLayer();
+    if (!layer) throw new Error('No active layer');
+    if (layer.content.type !== 'raster' || !layer.content.imageData) {
+        throw new Error('Active layer has no raster content');
+    }
+
+    const { imageData, width: W, height: H } = layer.content;
+
+    const cvs = document.createElement('canvas');
+    cvs.width  = W;
+    cvs.height = H;
+    const ctx  = cvs.getContext('2d');
+
+    if (bgValue === 'white') {
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, W, H);
+    } else if (bgValue === 'black') {
+        ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
+    } else if (bgValue === 'custom') {
+        ctx.fillStyle = bgColorHex || '#ffffff'; ctx.fillRect(0, 0, W, H);
+    }
+
+    ctx.putImageData(imageData, 0, 0);
+
+    const f   = FORMAT_MIME[format] || FORMAT_MIME.png;
+    const ppi = state.documentResolution || 72;
+
+    // Sanitise layer name for use as a filename
+    const safeName = layer.name.replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, '_') || 'layer';
+    const filename  = `${safeName}.${f.ext}`;
+
+    return new Promise((resolve, reject) => {
+        cvs.toBlob(async blob => {
+            if (!blob) { reject(new Error('Export failed')); return; }
+            try {
+                const finalBlob = await _injectPPI(blob, ppi, f.mime);
+                const url = URL.createObjectURL(finalBlob);
+                const a   = document.createElement('a');
+                a.href     = url;
+                a.download = filename;
                 a.click();
                 setTimeout(() => URL.revokeObjectURL(url), 2000);
                 resolve();

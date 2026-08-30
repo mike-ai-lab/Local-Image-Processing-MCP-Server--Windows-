@@ -175,6 +175,16 @@ class HistoryManager {
                 return { kind: 'layerReordered', before: cmd.before, after: cmd.after };
             }
 
+            case 'layerMoved': {
+                // Undo move → restore before offset
+                layerStore.setLayerOffset(cmd.layerId, cmd.beforeX, cmd.beforeY);
+                this._render();
+                return { kind: 'layerMoved', layerId: cmd.layerId,
+                         beforeX: cmd.beforeX, beforeY: cmd.beforeY,
+                         afterX: cmd.afterX,   afterY: cmd.afterY,
+                         toolBefore: cmd.toolBefore, toolAfter: cmd.toolAfter };
+            }
+
             default:
                 return null;
         }
@@ -252,6 +262,16 @@ class HistoryManager {
                 return { kind: 'layerReordered', before: cmd.before, after: cmd.after };
             }
 
+            case 'layerMoved': {
+                // Redo move → apply after offset
+                layerStore.setLayerOffset(cmd.layerId, cmd.afterX, cmd.afterY);
+                this._render();
+                return { kind: 'layerMoved', layerId: cmd.layerId,
+                         beforeX: cmd.beforeX, beforeY: cmd.beforeY,
+                         afterX: cmd.afterX,   afterY: cmd.afterY,
+                         toolBefore: cmd.toolBefore, toolAfter: cmd.toolAfter };
+            }
+
             default:
                 return null;
         }
@@ -284,7 +304,7 @@ class HistoryManager {
             return;
         }
         const selectionTools = ['wand','quick','rect-marquee','lasso','marquee','smart','ai'];
-        const allowed = selectionTools.includes(tool) || tool === 'bgrm';
+        const allowed = selectionTools.includes(tool) || tool === 'bgrm' || tool === 'move';
         if (!allowed) {
             console.log(`[history] _restoreTool — tool '${tool}' not in allowed list, skipping`);
             return;
@@ -373,6 +393,10 @@ function _insertLayerFromSnapshot(snapshot, index) {
     layerStore.setBlendMode(layer.id, snapshot.blendMode);
     if (layer.locked !== snapshot.locked) layerStore.toggleLock(layer.id);
     layerStore.renameLayer(layer.id, snapshot.name);
+    // Restore canvas offset if present in snapshot
+    if (snapshot.offsetX !== undefined || snapshot.offsetY !== undefined) {
+        layerStore.setLayerOffset(layer.id, snapshot.offsetX || 0, snapshot.offsetY || 0);
+    }
 }
 
 // ─── Singleton ────────────────────────────────────────────────────────────────

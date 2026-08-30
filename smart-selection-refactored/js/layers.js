@@ -85,6 +85,10 @@ export const layerStore = {
         dup.blendMode = src.blendMode;
         dup.visible   = src.visible;
         dup.locked    = src.locked;
+        // Preserve the source layer's canvas offset so the duplicate
+        // starts at the exact same visual position (no jump on Ctrl+drag)
+        dup.offsetX   = src.offsetX || 0;
+        dup.offsetY   = src.offsetY || 0;
         const srcIdx = doc.layers.findIndex(l => l.id === id);
         doc._addLayer(dup, srcIdx + 1);
         doc.setActiveLayer(dup.id);
@@ -156,6 +160,11 @@ export const layerStore = {
     toggleLock(id) {
         const layer = doc.getLayerById(id);
         if (layer) doc._updateLayer(id, { locked: !layer.locked });
+    },
+
+    // ─── Offset (move tool) ───────────────────────────────────────────────────
+    setLayerOffset(id, offsetX, offsetY) {
+        doc._updateLayer(id, { offsetX, offsetY });
     },
 
     // ─── Content update ───────────────────────────────────────────────────────

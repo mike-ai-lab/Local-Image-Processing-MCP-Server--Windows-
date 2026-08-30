@@ -20,11 +20,12 @@ import { dom, updateUIContext, updateUndoRedoBtns, setModeVisually, wireInputSyn
 import { initCanvas, initEmptyDocument, openDocument, addImageAsLayer, resetSelectionOverlay, loadImageFile, startAnimationLoop, undo, redo, zoomTo, zoomFit, zoomReset, clientToCanvas, setCompareActive, isCompareActive, getOriginalImageData } from './canvas.js';
 import { applyMaskOperation, computeMagicWandMask, computeQuickSelectionMask, computeRectMarqueeMask, computeLassoMask, extractObjectBoundaryMask, smartObjectSelect } from './selection.js';
 import { runAiSelect, clearAiHints } from './ai-selection.js';
-import { checkBackendStatus, runBgRemove, exportResult, exportCanvas, drawResultOnCanvas, hasResult, clearResult } from './bg-remove.js';
+import { checkBackendStatus, runBgRemove, exportResult, exportCanvas, exportActiveLayer, drawResultOnCanvas, hasResult, clearResult } from './bg-remove.js';
 import { layerStore } from './layers.js';
 import { requestRender } from './renderer.js';
 import { historyManager } from './history.js';
 import { initLayersPanel, repaint as repaintLayers } from './layers-panel.js';
+import { moveTool_mousedown, moveTool_mousemove, moveTool_mouseup, moveTool_cancel, isMoveDragging } from './move-tool.js';
 
 // ─── Compare button state helper ──────────────────────────────────────────────
 // Called after every undo/redo so the Compare button reflects whether the
@@ -229,6 +230,13 @@ document.querySelectorAll('input[name="tool"]').forEach(radio => {
     radio.addEventListener('change', e => {
         if (!e.target.checked) return;
         if (e.target.value === 'none') return;   // no-document placeholder, ignore
+
+        // Cancel any in-progress move drag when switching tools
+        if (state.currentTool === 'move') {
+            moveTool_cancel();
+            document.body.classList.remove('move-dragging');
+        }
+
         state.setCurrentTool(e.target.value);
 
         // Only clear AI hints when leaving for BG Remove — hints are preserved
@@ -369,6 +377,17 @@ window.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key === '-') { e.preventDefault(); zoomTo(state.zoom / 1.25); }
     if ((e.ctrlKey || e.metaKey) && e.key === '0') { e.preventDefault(); zoomFit(); }
     if ((e.ctrlKey || e.metaKey) && e.key === '1') { e.preventDefault(); zoomReset(); }
+
+    // Tool shortcuts (only when a document is open, no modifier keys)
+    if (state.documentOpen && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === 'v' || e.key === 'V') {
+            const moveRadio = document.getElementById('tool-move');
+            if (moveRadio && !moveRadio.checked) {
+                moveRadio.checked = true;
+                moveRadio.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+    }
 });
 
 window.addEventListener('keyup', e => {
@@ -397,8 +416,22 @@ window.addEventListener('keyup', e => {
     if (e.code === 'Space') {
         _spacePanning = false;
         _panAnchor    = null;
-        imgCanvas.style.cursor = state.currentTool === 'ai' ? 'cell' : 'crosshair';
+        // Restore correct cursor for current tool
+        if (state.currentTool === 'ai')   imgCanvas.style.cursor = 'cell';
+        else if (state.currentTool === 'move') imgCanvas.style.cursor = 'move';
+        else imgCanvas.style.cursor = 'crosshair';
     }
+});
+
+// ── Global mouseup/mousemove: handle move-drag that ends outside the canvas ──
+window.addEventListener('mousemove', e => {
+    if (!isMoveDragging()) return;
+    moveTool_mousemove(clientToCanvas(e.clientX, e.clientY), e);
+});
+window.addEventListener('mouseup', e => {
+    if (!isMoveDragging()) return;
+    moveTool_mouseup(clientToCanvas(e.clientX, e.clientY), e);
+    document.body.classList.remove('move-dragging');
 });
 
 document.querySelector('.canvas-container').addEventListener('wheel', e => {
@@ -415,6 +448,14 @@ imgCanvas.addEventListener('mousedown', e => {
         _panAnchor = { x: e.clientX, y: e.clientY, panX: state.panX, panY: state.panY };
         imgCanvas.style.cursor = 'grabbing';
         e.preventDefault();
+        return;
+    }
+
+    // ── Move tool ────────────────────────────────────────────────────────────
+    if (state.currentTool === 'move') {
+        const pos = clientToCanvas(e.clientX, e.clientY);
+        moveTool_mousedown(pos, e);
+        document.body.classList.add('move-dragging');
         return;
     }
 
@@ -475,6 +516,12 @@ imgCanvas.addEventListener('mousemove', e => {
         return;
     }
 
+    // ── Move tool ────────────────────────────────────────────────────────────
+    if (state.currentTool === 'move') {
+        moveTool_mousemove(clientToCanvas(e.clientX, e.clientY), e);
+        return;
+    }
+
     if (state.currentTool === 'ai') {
         if (e.shiftKey)    imgCanvas.title = 'Foreground hint (Shift+drag)';
         else if (e.altKey) imgCanvas.title = 'Background hint (Alt+drag)';
@@ -511,6 +558,13 @@ imgCanvas.addEventListener('mouseup', e => {
     if (_panAnchor) {
         _panAnchor = null;
         imgCanvas.style.cursor = _spacePanning ? 'grab' : (state.currentTool === 'ai' ? 'cell' : 'crosshair');
+        return;
+    }
+
+    // ── Move tool ────────────────────────────────────────────────────────────
+    if (state.currentTool === 'move') {
+        moveTool_mouseup(clientToCanvas(e.clientX, e.clientY), e);
+        document.body.classList.remove('move-dragging');
         return;
     }
 
@@ -745,6 +799,7 @@ const exportBgColor     = document.getElementById('exportBgColor');
 const exportDownloadBtn = document.getElementById('exportDownloadBtn');
 const exportStatusLine  = document.getElementById('exportStatusLine');
 let   exportFormat      = 'png';
+let   exportScope       = 'document';   // 'document' | 'layer'
 
 exportBtn.addEventListener('click', e => {
     e.stopPropagation();
@@ -753,6 +808,16 @@ exportBtn.addEventListener('click', e => {
 
 document.addEventListener('click', () => { exportMenu.style.display = 'none'; });
 exportMenu.addEventListener('click', e => e.stopPropagation());
+
+// Scope toggle
+document.querySelectorAll('.export-scope-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.export-scope-btn').forEach(b => b.classList.remove('active-fmt'));
+        btn.classList.add('active-fmt');
+        exportScope = btn.dataset.scope;
+        exportStatusLine.textContent = '';
+    });
+});
 
 exportBgSelect.addEventListener('change', () => {
     exportBgColor.style.display = exportBgSelect.value === 'custom' ? 'block' : 'none';
@@ -770,13 +835,14 @@ document.querySelectorAll('.export-fmt-btn').forEach(btn => {
 exportDownloadBtn.addEventListener('click', async () => {
     exportStatusLine.textContent = 'Preparing…';
     exportStatusLine.style.color = 'var(--text-dim)';
+    const opts = { format: exportFormat, bgValue: exportBgSelect.value, bgColorHex: exportBgColor.value };
     try {
-        if (hasResult()) {
-            // BG Remove result available — export with bg fill options
-            await exportResult({ format: exportFormat, bgValue: exportBgSelect.value, bgColorHex: exportBgColor.value });
+        if (exportScope === 'layer') {
+            await exportActiveLayer(opts);
+        } else if (hasResult()) {
+            await exportResult(opts);
         } else {
-            // No BG Remove result — export the current imageCanvas directly
-            await exportCanvas({ format: exportFormat, bgValue: exportBgSelect.value, bgColorHex: exportBgColor.value });
+            await exportCanvas(opts);
         }
         exportStatusLine.textContent = 'Downloaded ✓';
         exportStatusLine.style.color = '#7ec87e';
