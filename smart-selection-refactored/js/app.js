@@ -16,8 +16,7 @@
  */
 
 import * as state from './state.js';
-import { dom, updateUIContext, updateUndoRedoBtns, setModeVisually, wireInputSync, showStatus, showConfirm } from './ui.js';
-import { initCanvas, initEmptyDocument, openDocument, addImageAsLayer, resetSelectionOverlay, loadImageFile, startAnimationLoop, undo, redo, zoomTo, zoomFit, zoomReset, clientToCanvas, setCompareActive, isCompareActive, getOriginalImageData } from './canvas.js';
+import { dom, updateUIContext, updateUndoRedoBtns, setModeVisually, wireInputSync, showStatus, showConfirm } from './ui.js';import { initCanvas, initEmptyDocument, openDocument, addImageAsLayer, resetSelectionOverlay, loadImageFile, startAnimationLoop, undo, redo, zoomTo, zoomFit, zoomReset, clientToCanvas, setCompareActive, isCompareActive, getOriginalImageData } from './canvas.js';
 import { applyMaskOperation, computeMagicWandMask, computeQuickSelectionMask, computeRectMarqueeMask, computeLassoMask, extractObjectBoundaryMask, smartObjectSelect } from './selection.js';
 import { runAiSelect, clearAiHints } from './ai-selection.js';
 import { checkBackendStatus, runBgRemove, exportResult, exportCanvas, exportActiveLayer, drawResultOnCanvas, hasResult, clearResult } from './bg-remove.js';
@@ -26,6 +25,14 @@ import { requestRender } from './renderer.js';
 import { historyManager } from './history.js';
 import { initLayersPanel, repaint as repaintLayers } from './layers-panel.js';
 import { moveTool_mousedown, moveTool_mousemove, moveTool_mouseup, moveTool_cancel, isMoveDragging } from './move-tool.js';
+import { alignLayer, fitFillLayer, resetLayerTransform } from './align-tool.js';
+import {
+    transformTool_activate, transformTool_deactivate, transformTool_cancel,
+    transformTool_commit,   transformTool_flipH,       transformTool_flipV,
+    transformTool_mousedown, transformTool_mousemove,  transformTool_mouseup,
+    isDragging as isTransformDragging,
+} from './transform-tool.js';
+import { initGenFill, openGenFill, closeGenFill, isGenFillOpen } from './gen-fill.js';
 
 // ─── Compare button state helper ──────────────────────────────────────────────
 // Called after every undo/redo so the Compare button reflects whether the
@@ -59,6 +66,14 @@ initLayersPanel();
 
 // Apply no-document body class on startup
 document.body.classList.add('no-document');
+
+// Init generative fill bar
+initGenFill();
+
+// Wire the Gen Fill toggle button in the options bar
+document.getElementById('gfToggleBtn')?.addEventListener('click', () => {
+    if (isGenFillOpen()) { closeGenFill(); } else { openGenFill(); }
+});
 
 // ─── New Document Dialog ──────────────────────────────────────────────────────
 const _ndOverlay   = document.getElementById('newDocOverlay');
@@ -232,12 +247,27 @@ document.querySelectorAll('input[name="tool"]').forEach(radio => {
         if (e.target.value === 'none') return;   // no-document placeholder, ignore
 
         // Cancel any in-progress move drag when switching tools
-        if (state.currentTool === 'move') {
+        if (state.currentTool === 'move' || state.currentTool === 'transform') {
             moveTool_cancel();
             document.body.classList.remove('move-dragging');
+            document.body.classList.remove('tool-transform');
+            if (state.currentTool === 'transform') {
+                transformTool_commit();   // commit any pending transform on tool switch
+                transformTool_deactivate();
+            }
         }
 
         state.setCurrentTool(e.target.value);
+
+        if (e.target.value === 'transform') {
+            transformTool_activate();
+        }
+
+        // Hide fill bar when switching to non-selection tools
+        const _selTools = ['wand','quick','rect-marquee','lasso','marquee','smart','ai'];
+        if (!_selTools.includes(e.target.value)) {
+            closeGenFill();
+        }
 
         // Only clear AI hints when leaving for BG Remove — hints are preserved
         // when switching between selection tools so you can return to AI Select
@@ -308,6 +338,7 @@ document.getElementById('resetBtn').addEventListener('click', async () => {
     state.setCurrentTool('none');
     updateUIContext('none');
     updateUndoRedoBtns();
+    closeGenFill();
 
     // Show dialog (no close allowed — user must create or open)
     _openNdDialog(false);
@@ -378,6 +409,18 @@ window.addEventListener('keydown', e => {
     if ((e.ctrlKey || e.metaKey) && e.key === '0') { e.preventDefault(); zoomFit(); }
     if ((e.ctrlKey || e.metaKey) && e.key === '1') { e.preventDefault(); zoomReset(); }
 
+    // Transform tool: Enter = commit, Escape = cancel
+    if (state.currentTool === 'transform') {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            transformTool_commit();
+        }
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            transformTool_cancel();
+        }
+    }
+
     // Tool shortcuts (only when a document is open, no modifier keys)
     if (state.documentOpen && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.key === 'v' || e.key === 'V') {
@@ -385,6 +428,13 @@ window.addEventListener('keydown', e => {
             if (moveRadio && !moveRadio.checked) {
                 moveRadio.checked = true;
                 moveRadio.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+        if (e.key === 't' || e.key === 'T') {
+            const tfRadio = document.getElementById('tool-transform');
+            if (tfRadio && !tfRadio.checked) {
+                tfRadio.checked = true;
+                tfRadio.dispatchEvent(new Event('change', { bubbles: true }));
             }
         }
     }
@@ -407,6 +457,9 @@ let _panAnchor     = null;
 
 window.addEventListener('keydown', e => {
     if (e.code === 'Space' && !e.repeat) {
+        // Don't steal space from text inputs / textareas
+        const tag = document.activeElement?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || document.activeElement?.isContentEditable) return;
         _spacePanning = true;
         imgCanvas.style.cursor = 'grab';
         e.preventDefault();
@@ -423,15 +476,21 @@ window.addEventListener('keyup', e => {
     }
 });
 
-// ── Global mouseup/mousemove: handle move-drag that ends outside the canvas ──
+// ── Global mouseup/mousemove: handle drags that end outside the canvas ──────
 window.addEventListener('mousemove', e => {
-    if (!isMoveDragging()) return;
-    moveTool_mousemove(clientToCanvas(e.clientX, e.clientY), e);
+    if (isMoveDragging()) {
+        moveTool_mousemove(clientToCanvas(e.clientX, e.clientY), e);
+    } else if (isTransformDragging()) {
+        transformTool_mousemove(clientToCanvas(e.clientX, e.clientY), e);
+    }
 });
 window.addEventListener('mouseup', e => {
-    if (!isMoveDragging()) return;
-    moveTool_mouseup(clientToCanvas(e.clientX, e.clientY), e);
-    document.body.classList.remove('move-dragging');
+    if (isMoveDragging()) {
+        moveTool_mouseup(clientToCanvas(e.clientX, e.clientY), e);
+        document.body.classList.remove('move-dragging');
+    } else if (isTransformDragging()) {
+        transformTool_mouseup(clientToCanvas(e.clientX, e.clientY), e);
+    }
 });
 
 document.querySelector('.canvas-container').addEventListener('wheel', e => {
@@ -456,6 +515,13 @@ imgCanvas.addEventListener('mousedown', e => {
         const pos = clientToCanvas(e.clientX, e.clientY);
         moveTool_mousedown(pos, e);
         document.body.classList.add('move-dragging');
+        return;
+    }
+
+    // ── Transform tool ───────────────────────────────────────────────────────
+    if (state.currentTool === 'transform') {
+        const pos = clientToCanvas(e.clientX, e.clientY);
+        transformTool_mousedown(pos, e);
         return;
     }
 
@@ -522,6 +588,12 @@ imgCanvas.addEventListener('mousemove', e => {
         return;
     }
 
+    // ── Transform tool ───────────────────────────────────────────────────────
+    if (state.currentTool === 'transform') {
+        transformTool_mousemove(clientToCanvas(e.clientX, e.clientY), e);
+        return;
+    }
+
     if (state.currentTool === 'ai') {
         if (e.shiftKey)    imgCanvas.title = 'Foreground hint (Shift+drag)';
         else if (e.altKey) imgCanvas.title = 'Background hint (Alt+drag)';
@@ -565,6 +637,12 @@ imgCanvas.addEventListener('mouseup', e => {
     if (state.currentTool === 'move') {
         moveTool_mouseup(clientToCanvas(e.clientX, e.clientY), e);
         document.body.classList.remove('move-dragging');
+        return;
+    }
+
+    // ── Transform tool ───────────────────────────────────────────────────────
+    if (state.currentTool === 'transform') {
+        transformTool_mouseup(clientToCanvas(e.clientX, e.clientY), e);
         return;
     }
 
@@ -643,6 +721,34 @@ document.getElementById('zoomInBtn').addEventListener('click',  () => zoomTo(sta
 document.getElementById('zoomOutBtn').addEventListener('click', () => zoomTo(state.zoom / 1.25));
 document.getElementById('zoomFitBtn').addEventListener('click', zoomFit);
 document.getElementById('zoom1Btn').addEventListener('click',   zoomReset);
+
+// ─── Layer bounds toggle ──────────────────────────────────────────────────────
+document.getElementById('showBoundsCheck').addEventListener('change', e => {
+    state.setShowLayerBounds(e.target.checked);
+});
+
+// ─── Align buttons ────────────────────────────────────────────────────────────
+document.querySelectorAll('.align-btn').forEach(btn => {
+    btn.addEventListener('click', () => alignLayer(btn.dataset.align));
+});
+
+// ─── Fit / Fill / Reset transform ────────────────────────────────────────────
+document.getElementById('fitLayerBtn').addEventListener('click',  () => fitFillLayer('fit'));
+document.getElementById('fillLayerBtn').addEventListener('click', () => fitFillLayer('fill'));
+document.getElementById('resetTfBtn').addEventListener('click',   resetLayerTransform);
+
+// ─── Transform tool — Flip / Apply / Cancel / Proportional ───────────────────
+document.getElementById('tfProportionalCheck').addEventListener('change', e => {
+    state.setTransformProportional(e.target.checked);
+});
+document.getElementById('flipHBtn').addEventListener('click',    transformTool_flipH);
+document.getElementById('flipVBtn').addEventListener('click',    transformTool_flipV);
+document.getElementById('tfCommitBtn').addEventListener('click', transformTool_commit);
+document.getElementById('tfCancelBtn').addEventListener('click', () => {
+    transformTool_cancel();
+    const moveRadio = document.getElementById('tool-move');
+    if (moveRadio) { moveRadio.checked = true; moveRadio.dispatchEvent(new Event('change', { bubbles: true })); }
+});
 
 // ─── Compare / Original toggle ────────────────────────────────────────────────
 const compareBtn = document.getElementById('compareBtn');

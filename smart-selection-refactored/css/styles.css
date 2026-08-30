@@ -739,3 +739,26 @@ body.tool-move .canvas-workspace #imageCanvas {
 body.tool-move.move-dragging #imageCanvas {
     cursor: grabbing !important;
 }
+
+/* ─── Transform Tool ─────────────────────────────────────────────────────────── */
+#tool-transform:checked + .tool-label {
+    background: #2a2a3a;
+    color: #c4a0ff;
+    box-shadow: inset 2px 0 0 #9b6bff;
+}
+
+body.tool-transform #imageCanvas,
+body.tool-transform .canvas-workspace #imageCanvas {
+    cursor: default !important;
+}
+
+/* ─── Align buttons ──────────────────────────────────────────────────────────── */
+.align-btn {
+    padding: 3px 5px !important;
+    border: 1px solid var(--border-color) !important;
+    min-width: 24px;
+}
+.align-btn:hover:not(:disabled) {
+    border-color: #6b8cff !important;
+    color: #a0b4ff;
+}

@@ -52,6 +52,12 @@ export function createLayerDescriptor({ name, type = LayerType.RASTER, imageData
         locked    : false,
         offsetX   : 0,   // canvas-space pixel offset from origin (move tool)
         offsetY   : 0,
+        // ── Non-destructive transform (free transform tool) ──────────────────
+        scaleX    : 1.0,   // horizontal scale factor (negative = flip)
+        scaleY    : 1.0,   // vertical scale factor   (negative = flip)
+        rotation  : 0,     // degrees, clockwise
+        flipH     : false, // horizontal flip (applied on top of scaleX)
+        flipV     : false, // vertical flip   (applied on top of scaleY)
         content   : type === LayerType.RASTER
             ? { type: LayerType.RASTER, imageData, width: w, height: h }
             : { type: LayerType.EMPTY,  width: w, height: h },

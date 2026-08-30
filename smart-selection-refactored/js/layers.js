@@ -167,6 +167,22 @@ export const layerStore = {
         doc._updateLayer(id, { offsetX, offsetY });
     },
 
+    // ─── Non-destructive transform (free transform tool) ─────────────────────
+    /**
+     * Apply any combination of transform properties to a layer.
+     * All properties are optional — only provided keys are changed.
+     * @param {string} id
+     * @param {{ offsetX?, offsetY?, scaleX?, scaleY?, rotation?, flipH?, flipV? }} props
+     */
+    setLayerTransform(id, props) {
+        const allowed = ['offsetX','offsetY','scaleX','scaleY','rotation','flipH','flipV'];
+        const update  = {};
+        for (const k of allowed) {
+            if (props[k] !== undefined) update[k] = props[k];
+        }
+        if (Object.keys(update).length) doc._updateLayer(id, update);
+    },
+
     // ─── Content update ───────────────────────────────────────────────────────
     /**
      * Replace the content of a layer.

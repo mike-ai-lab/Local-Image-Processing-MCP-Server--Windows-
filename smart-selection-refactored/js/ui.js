@@ -81,28 +81,47 @@ export function updateUIContext(tool) {
     }
 
     // ── Move tool: hide selection options, set move cursor ────────────────
-    if (tool === 'move') {
-        dom.optGroups().forEach(group => group.classList.remove('visible'));
+    if (tool === 'move' || tool === 'transform') {
+        dom.optGroups().forEach(group => {
+            const tools = group.dataset.tools ? group.dataset.tools.split(',') : [];
+            group.classList.toggle('visible', tools.includes(tool) || tools.includes('move,transform') || (tools.includes('move') && tools.includes('transform')));
+        });
         optionsBar.classList.remove('ai-active');
         canvasWorkspace.classList.remove('ai-ready');
-        imageCanvas.style.cursor = 'move';
-        document.body.classList.add('tool-move');
-        dom.statusText().textContent = 'Drag to move active layer · Shift+drag = axis lock · Ctrl+drag = duplicate';
-        const badge = document.getElementById('toolNameBadge');
-        if (badge) {
-            badge.textContent    = '✦ Move';
-            badge.style.color       = '#a0b4ff';
-            badge.style.background  = 'rgba(40,40,80,0.6)';
-            badge.style.borderColor = '#4a5a9a';
+
+        if (tool === 'move') {
+            imageCanvas.style.cursor = 'move';
+            document.body.classList.add('tool-move');
+            document.body.classList.remove('tool-transform');
+            dom.statusText().textContent = 'Drag to move active layer · Shift=axis lock · Ctrl=duplicate';
+        } else {
+            imageCanvas.style.cursor = 'default';
+            document.body.classList.remove('tool-move');
+            document.body.classList.add('tool-transform');
+            dom.statusText().textContent = 'Free Transform: use the align/fit/fill controls, or Phase 2 handles.';
         }
-        // Make the tool name badge visible for move tool
-        const toolNameGroup = document.getElementById('toolNameGroup');
-        if (toolNameGroup) toolNameGroup.classList.add('visible');
+
+        // Update the badge text
+        const badge = document.getElementById('moveToolBadge');
+        if (badge) {
+            badge.textContent = tool === 'move' ? '✦ MOVE' : '✦ TRANSFORM';
+            badge.style.color       = tool === 'move' ? '#a0b4ff' : '#c4a0ff';
+            badge.style.background  = tool === 'move' ? 'rgba(40,40,80,0.6)' : 'rgba(50,30,80,0.6)';
+            badge.style.borderColor = tool === 'move' ? '#4a5a9a' : '#7a4a9a';
+        }
+
+        // Make move/transform opt-groups visible
+        dom.optGroups().forEach(group => {
+            const tools = group.dataset.tools ? group.dataset.tools.split(',') : [];
+            if (tools.includes('move') && tools.includes('transform')) group.classList.add('visible');
+            else if (tools.includes(tool)) group.classList.add('visible');
+        });
+
         return;
     }
 
-    // Clear move-tool body class for all other tools
-    document.body.classList.remove('tool-move');
+    // Clear transform body class for all other tools
+    document.body.classList.remove('tool-transform');
 
     dom.optGroups().forEach(group => {
         const tools = group.dataset.tools.split(',');

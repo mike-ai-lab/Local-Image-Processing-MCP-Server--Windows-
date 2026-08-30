@@ -19,6 +19,14 @@ export function setDocumentOpen(v)       { documentOpen = v; }
 export function setDocumentResolution(v) { documentResolution = v; }
 export function setDocumentBgColor(c)    { documentBgColor = c; }
 
+// ─── Tool / Mode ─────────────────────────────────────────────────────────────── Layer boundary overlay toggle ───────────────────────────────────────────
+export let showLayerBounds = false;
+export function setShowLayerBounds(v) { showLayerBounds = v; }
+
+// ─── Transform proportional lock ──────────────────────────────────────────────
+export let transformProportional = false;
+export function setTransformProportional(v) { transformProportional = v; }
+
 // ─── Tool / Mode ──────────────────────────────────────────────────────────────
 export let currentTool = 'none';
 export let currentMode = 'replace';

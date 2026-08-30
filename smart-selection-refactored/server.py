@@ -110,6 +110,94 @@ def remove_bg():
         return jsonify({"error": str(e)}), 500
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Generative Fill  (proxies to FLUX.1-Fill-dev running on this machine)
+# ─────────────────────────────────────────────────────────────────────────────
+@app.route("/inpaint", methods=["POST"])
+def inpaint():
+    """
+    Accepts multipart form:
+        image    — PNG/JPEG  (active layer pixels, full layer size)
+        mask     — PNG       (white = fill region, black = keep)
+        prompt   — str       (what to generate; blank = content-aware)
+        steps    — int       (default 28)
+        guidance — float     (default 30)
+        seed     — int       (-1 = random)
+    Returns the result as image/png.
+    """
+    import random
+
+    image_file = request.files.get("image")
+    mask_file  = request.files.get("mask")
+    prompt     = request.form.get("prompt", "").strip()
+    steps      = int(request.form.get("steps",    28))
+    guidance   = float(request.form.get("guidance", 30))
+    seed_val   = int(request.form.get("seed",     -1))
+
+    if not image_file or not mask_file:
+        return jsonify({"error": "image and mask files required"}), 400
+    if seed_val == -1:
+        seed_val = random.randint(0, 2**32 - 1)
+
+    try:
+        from PIL import Image
+        import torch, sys
+
+        img  = Image.open(io.BytesIO(image_file.read())).convert("RGB")
+        mask = Image.open(io.BytesIO(mask_file.read())).convert("L")
+
+        w, h  = img.size
+        rw    = max(16, min(1024, (w // 16) * 16))
+        rh    = max(16, min(1024, (h // 16) * 16))
+        img_r  = img.resize((rw, rh),  Image.LANCZOS)
+        mask_r = mask.resize((rw, rh), Image.NEAREST)
+
+        # Reuse the pipeline cached in the Gradio process if available,
+        # otherwise load it fresh (first call only).
+        gradio_dir = str(BASE)
+        if gradio_dir not in sys.path:
+            sys.path.insert(0, gradio_dir)
+
+        try:
+            from gradio_app import _get_flux_fill
+            pipe = _get_flux_fill()
+        except Exception:
+            FLUX_FILL = r"C:\Users\PC\.cache\huggingface\flux-fill-dev"
+            from diffusers import FluxFillPipeline, PipelineQuantizationConfig
+            qcfg = PipelineQuantizationConfig(
+                quant_backend="bitsandbytes_4bit",
+                quant_kwargs={"load_in_4bit": True, "bnb_4bit_quant_type": "nf4",
+                              "bnb_4bit_compute_dtype": "bfloat16"},
+                components_to_quantize=["transformer"],
+            )
+            pipe = FluxFillPipeline.from_pretrained(
+                FLUX_FILL, quantization_config=qcfg, torch_dtype=torch.bfloat16
+            )
+            pipe.enable_model_cpu_offload()
+
+        result_img = pipe(
+            prompt=prompt or "seamlessly fill the masked region to match the surroundings",
+            image=img_r,
+            mask_image=mask_r,
+            height=rh, width=rw,
+            num_inference_steps=steps,
+            guidance_scale=guidance,
+            generator=torch.Generator("cuda").manual_seed(seed_val),
+        ).images[0]
+
+        # Composite result back at original resolution
+        out = img.copy()
+        out.paste(result_img.resize((w, h), Image.LANCZOS), (0, 0))
+
+        buf = io.BytesIO()
+        out.save(buf, format="PNG")
+        buf.seek(0)
+        return send_file(buf, mimetype="image/png", download_name="fill_result.png")
+
+    except Exception as e:
+        import traceback
+        return jsonify({"error": str(e), "trace": traceback.format_exc()[-800:]}), 500
+
+# ─────────────────────────────────────────────────────────────────────────────
 # Entry point
 # ─────────────────────────────────────────────────────────────────────────────
 if __name__ == "__main__":

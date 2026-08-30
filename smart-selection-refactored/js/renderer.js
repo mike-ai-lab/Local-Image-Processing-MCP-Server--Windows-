@@ -96,14 +96,28 @@ export function render() {
 
     const visibleLayers = doc.getRenderOrder();
     for (const layer of visibleLayers) {
+        const surface = _getLayerSurface(layer);
+        if (!surface) continue;
+
+        const lw = layer.content.width  || surface.width;
+        const lh = layer.content.height || surface.height;
+        const ox = layer.offsetX  || 0;
+        const oy = layer.offsetY  || 0;
+        const sx = (layer.scaleX  ?? 1) * (layer.flipH ? -1 : 1);
+        const sy = (layer.scaleY  ?? 1) * (layer.flipV ? -1 : 1);
+        const rot = ((layer.rotation || 0) * Math.PI) / 180;
+
         _imgCtx.save();
         _imgCtx.globalAlpha              = layer.opacity;
         _imgCtx.globalCompositeOperation = layer.blendMode || 'source-over';
 
-        const surface = _getLayerSurface(layer);
-        if (surface) {
-            _imgCtx.drawImage(surface, layer.offsetX || 0, layer.offsetY || 0);
-        }
+        // Translate to the layer centre (offset + half-layer), rotate, scale, draw
+        const cx = ox + lw / 2;
+        const cy = oy + lh / 2;
+        _imgCtx.translate(cx, cy);
+        if (rot !== 0) _imgCtx.rotate(rot);
+        if (sx !== 1 || sy !== 1) _imgCtx.scale(sx, sy);
+        _imgCtx.drawImage(surface, -lw / 2, -lh / 2);
 
         _imgCtx.restore();
     }
@@ -132,30 +146,39 @@ export function getSelectionSourcePixels() {
 
     if (active?.content?.type === 'raster' && active.content.imageData) {
         const { imageData, width: lw, height: lh } = active.content;
-        const ox = active.offsetX || 0;
-        const oy = active.offsetY || 0;
+        const ox  = active.offsetX  || 0;
+        const oy  = active.offsetY  || 0;
+        const sx  = (active.scaleX  ?? 1) * (active.flipH ? -1 : 1);
+        const sy  = (active.scaleY  ?? 1) * (active.flipV ? -1 : 1);
+        const rot = ((active.rotation || 0) * Math.PI) / 180;
+        const isIdentity = ox === 0 && oy === 0 && sx === 1 && sy === 1 && rot === 0
+                        && lw === W && lh === H;
 
-        // Fast path: layer is same size as doc with no offset — return directly
-        if (ox === 0 && oy === 0 && lw === W && lh === H) {
-            return imageData;
-        }
+        // Fast path: no transform and layer fills the document
+        if (isIdentity) return imageData;
 
-        // Slow path: stamp layer onto a blank doc-sized surface
+        // Stamp layer at its transform onto a blank doc-sized surface
         let surface;
         if (typeof OffscreenCanvas !== 'undefined') {
             surface = new OffscreenCanvas(W, H);
         } else {
             surface = document.createElement('canvas');
-            surface.width  = W;
-            surface.height = H;
+            surface.width = W; surface.height = H;
         }
         const ctx = surface.getContext('2d');
         const src = _getLayerSurface(active);
-        if (src) ctx.drawImage(src, ox, oy);
+        if (src) {
+            const cx = ox + lw / 2;
+            const cy = oy + lh / 2;
+            ctx.translate(cx, cy);
+            if (rot !== 0) ctx.rotate(rot);
+            if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
+            ctx.drawImage(src, -lw / 2, -lh / 2);
+        }
         return ctx.getImageData(0, 0, W, H);
     }
 
-    // Fallback: read composite from imageCanvas
+    // Fallback: composite readback
     if (_imgCtx && _imgCanvas) {
         console.warn('[renderer] getSelectionSourcePixels: no active raster layer — falling back to composite readback.');
         return _imgCtx.getImageData(0, 0, _imgCanvas.width, _imgCanvas.height);

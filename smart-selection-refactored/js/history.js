@@ -185,6 +185,15 @@ class HistoryManager {
                          toolBefore: cmd.toolBefore, toolAfter: cmd.toolAfter };
             }
 
+            case 'layerTransform': {
+                // Undo transform → restore before state
+                layerStore.setLayerTransform(cmd.layerId, cmd.before);
+                this._render();
+                return { kind: 'layerTransform', layerId: cmd.layerId,
+                         before: cmd.before, after: cmd.after,
+                         toolBefore: cmd.toolBefore, toolAfter: cmd.toolAfter };
+            }
+
             default:
                 return null;
         }
@@ -272,6 +281,15 @@ class HistoryManager {
                          toolBefore: cmd.toolBefore, toolAfter: cmd.toolAfter };
             }
 
+            case 'layerTransform': {
+                // Redo transform → apply after state
+                layerStore.setLayerTransform(cmd.layerId, cmd.after);
+                this._render();
+                return { kind: 'layerTransform', layerId: cmd.layerId,
+                         before: cmd.before, after: cmd.after,
+                         toolBefore: cmd.toolBefore, toolAfter: cmd.toolAfter };
+            }
+
             default:
                 return null;
         }
@@ -304,7 +322,7 @@ class HistoryManager {
             return;
         }
         const selectionTools = ['wand','quick','rect-marquee','lasso','marquee','smart','ai'];
-        const allowed = selectionTools.includes(tool) || tool === 'bgrm' || tool === 'move';
+        const allowed = selectionTools.includes(tool) || tool === 'bgrm' || tool === 'move' || tool === 'transform';
         if (!allowed) {
             console.log(`[history] _restoreTool — tool '${tool}' not in allowed list, skipping`);
             return;

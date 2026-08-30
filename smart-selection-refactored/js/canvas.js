@@ -15,10 +15,11 @@
 
 import * as state from './state.js';
 import { dom, showPixelStats, showStatus, updateUndoRedoBtns, updateUIContext } from './ui.js';
-import { rebuildContoursFromGlobalMask } from './selection.js';
+import { rebuildContoursFromGlobalMask, onMaskChange } from './selection.js';
 import { layerStore, LayerType } from './layers.js';
 import { render, requestRender, initRenderer } from './renderer.js';
 import { historyManager, _cloneContent } from './history.js';
+import { getTransformHandles, isTransformActive } from './transform-tool.js';
 
 // ─── Canvas contexts ──────────────────────────────────────────────────────────
 let imgCtx    = null;
@@ -207,6 +208,8 @@ export function resetSelectionOverlay() {
     }
 
     showPixelStats('Selection cleared.');
+    // Notify fill bar — selection gone, hide it
+    onMaskChange(state.globalSelectionMask, imgCanvas.width, imgCanvas.height);
 }
 
 // ─── Undo / Redo ──────────────────────────────────────────────────────────────
@@ -680,6 +683,147 @@ export function renderOverlay() {
             selectCtx.fill();
         }
         selectCtx.restore();
+    }
+
+    // ── Layer boundary overlay ────────────────────────────────────────────────
+    // Shown when: Bounds toggle is on, transform tool is active,
+    // OR the layer visually overflows the document boundary.
+    {
+        const active = layerStore.getActiveLayer();
+        if (active && active.content && active.content.width) {
+            const lw  = active.content.width;
+            const lh  = active.content.height;
+            const ox  = active.offsetX  || 0;
+            const oy  = active.offsetY  || 0;
+            const sx  = (active.scaleX  ?? 1) * (active.flipH ? -1 : 1);
+            const sy  = (active.scaleY  ?? 1) * (active.flipV ? -1 : 1);
+            const rot = ((active.rotation || 0) * Math.PI) / 180;
+            const cx  = ox + lw / 2;
+            const cy  = oy + lh / 2;
+            const hw  = lw / 2 * Math.abs(sx);
+            const hh  = lh / 2 * Math.abs(sy);
+
+            // Auto-show boundary when the layer spills outside the document
+            const overflows = (cx - hw < 0 || cy - hh < 0 || cx + hw > W || cy + hh > H);
+
+            if (state.showLayerBounds || state.currentTool === 'transform' || overflows) {
+                selectCtx.save();
+                selectCtx.translate(cx, cy);
+                if (rot !== 0) selectCtx.rotate(rot);
+                // Dashed boundary rect — orange tint when overflowing, blue otherwise
+                selectCtx.strokeStyle = overflows ? 'rgba(255,160,60,0.9)' : 'rgba(100,180,255,0.9)';
+                selectCtx.lineWidth   = 1;
+                selectCtx.setLineDash([5, 4]);
+                selectCtx.lineDashOffset = -state.dashOffset * 1.5;
+                selectCtx.strokeRect(-hw, -hh, hw * 2, hh * 2);
+                // Corner dots
+                selectCtx.setLineDash([]);
+                selectCtx.fillStyle = overflows ? 'rgba(255,160,60,0.95)' : 'rgba(100,180,255,0.95)';
+                for (const [dx, dy] of [[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh]]) {
+                    selectCtx.beginPath();
+                    selectCtx.arc(dx, dy, 3, 0, Math.PI * 2);
+                    selectCtx.fill();
+                }
+                selectCtx.restore();
+            }
+        }
+    }
+    // ── Transform handles overlay ─────────────────────────────────────────────
+    // Drawn when the transform tool is active.
+    if (state.currentTool === 'transform' && isTransformActive()) {
+        const handles = getTransformHandles();
+        if (handles) {
+            const { tl, tc, tr, ml, mr, bl, bc, br, rot: rotH, _cx, _cy, _hw, _hh, _rot: angle } = handles;
+
+            // ── Bounding rect + rotation handle stem (in local rotated space) ──
+            selectCtx.save();
+            selectCtx.translate(_cx, _cy);
+            selectCtx.rotate(angle);
+            selectCtx.strokeStyle = 'rgba(255,255,255,0.9)';
+            selectCtx.lineWidth   = 1.5;
+            selectCtx.setLineDash([]);
+            selectCtx.shadowColor = 'rgba(0,0,0,0.55)';
+            selectCtx.shadowBlur  = 3;
+            selectCtx.strokeRect(-_hw, -_hh, _hw * 2, _hh * 2);
+            // Stem to rotation handle
+            selectCtx.beginPath();
+            selectCtx.moveTo(0, -_hh);
+            selectCtx.lineTo(0, -_hh - 32);
+            selectCtx.strokeStyle = 'rgba(255,255,255,0.65)';
+            selectCtx.lineWidth   = 1;
+            selectCtx.stroke();
+            selectCtx.restore();
+
+            // ── Scale / edge handles ──────────────────────────────────────────
+            const SCALE_HANDLES = [
+                { pos: tl, corner: true }, { pos: tc, corner: false },
+                { pos: tr, corner: true }, { pos: ml, corner: false },
+                { pos: mr, corner: false }, { pos: bl, corner: true },
+                { pos: bc, corner: false }, { pos: br, corner: true },
+            ];
+
+            for (const { pos: hp, corner } of SCALE_HANDLES) {
+                selectCtx.save();
+                selectCtx.translate(hp.x, hp.y);
+                selectCtx.rotate(angle);
+                selectCtx.fillStyle   = '#ffffff';
+                selectCtx.strokeStyle = 'rgba(0,0,0,0.6)';
+                selectCtx.lineWidth   = 1;
+                selectCtx.setLineDash([]);
+                selectCtx.shadowColor = 'rgba(0,0,0,0.4)';
+                selectCtx.shadowBlur  = 4;
+                const S = corner ? 9 : 7;  // corners slightly larger
+                selectCtx.fillRect(-S/2, -S/2, S, S);
+                selectCtx.strokeRect(-S/2, -S/2, S, S);
+                selectCtx.restore();
+            }
+
+            // ── Rotation handle (circle) ──────────────────────────────────────
+            selectCtx.save();
+            selectCtx.beginPath();
+            selectCtx.arc(rotH.x, rotH.y, 8, 0, Math.PI * 2);
+            selectCtx.fillStyle   = '#ffffff';
+            selectCtx.strokeStyle = 'rgba(0,0,0,0.55)';
+            selectCtx.lineWidth   = 1.5;
+            selectCtx.setLineDash([]);
+            selectCtx.shadowColor = 'rgba(0,0,0,0.45)';
+            selectCtx.shadowBlur  = 4;
+            selectCtx.fill();
+            selectCtx.stroke();
+            // Draw a small curved arrow icon inside the circle to indicate rotate
+            selectCtx.strokeStyle = 'rgba(60,60,60,0.85)';
+            selectCtx.lineWidth   = 1.5;
+            selectCtx.shadowBlur  = 0;
+            selectCtx.beginPath();
+            selectCtx.arc(rotH.x, rotH.y, 4, -Math.PI * 0.75, Math.PI * 0.25);
+            selectCtx.stroke();
+            // Arrow tip
+            const atx = rotH.x + 4 * Math.cos(Math.PI * 0.25);
+            const aty = rotH.y + 4 * Math.sin(Math.PI * 0.25);
+            selectCtx.beginPath();
+            selectCtx.moveTo(atx - 2, aty - 2);
+            selectCtx.lineTo(atx + 2, aty + 1);
+            selectCtx.lineTo(atx - 1, aty + 3);
+            selectCtx.stroke();
+            selectCtx.restore();
+
+            // ── Centre crosshair ──────────────────────────────────────────────
+            selectCtx.save();
+            selectCtx.strokeStyle = 'rgba(255,255,255,0.75)';
+            selectCtx.lineWidth   = 1;
+            selectCtx.setLineDash([]);
+            selectCtx.shadowBlur  = 0;
+            selectCtx.beginPath();
+            selectCtx.moveTo(_cx - 8, _cy); selectCtx.lineTo(_cx + 8, _cy);
+            selectCtx.moveTo(_cx, _cy - 8); selectCtx.lineTo(_cx, _cy + 8);
+            selectCtx.stroke();
+            // Centre dot
+            selectCtx.beginPath();
+            selectCtx.arc(_cx, _cy, 2.5, 0, Math.PI * 2);
+            selectCtx.fillStyle = 'rgba(255,255,255,0.85)';
+            selectCtx.fill();
+            selectCtx.restore();
+        }
     }
 }
 
