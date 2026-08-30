@@ -6,9 +6,10 @@
 
 import * as state from './state.js';
 import { dom, updateUIContext, updateUndoRedoBtns, setModeVisually, wireInputSync, showStatus } from './ui.js';
-import { initCanvas, renderDefaultScene, resetSelectionOverlay, loadImageFile, startAnimationLoop, undo, redo } from './canvas.js';
+import { initCanvas, renderDefaultScene, resetSelectionOverlay, loadImageFile, startAnimationLoop, undo, redo, zoomTo, zoomFit, zoomReset, clientToCanvas, setCompareActive, isCompareActive, getOriginalImageData } from './canvas.js';
 import { applyMaskOperation, computeMagicWandMask, computeQuickSelectionMask, computeRectMarqueeMask, computeLassoMask, extractObjectBoundaryMask, smartObjectSelect } from './selection.js';
 import { runAiSelect, clearAiHints } from './ai-selection.js';
+import { checkBackendStatus, runBgRemove, exportResult, drawResultOnCanvas, hasResult, clearResult } from './bg-remove.js';
 
 // ─── Boot ─────────────────────────────────────────────────────────────────────
 initCanvas();
@@ -53,6 +54,7 @@ dom.aiClearHintsBtn().addEventListener('click', clearAiHints);
 
 // ─── Keyboard shortcuts ───────────────────────────────────────────────────────
 window.addEventListener('keydown', e => {
+    if (e.code === 'Space') return; // handled separately above
     if (state.currentTool !== 'ai') {
         if (e.key === 'Shift') setModeVisually('add');
         if (e.key === 'Alt')   { setModeVisually('subtract'); e.preventDefault(); }
@@ -62,9 +64,15 @@ window.addEventListener('keydown', e => {
     }
     if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); undo(); }
     if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || e.key === 'Z')) { e.preventDefault(); redo(); }
+    // Zoom shortcuts
+    if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) { e.preventDefault(); zoomTo(state.zoom * 1.25); }
+    if ((e.ctrlKey || e.metaKey) && e.key === '-') { e.preventDefault(); zoomTo(state.zoom / 1.25); }
+    if ((e.ctrlKey || e.metaKey) && e.key === '0') { e.preventDefault(); zoomFit(); }
+    if ((e.ctrlKey || e.metaKey) && e.key === '1') { e.preventDefault(); zoomReset(); }
 });
 
 window.addEventListener('keyup', e => {
+    if (e.code === 'Space') return;
     if (state.currentTool !== 'ai') {
         if (e.key === 'Shift' || e.key === 'Alt') setModeVisually('replace');
     } else {
@@ -75,9 +83,44 @@ window.addEventListener('keyup', e => {
 // ─── Canvas mouse events ──────────────────────────────────────────────────────
 const imgCanvas = dom.imageCanvas();
 
+// ─── Pan state ────────────────────────────────────────────────────────────────
+let _spacePanning  = false;   // Space is held
+let _panAnchor     = null;    // { x, y, panX, panY } at pan start
+
+// Space key toggles pan mode cursor
+window.addEventListener('keydown', e => {
+    if (e.code === 'Space' && !e.repeat) {
+        _spacePanning = true;
+        imgCanvas.style.cursor = 'grab';
+        e.preventDefault();
+    }
+});
+window.addEventListener('keyup', e => {
+    if (e.code === 'Space') {
+        _spacePanning = false;
+        _panAnchor    = null;
+        imgCanvas.style.cursor = state.currentTool === 'ai' ? 'cell' : 'crosshair';
+    }
+});
+
+// ─── Mouse wheel zoom ──────────────────────────────────────────────────────────
+document.querySelector('.canvas-container').addEventListener('wheel', e => {
+    e.preventDefault();
+    const delta   = e.deltaY < 0 ? 1 : -1;
+    const factor  = delta > 0 ? 1.12 : 1 / 1.12;
+    zoomTo(state.zoom * factor, e.clientX, e.clientY);
+}, { passive: false });
+
 imgCanvas.addEventListener('mousedown', e => {
-    const rect = imgCanvas.getBoundingClientRect();
-    const pos  = { x: Math.floor(e.clientX - rect.left), y: Math.floor(e.clientY - rect.top) };
+    // Middle-mouse pan or Space+click pan
+    if (e.button === 1 || _spacePanning) {
+        _panAnchor = { x: e.clientX, y: e.clientY, panX: state.panX, panY: state.panY };
+        imgCanvas.style.cursor = 'grabbing';
+        e.preventDefault();
+        return;
+    }
+
+    const pos = clientToCanvas(e.clientX, e.clientY);
     state.setDragStart(pos);
     state.setDragEnd({ ...pos });
     state.setIsDragging(true);
@@ -106,7 +149,18 @@ imgCanvas.addEventListener('mousedown', e => {
 });
 
 imgCanvas.addEventListener('mousemove', e => {
-    // AI cursor title hint
+    // Pan in progress
+    if (_panAnchor) {
+        state.setPan(
+            _panAnchor.panX + (e.clientX - _panAnchor.x),
+            _panAnchor.panY + (e.clientY - _panAnchor.y)
+        );
+        const ws = document.getElementById('canvasWorkspace');
+        ws.style.transform       = `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+        ws.style.transformOrigin = '50% 50%';
+        return;
+    }
+
     if (state.currentTool === 'ai') {
         if (e.shiftKey)    imgCanvas.title = 'Foreground hint (Shift+drag)';
         else if (e.altKey) imgCanvas.title = 'Background hint (Alt+drag)';
@@ -114,8 +168,7 @@ imgCanvas.addEventListener('mousemove', e => {
     }
 
     if (!state.isDragging) return;
-    const rect = imgCanvas.getBoundingClientRect();
-    const pos  = { x: Math.floor(e.clientX - rect.left), y: Math.floor(e.clientY - rect.top) };
+    const pos = clientToCanvas(e.clientX, e.clientY);
     state.setDragEnd(pos);
 
     if (state.currentTool === 'quick') {
@@ -140,11 +193,17 @@ imgCanvas.addEventListener('mousemove', e => {
 });
 
 imgCanvas.addEventListener('mouseup', e => {
+    // End pan
+    if (_panAnchor) {
+        _panAnchor = null;
+        imgCanvas.style.cursor = _spacePanning ? 'grab' : (state.currentTool === 'ai' ? 'cell' : 'crosshair');
+        return;
+    }
+
     if (!state.isDragging) return;
     state.setIsDragging(false);
 
-    const rect = imgCanvas.getBoundingClientRect();
-    const pos  = { x: Math.floor(e.clientX - rect.left), y: Math.floor(e.clientY - rect.top) };
+    const pos = clientToCanvas(e.clientX, e.clientY);
     state.setDragEnd(pos);
 
     const tol = parseInt(dom.toleranceInput().value, 10);
@@ -208,5 +267,234 @@ imgCanvas.addEventListener('mouseup', e => {
             setModeVisually('replace');
             runAiSelect();
         }
+    }
+});
+
+// ─── Zoom controls (header buttons) ──────────────────────────────────────────
+document.getElementById('zoomInBtn').addEventListener('click',  () => zoomTo(state.zoom * 1.25));
+document.getElementById('zoomOutBtn').addEventListener('click', () => zoomTo(state.zoom / 1.25));
+document.getElementById('zoomFitBtn').addEventListener('click', zoomFit);
+document.getElementById('zoom1Btn').addEventListener('click',   zoomReset);
+
+// ─── Compare / Original toggle ────────────────────────────────────────────────
+const compareBtn = document.getElementById('compareBtn');
+compareBtn.addEventListener('click', () => {
+    if (!getOriginalImageData()) {
+        showStatus('Run BG Remove first to compare.');
+        return;
+    }
+    const next = !isCompareActive();
+    setCompareActive(next);
+    compareBtn.classList.toggle('active-compare', next);
+    compareBtn.title = next ? 'Hide original comparison' : 'Compare with original';
+});
+
+// ─── BgRemove — server status + Start Server button ──────────────────────────
+const bgrmDot      = document.getElementById('bgrmStatusDot');
+const bgrmLabel    = document.getElementById('bgrmStatusLabel');
+const bgrmRunBtn   = document.getElementById('bgrmRunBtn');
+const bgrmStartBtn = document.getElementById('bgrmStartBtn');
+const bgrmRetryBtn = document.getElementById('bgrmRetryBtn');
+
+// Visual states
+function bgrmSetState(state_) {
+    // state_: 'checking' | 'online' | 'offline' | 'starting'
+    bgrmStartBtn.style.display = 'none';
+    bgrmRetryBtn.style.display = 'none';
+    bgrmDot.style.boxShadow    = 'none';
+
+    if (state_ === 'checking') {
+        bgrmDot.style.background   = '#888';
+        bgrmLabel.textContent      = 'Checking…';
+        bgrmLabel.style.color      = 'var(--text-dim)';
+        bgrmRunBtn.disabled        = true;
+    } else if (state_ === 'online') {
+        bgrmDot.style.background   = '#7ec87e';
+        bgrmDot.style.boxShadow    = '0 0 5px #7ec87e';
+        bgrmLabel.textContent      = 'Server ready';
+        bgrmLabel.style.color      = '#7ec87e';
+        bgrmRunBtn.disabled        = false;
+    } else if (state_ === 'offline') {
+        bgrmDot.style.background   = '#ef4444';
+        bgrmDot.style.boxShadow    = '0 0 5px #ef4444';
+        bgrmLabel.textContent      = 'Server not running';
+        bgrmLabel.style.color      = '#ef4444';
+        bgrmRunBtn.disabled        = true;
+        bgrmStartBtn.style.display = 'inline-flex';
+        bgrmRetryBtn.style.display = 'inline-flex';
+    } else if (state_ === 'starting') {
+        bgrmDot.style.background   = '#f59e0b';
+        bgrmDot.style.boxShadow    = '0 0 5px #f59e0b';
+        bgrmLabel.style.color      = '#f59e0b';
+        bgrmRunBtn.disabled        = true;
+        bgrmStartBtn.style.display = 'none';
+        bgrmRetryBtn.style.display = 'none';
+    }
+}
+
+// Poll until server is up (max ~30s)
+let _pollTimer = null;
+function pollUntilOnline(intervalMs = 1500, maxAttempts = 20) {
+    let attempts = 0;
+    clearInterval(_pollTimer);
+    _pollTimer = setInterval(async () => {
+        attempts++;
+        bgrmLabel.textContent = `Starting… (${attempts})`;
+        const online = await checkBackendStatus();
+        if (online) {
+            clearInterval(_pollTimer);
+            bgrmSetState('online');
+        } else if (attempts >= maxAttempts) {
+            clearInterval(_pollTimer);
+            bgrmLabel.textContent = 'Timed out — start manually: python server.py';
+            bgrmSetState('offline');
+        }
+    }, intervalMs);
+}
+
+async function refreshBgrmStatus() {
+    bgrmSetState('checking');
+    const online = await checkBackendStatus();
+    bgrmSetState(online ? 'online' : 'offline');
+}
+
+// ─── "Start Server" — calls /start endpoint on the Python HTTP launcher ───────
+// When the app is served by server.py itself (port 7788) the server is already
+// running, so this button only appears when served via another method (port 8080).
+// In that case we call the launcher proxy endpoint if available, otherwise we
+// guide the user with a clear inline message.
+bgrmStartBtn.addEventListener('click', async () => {
+    bgrmSetState('starting');
+    bgrmLabel.textContent = 'Launching server…';
+
+    // Try the launch proxy (available when using start.ps1 / combined launcher)
+    try {
+        const r = await fetch('/start-bgserver', { method: 'POST', signal: AbortSignal.timeout(3000) });
+        if (r.ok) {
+            bgrmLabel.textContent = 'Server launched — waiting for it to start…';
+            pollUntilOnline();
+            return;
+        }
+    } catch { /* launcher proxy not available */ }
+
+    // Fallback — show clear inline instructions
+    bgrmDot.style.background   = '#f59e0b';
+    bgrmDot.style.boxShadow    = '0 0 5px #f59e0b';
+    bgrmLabel.style.color      = '#f59e0b';
+    bgrmLabel.textContent      = 'Open a terminal → python server.py  (then click ↺)';
+    bgrmRetryBtn.style.display = 'inline-flex';
+});
+
+bgrmRetryBtn.addEventListener('click', refreshBgrmStatus);
+
+// Check on load
+refreshBgrmStatus();
+
+// ─── BgRemove — run ───────────────────────────────────────────────────────────
+const bgrmProgress      = document.getElementById('bgrmProgress');
+const bgrmProgressFill  = document.getElementById('bgrmProgressFill');
+const bgrmProgressLabel = document.getElementById('bgrmProgressLabel');
+
+bgrmRunBtn.addEventListener('click', async () => {
+    const modelId = document.getElementById('bgrmModel').value;
+    bgrmRunBtn.disabled           = true;
+    bgrmProgress.style.display    = 'block';
+    bgrmProgressFill.style.width  = '0%';
+    bgrmProgressLabel.style.color = 'var(--text-dim)';
+
+    await runBgRemove({
+        modelId,
+        onProgress(msg, pct) {
+            bgrmProgressFill.style.width  = pct + '%';
+            bgrmProgressLabel.textContent = msg;
+            showStatus(msg);
+        },
+        async onDone(blob) {
+            bgrmProgressFill.style.width  = '100%';
+            bgrmProgressLabel.textContent = '✓ Done';
+            bgrmProgressLabel.style.color = '#7ec87e';
+            await drawResultOnCanvas();
+            bgrmRunBtn.disabled = false;
+            document.getElementById('exportBtn').disabled    = false;
+            document.getElementById('compareBtn').disabled   = false;
+            showStatus('Background removed. Use Export ▾ to download.');
+        },
+        onError(msg) {
+            bgrmProgressFill.style.width  = '0%';
+            bgrmProgressLabel.textContent = '✗ ' + msg;
+            bgrmProgressLabel.style.color = '#ef4444';
+            bgrmRunBtn.disabled = false;
+            showStatus('BG Remove error: ' + msg);
+        }
+    });
+});
+
+// Re-check whenever bgrm tool is selected
+document.querySelectorAll('input[name="tool"]').forEach(r => {
+    r.addEventListener('change', e => {
+        if (e.target.value === 'bgrm' && e.target.checked) {
+            clearInterval(_pollTimer);
+            refreshBgrmStatus();
+        }
+        if (e.target.value !== 'bgrm') {
+            bgrmProgress.style.display   = 'none';
+            bgrmProgressFill.style.width = '0%';
+            bgrmProgressLabel.textContent = '';
+        }
+    });
+});
+
+// ─── Export button + menu ─────────────────────────────────────────────────────
+const exportBtn          = document.getElementById('exportBtn');
+const exportMenu         = document.getElementById('exportMenu');
+const exportBgSelect     = document.getElementById('exportBgSelect');
+const exportBgColor      = document.getElementById('exportBgColor');
+const exportDownloadBtn  = document.getElementById('exportDownloadBtn');
+const exportStatusLine   = document.getElementById('exportStatusLine');
+let   exportFormat       = 'png';
+
+// Toggle menu
+exportBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    exportMenu.style.display = exportMenu.style.display === 'none' ? 'block' : 'none';
+});
+
+// Close on outside click
+document.addEventListener('click', () => { exportMenu.style.display = 'none'; });
+exportMenu.addEventListener('click', e => e.stopPropagation());
+
+// BG select — show/hide color picker
+exportBgSelect.addEventListener('change', () => {
+    exportBgColor.style.display = exportBgSelect.value === 'custom' ? 'block' : 'none';
+});
+
+// Format buttons
+document.querySelectorAll('.export-fmt-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.export-fmt-btn').forEach(b => b.classList.remove('active-fmt'));
+        btn.classList.add('active-fmt');
+        exportFormat = btn.dataset.fmt;
+        exportStatusLine.textContent = '';
+    });
+});
+
+// Download
+exportDownloadBtn.addEventListener('click', async () => {
+    if (!hasResult()) {
+        exportStatusLine.textContent = 'Run BG Remove first.';
+        return;
+    }
+    exportStatusLine.textContent = 'Preparing…';
+    try {
+        await exportResult({
+            format:     exportFormat,
+            bgValue:    exportBgSelect.value,
+            bgColorHex: exportBgColor.value,
+        });
+        exportStatusLine.textContent = 'Downloaded ✓';
+        exportStatusLine.style.color = '#7ec87e';
+    } catch (err) {
+        exportStatusLine.textContent = '✗ ' + err.message;
+        exportStatusLine.style.color = '#ef4444';
     }
 });

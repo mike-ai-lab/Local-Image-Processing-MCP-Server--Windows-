@@ -29,7 +29,7 @@ export function setGlobalSelectionMask(mask) { globalSelectionMask = mask; }
 export function setActiveContours(c)         { activeContours = c; }
 export function setBoundaryPixels(b)         { boundaryPixels = b; }
 
-// ─── Undo / Redo ──────────────────────────────────────────────────────────────
+// ─── Undo / Redo (selection mask) ────────────────────────────────────────────
 export const undoStack  = [];
 export const redoStack  = [];
 export const MAX_HISTORY = 30;
@@ -43,8 +43,33 @@ export function snapshotForUndo() {
     undoStack.push(globalSelectionMask.slice());
     if (undoStack.length > MAX_HISTORY) undoStack.shift();
     redoStack.length = 0;
-    // ui.updateUndoRedoBtns() is called by callers that have access to ui
 }
+
+// ─── Image Undo / Redo (full pixel state — used by BG Remove) ────────────────
+// Each entry: { imageData: ImageData, selectionMask: Uint8Array }
+export const imageUndoStack = [];
+export const imageRedoStack = [];
+export const MAX_IMAGE_HISTORY = 10;
+
+export function snapshotImageForUndo(imageData, mask) {
+    imageUndoStack.push({ imageData, mask: mask ? mask.slice() : null });
+    if (imageUndoStack.length > MAX_IMAGE_HISTORY) imageUndoStack.shift();
+    imageRedoStack.length = 0;
+}
+
+// ─── Zoom / Pan (view transform) ──────────────────────────────────────────────
+export let zoom    = 1.0;
+export let panX    = 0;
+export let panY    = 0;
+export let isPanning = false;
+
+export function setZoom(v)       { zoom = Math.max(0.1, Math.min(16, v)); }
+export function setPan(x, y)     { panX = x; panY = y; }
+export function setIsPanning(v)  { isPanning = v; }
+
+// ─── Compare divider position (0..1, fraction of canvas width) ───────────────
+export let compareDivider = 0.5;
+export function setCompareDivider(v) { compareDivider = Math.max(0.01, Math.min(0.99, v)); }
 
 // ─── Animation ────────────────────────────────────────────────────────────────
 export let dashOffset    = 0;

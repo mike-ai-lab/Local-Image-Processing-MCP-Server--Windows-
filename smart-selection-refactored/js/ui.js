@@ -42,7 +42,8 @@ const STATUS_HINTS = {
     lasso:          'Click and drag to draw a freeform selection path. Release to close.',
     marquee:        'Drag a rectangle around any object to auto-select its region.',
     smart:          'Drag a rectangle around an object — Smart Object uses color clustering to isolate it.',
-    ai:             'Click the subject to seed AI selection. Then Shift+drag to add FG hints, Alt+drag for BG hints.'
+    ai:             'Click the subject to seed AI selection. Then Shift+drag to add FG hints, Alt+drag for BG hints.',
+    bgrm:           'Load an image, then click ▶ Remove BG. Use Export to download the result.'
 };
 
 // ─── Tool/mode UI context update ──────────────────────────────────────────────

@@ -185,3 +185,38 @@
         .mode-label:hover { background: rgba(255,255,255,0.08); }
         .mode-radio:checked + .mode-label { background: #3c3c3c; color: var(--text-light); border-color: #555; }
         .ai-active .mode-radio:checked + .mode-label { background: var(--ai-bg); border-color: var(--border-ai); color: var(--ai-accent); }
+
+/* ─── BgRemove tool ───────────────────────────────────────────────────────── */
+#tool-bgrm:checked + .tool-label {
+    box-shadow: inset 2px 0 0 #7ec87e;
+    background: #1e3a1e;
+    color: #7ec87e;
+}
+
+/* Export format buttons */
+.export-fmt-btn { border: 1px solid var(--border-color) !important; }
+.export-fmt-btn.active-fmt {
+    background: var(--accent) !important;
+    border-color: var(--accent) !important;
+    color: #fff !important;
+}
+
+/* Export menu close on outside click */
+#exportMenu { box-shadow: 0 4px 16px rgba(0,0,0,.5); }
+
+/* ─── Zoom / Pan / Compare ────────────────────────────────────────────────── */
+.canvas-container {
+    overflow: hidden;  /* pan is manual, no scrollbars */
+}
+
+.canvas-workspace {
+    transition: none;  /* instant transform for smooth pan/zoom */
+    will-change: transform;
+}
+
+/* Compare button active state */
+#compareBtn.active-compare {
+    background: rgba(255,255,255,0.12);
+    color: var(--text-light);
+    border-color: #888;
+}

@@ -33,6 +33,51 @@
             <option value="ants">Marching Ants</option>
             <option value="mask">Red Mask</option>
         </select>
+        <div style="width:1px;height:18px;background:var(--border-color);margin:0 4px;"></div>
+        <!-- Zoom controls -->
+        <div style="display:flex;align-items:center;gap:2px;">
+            <button id="zoomOutBtn" class="btn" title="Zoom out (Ctrl+-)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+            </button>
+            <span id="zoomLabel" style="font-size:11px;color:var(--text-dim);min-width:36px;text-align:center;cursor:default;">100%</span>
+            <button id="zoomInBtn" class="btn" title="Zoom in (Ctrl++)">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
+            </button>
+            <button id="zoomFitBtn" class="btn" title="Fit to window (Ctrl+0)" style="font-size:10px;padding:3px 7px;">Fit</button>
+            <button id="zoom1Btn"   class="btn" title="Actual size 100% (Ctrl+1)" style="font-size:10px;padding:3px 7px;">1:1</button>
+        </div>
+        <div style="width:1px;height:18px;background:var(--border-color);margin:0 4px;"></div>
+        <!-- Compare original -->
+        <button id="compareBtn" class="btn" title="Compare with original" style="font-size:11px;gap:4px;" disabled>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="18" rx="1"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+            Compare
+        </button>
+        <div style="width:1px;height:18px;background:var(--border-color);margin:0 4px;"></div>
+        <!-- Export button + dropdown -->
+        <div style="position:relative;" id="exportWrap">
+            <button id="exportBtn" class="btn" style="border:1px solid var(--border-color);" disabled>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Export ▾
+            </button>
+            <div id="exportMenu" style="display:none;position:absolute;right:0;top:calc(100% + 4px);background:var(--bg-panel);border:1px solid var(--border-color);border-radius:4px;z-index:100;min-width:200px;padding:8px;">
+                <div style="font-size:10px;color:var(--text-dim);padding:0 6px 6px;text-transform:uppercase;letter-spacing:.05em;">Background fill</div>
+                <select id="exportBgSelect" style="width:100%;background:#333;color:var(--text-light);border:1px solid #444;padding:5px 8px;border-radius:2px;font-size:11px;margin-bottom:4px;">
+                    <option value="transparent">Transparent</option>
+                    <option value="white">White</option>
+                    <option value="black">Black</option>
+                    <option value="custom">Custom color</option>
+                </select>
+                <input type="color" id="exportBgColor" value="#ffffff" style="display:none;width:100%;height:28px;border:1px solid #444;border-radius:2px;background:#333;padding:2px;margin-bottom:4px;">
+                <div style="font-size:10px;color:var(--text-dim);padding:2px 6px 6px;text-transform:uppercase;letter-spacing:.05em;">Format</div>
+                <div id="exportFormatBtns" style="display:flex;gap:4px;margin-bottom:8px;">
+                    <button class="btn export-fmt-btn active-fmt" data-fmt="png"  style="flex:1;padding:4px;font-size:11px;">PNG</button>
+                    <button class="btn export-fmt-btn"             data-fmt="jpeg" style="flex:1;padding:4px;font-size:11px;">JPEG</button>
+                    <button class="btn export-fmt-btn"             data-fmt="webp" style="flex:1;padding:4px;font-size:11px;">WebP</button>
+                </div>
+                <button id="exportDownloadBtn" class="btn" style="width:100%;background:var(--accent);color:#fff;border-color:var(--accent);justify-content:center;">Download</button>
+                <div id="exportStatusLine" style="font-size:10px;color:var(--text-dim);margin-top:5px;min-height:14px;text-align:center;"></div>
+            </div>
+        </div>
     </div>
 </header>
 
@@ -102,6 +147,34 @@
         <button id="aiRecomputeBtn" class="btn btn-ai" title="Manually re-run AI with current hints">↻ Re-run</button>
         <button id="aiClearHintsBtn" class="btn" style="border: 1px solid var(--border-ai);">Clear Hints</button>
     </div>
+
+    <!-- BgRemove Specific -->
+    <div class="opt-group" data-tools="bgrm">
+        <span style="font-size:10px;font-weight:700;color:#7ec87e;background:#1e3a1e;border:1px solid #2d5a2d;padding:2px 6px;border-radius:2px;letter-spacing:.05em;">✂ BG REMOVE</span>
+    </div>
+    <div class="opt-group" data-tools="bgrm">
+        <label>Model:</label>
+        <select id="bgrmModel" style="background:#333;color:var(--text-light);border:1px solid #444;padding:3px 6px;border-radius:2px;font-size:11px;">
+            <option value="u2net">General (u2net)</option>
+            <option value="isnet-general-use">Quality (ISNet)</option>
+            <option value="u2net_human_seg">Portrait (u2net_human_seg)</option>
+        </select>
+    </div>
+    <!-- BgRemove status + server launch -->
+    <div class="opt-group" data-tools="bgrm" id="bgrmStatusGroup">
+        <span id="bgrmStatusDot" style="width:7px;height:7px;border-radius:50%;background:#888;display:inline-block;flex-shrink:0;transition:background .3s;"></span>
+        <span id="bgrmStatusLabel" style="font-size:10px;color:var(--text-dim);max-width:160px;"></span>
+        <button id="bgrmStartBtn" class="btn" style="display:none;font-size:10px;padding:3px 8px;background:#1e3a1e;color:#7ec87e;border:1px solid #2d5a2d;">⚡ Start Server</button>
+        <button id="bgrmRetryBtn" class="btn" style="display:none;font-size:10px;padding:3px 8px;">↺ Retry</button>
+    </div>
+    <!-- BgRemove run controls -->
+    <div class="opt-group" data-tools="bgrm" style="border-right:none;">
+        <button id="bgrmRunBtn" class="btn" style="background:#1e3a1e;color:#7ec87e;border:1px solid #2d5a2d;" disabled>▶ Remove BG</button>
+        <div id="bgrmProgress" style="display:none;height:4px;width:80px;background:#333;border-radius:2px;overflow:hidden;margin-left:6px;">
+            <div id="bgrmProgressFill" style="height:100%;width:0%;background:#7ec87e;transition:width .15s;"></div>
+        </div>
+        <span id="bgrmProgressLabel" style="font-size:10px;color:var(--text-dim);min-width:90px;margin-left:2px;"></span>
+    </div>
 </div>
 
 <div class="ps-body">
@@ -142,6 +215,13 @@
         <input type="radio" name="tool" value="ai" id="tool-ai" class="tool-radio">
         <label for="tool-ai" class="tool-label" title="AI Select">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 2l2 7 7 2-7 2-2 7-2-7-7-2 7-2 2-7z"/></svg>
+        </label>
+
+        <div style="width: 24px; height: 1px; background: var(--border-color); margin: 4px 0;"></div>
+
+        <input type="radio" name="tool" value="bgrm" id="tool-bgrm" class="tool-radio">
+        <label for="tool-bgrm" class="tool-label" title="Remove Background">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10z"/><path d="M4.93 4.93l14.14 14.14"/><path d="M9 9h.01M15 9h.01M9 15h.01M15 15h.01"/></svg>
         </label>
     </aside>
 
