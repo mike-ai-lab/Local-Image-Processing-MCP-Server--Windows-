@@ -20,7 +20,7 @@ import { historyManager } from './history.js';
 // ─── Mask change listeners ────────────────────────────────────────────────────
 const _maskListeners = [];
 export function onMaskChange(fn) { _maskListeners.push(fn); }
-function _notifyMaskChange() { for (const fn of _maskListeners) fn(state.globalSelectionMask, state.canvasWidth, state.canvasHeight); }
+export function notifyMaskChange() { for (const fn of _maskListeners) fn(state.globalSelectionMask, state.canvasWidth, state.canvasHeight); }
 
 // ─── Pixel source ─────────────────────────────────────────────────────────────
 /**
@@ -387,5 +387,5 @@ export function applyMaskOperation(newMask, mode) {
     historyManager.push({ kind: 'selection', before, after, toolBefore, toolAfter });
 
     rebuildContoursFromGlobalMask();
-    _notifyMaskChange();
+    notifyMaskChange();
 }

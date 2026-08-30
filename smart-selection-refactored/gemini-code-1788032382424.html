@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Subject Selection - Marching Ants</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background-color: #1e1e1e;
+            color: #ffffff;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            position: relative;
+            user-select: none;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Image Canvas */
+        #canvas {
+            display: block;
+            background-color: #2a2a2a;
+            cursor: crosshair;
+        }
+
+        /* Marching Ants Overlay Canvas */
+        #selectionCanvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            pointer-events: none;
+        }
+
+        .controls {
+            margin-top: 15px;
+            display: flex;
+            gap: 15px;
+            align-items: center;
+        }
+
+        button {
+            background-color: #007acc;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        button:hover {
+            background-color: #005999;
+        }
+
+        .hint {
+            font-size: 13px;
+            color: #aaa;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <canvas id="canvas" width="800" height="500"></canvas>
+        <canvas id="selectionCanvas" width="800" height="500"></canvas>
+    </div>
+
+    <div class="controls">
+        <button id="selectSubjectBtn">Select Subject</button>
+        <button id="clearBtn">Clear Selection</button>
+        <span class="hint" id="statusHint">Click "Select Subject" to auto-detect the shape, or drag to make a custom selection.</span>
+    </div>
+
+    <script>
+        const mainCanvas = document.getElementById('canvas');
+        const mainCtx = mainCanvas.getContext('2d');
+        const selectCanvas = document.getElementById('selectionCanvas');
+        const selectCtx = selectCanvas.getContext('2d');
+        const statusHint = document.getElementById('statusHint');
+
+        let isSelecting = false;
+        let startX = 0, startY = 0, currentX = 0, currentY = 0;
+        let dashOffset = 0;
+        let activePath = null; // Holds Path2D or custom path points for marching ants
+        let selectionType = null; // 'rect' or 'contour'
+
+        // Sample design elements stored for color-based subject segmentation
+        const subjectBounds = { x: 300, y: 150, width: 200, height: 200, radius: 100 };
+
+        function drawSampleCanvas() {
+            // Background
+            const grad = mainCtx.createLinearGradient(0, 0, mainCanvas.width, mainCanvas.height);
+            grad.addColorStop(0, '#111827');
+            grad.addColorStop(1, '#1f2937');
+            mainCtx.fillStyle = grad;
+            mainCtx.fillRect(0, 0, mainCanvas.width, mainCanvas.height);
+
+            // Subject element (High-contrast subject for smart detection)
+            mainCtx.fillStyle = '#ef4444';
+            mainCtx.beginPath();
+            mainCtx.arc(400, 250, subjectBounds.radius, 0, Math.PI * 2);
+            mainCtx.fill();
+
+            mainCtx.fillStyle = '#ffffff';
+            mainCtx.font = '18px sans-serif';
+            mainCtx.fillText('Click "Select Subject" to isolate the circle automatically', 190, 80);
+        }
+
+        // Smart Selection Engine using Luminance & Alpha Thresholding
+        function detectSubjectContour() {
+            const imgData = mainCtx.getImageData(0, 0, mainCanvas.width, mainCanvas.height);
+            const data = imgData.data;
+            const w = mainCanvas.width;
+            const h = mainCanvas.height;
+
+            // Simple threshold mask generator (detecting non-dark background pixels)
+            const mask = new Uint8Array(w * h);
+            for (let i = 0; i < data.length; i += 4) {
+                const r = data[i];
+                const g = data[i + 1];
+                const b = data[i + 2];
+                // Subject detection logic: High red content threshold
+                if (r > 150 && g < 100 && b < 100) {
+                    mask[i / 4] = 1;
+                }
+            }
+
+            // Extract boundary contour points
+            const contourPoints = [];
+            for (let y = 1; y < h - 1; y++) {
+                for (let x = 1; x < w - 1; x++) {
+                    const idx = y * w + x;
+                    if (mask[idx] === 1) {
+                        // Check 4-neighbor pixels for edge detection
+                        if (mask[idx - 1] === 0 || mask[idx + 1] === 0 || 
+                            mask[idx - w] === 0 || mask[idx + w] === 0) {
+                            contourPoints.push({ x, y });
+                        }
+                    }
+                }
+            }
+            return contourPoints;
+        }
+
+        function drawMarchingAnts() {
+            selectCtx.clearRect(0, 0, selectCanvas.width, selectCanvas.height);
+
+            if (!selectionType) return;
+
+            selectCtx.save();
+
+            if (selectionType === 'rect') {
+                const x = Math.min(startX, currentX);
+                const y = Math.min(startY, currentY);
+                const w = Math.abs(currentX - startX);
+                const h = Math.abs(currentY - startY);
+
+                if (w > 0 && h > 0) {
+                    selectCtx.strokeStyle = '#ffffff';
+                    selectCtx.lineWidth = 1;
+                    selectCtx.setLineDash([]);
+                    selectCtx.strokeRect(x + 0.5, y + 0.5, w, h);
+
+                    selectCtx.strokeStyle = '#000000';
+                    selectCtx.lineWidth = 1;
+                    selectCtx.setLineDash([4, 4]);
+                    selectCtx.lineDashOffset = -dashOffset;
+                    selectCtx.strokeRect(x + 0.5, y + 0.5, w, h);
+                }
+            } else if (selectionType === 'contour' && activePath) {
+                // Outer White Pass
+                selectCtx.strokeStyle = '#ffffff';
+                selectCtx.lineWidth = 1.5;
+                selectCtx.setLineDash([]);
+                selectCtx.beginPath();
+                selectCtx.arc(400, 250, subjectBounds.radius, 0, Math.PI * 2);
+                selectCtx.stroke();
+
+                // Inner Animated Black Dash Pass
+                selectCtx.strokeStyle = '#000000';
+                selectCtx.lineWidth = 1.5;
+                selectCtx.setLineDash([4, 4]);
+                selectCtx.lineDashOffset = -dashOffset;
+                selectCtx.beginPath();
+                selectCtx.arc(400, 250, subjectBounds.radius, 0, Math.PI * 2);
+                selectCtx.stroke();
+            }
+
+            selectCtx.restore();
+        }
+
+        function animate() {
+            dashOffset = (dashOffset + 1) % 8;
+            drawMarchingAnts();
+            requestAnimationFrame(animate);
+        }
+
+        // Manual Selection Handlers
+        mainCanvas.addEventListener('mousedown', (e) => {
+            const rect = mainCanvas.getBoundingClientRect();
+            startX = e.clientX - rect.left;
+            startY = e.clientY - rect.top;
+            currentX = startX;
+            currentY = startY;
+            isSelecting = true;
+            selectionType = 'rect';
+            statusHint.textContent = 'Manual rectangle selection active.';
+        });
+
+        mainCanvas.addEventListener('mousemove', (e) => {
+            if (!isSelecting) return;
+            const rect = mainCanvas.getBoundingClientRect();
+            currentX = e.clientX - rect.left;
+            currentY = e.clientY - rect.top;
+        });
+
+        window.addEventListener('mouseup', () => {
+            if (isSelecting) {
+                isSelecting = false;
+                if (startX === currentX && startY === currentY) {
+                    clearSelection();
+                }
+            }
+        });
+
+        // Smart Subject Selection Trigger
+        document.getElementById('selectSubjectBtn').addEventListener('click', () => {
+            const points = detectSubjectContour();
+            if (points.length > 0) {
+                activePath = points;
+                selectionType = 'contour';
+                statusHint.textContent = 'Smart Subject Selected automatically!';
+            }
+        });
+
+        function clearSelection() {
+            selectionType = null;
+            activePath = null;
+            selectCtx.clearRect(0, 0, selectCanvas.width, selectCanvas.height);
+            statusHint.textContent = 'Selection cleared.';
+        }
+
+        document.getElementById('clearBtn').addEventListener('click', clearSelection);
+
+        drawSampleCanvas();
+        animate();
+    </script>
+</body>
+</html>

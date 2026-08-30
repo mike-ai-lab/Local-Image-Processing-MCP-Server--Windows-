@@ -144,7 +144,7 @@
         <span class="ai-badge">✦ AI SELECT</span>
     </div>
 
-    <!-- Mode Select + Deselect (visible for all selection tools) -->
+    <!-- Mode Select (visible for selection tools) -->
     <div class="opt-group visible" data-tools="wand,quick,rect-marquee,lasso,marquee,smart,ai">
         <label style="margin-right: 4px;">Mode:</label>
         <input type="radio" name="mode" value="replace" id="mode-replace" class="mode-radio" checked>
@@ -159,6 +159,10 @@
         <label for="mode-subtract" class="mode-label" title="Subtract from Selection (Alt)">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="12" height="12" fill="currentColor"/><rect x="12" y="12" width="8" height="8" fill="var(--bg-panel)" stroke="none"/></svg>
         </label>
+    </div>
+
+    <!-- Deselect — always visible when a document is open, regardless of tool -->
+    <div class="opt-group opt-group-always visible" id="deselectGroup">
         <div style="width:1px;height:16px;background:var(--border-color);margin:0 4px;"></div>
         <button id="clearBtn" class="btn" title="Deselect all (Ctrl+D)" style="font-size:11px;padding:3px 8px;">Deselect</button>
     </div>
@@ -267,6 +271,57 @@
         <button class="btn" id="tfCancelBtn" title="Cancel transform (Escape)" style="font-size:11px;padding:3px 8px;color:#aaa;">✕ Cancel</button>
     </div>
 
+    <!-- Crop Tool Options -->
+    <div class="opt-group" data-tools="crop">
+        <span style="font-size:10px;font-weight:700;color:#f59e0b;background:rgba(80,50,0,0.5);border:1px solid #78450a;padding:2px 7px;border-radius:2px;letter-spacing:.05em;">✂ CROP</span>
+    </div>
+    <div class="opt-group" data-tools="crop" style="gap:5px;">
+        <label style="font-size:11px;color:var(--text-dim);">W:</label>
+        <input type="number" id="cropW" min="1" max="16000" style="width:58px;background:#222;color:#eee;border:1px solid #444;padding:3px 6px;border-radius:3px;font-size:11px;">
+        <label style="font-size:11px;color:var(--text-dim);">H:</label>
+        <input type="number" id="cropH" min="1" max="16000" style="width:58px;background:#222;color:#eee;border:1px solid #444;padding:3px 6px;border-radius:3px;font-size:11px;">
+        <button id="cropSwapBtn" class="btn" title="Swap width and height" style="padding:3px 7px;font-size:13px;">⇄</button>
+        <button id="cropLockBtn" class="btn" title="Lock aspect ratio" style="padding:3px 7px;font-size:13px;" >⊞</button>
+    </div>
+    <div class="opt-group" data-tools="crop" style="gap:4px;margin-left:auto;border-right:none;">
+        <button id="cropApplyBtn" class="btn" style="font-size:11px;padding:3px 9px;background:#1e3a1e;color:#7ec87e;border-color:#2d5a2d;">✓ Apply</button>
+        <button id="cropCancelBtn" class="btn" style="font-size:11px;padding:3px 8px;color:#aaa;">✕ Cancel</button>
+    </div>
+
+    <!-- Cutout Tool Options -->
+    <div class="opt-group" data-tools="cutout">
+        <span style="font-size:10px;font-weight:700;color:#f59e0b;background:rgba(80,50,0,0.5);border:1px solid #78450a;padding:2px 7px;border-radius:2px;letter-spacing:.05em;">✂ CUTOUT</span>
+    </div>
+    <div class="opt-group" data-tools="cutout" style="border-right:none;">
+        <button id="cutoutApplyBtn" class="btn" style="background:#1e3a1e;color:#7ec87e;border:1px solid #2d5a2d;">✂ Cut to New Layer</button>
+    </div>
+
+    <!-- Paint Tool Options -->
+    <div class="opt-group" data-tools="paint">
+        <span style="font-size:10px;font-weight:700;color:#a78bfa;background:rgba(50,30,80,0.5);border:1px solid #6d4a9a;padding:2px 7px;border-radius:2px;letter-spacing:.05em;">🎨 PAINT FILL</span>
+    </div>
+    <div class="opt-group" data-tools="paint">
+        <label style="font-size:11px;color:var(--text-dim);">Color:</label>
+        <input type="color" id="paintColor" value="#ff0000" style="width:32px;height:24px;border:1px solid #444;border-radius:3px;background:#333;padding:2px;cursor:pointer;">
+    </div>
+    <div class="opt-group" data-tools="paint">
+        <label style="font-size:11px;color:var(--text-dim);">Opacity:</label>
+        <input type="range" id="paintOpacity" min="0" max="100" value="100" style="width:80px;">
+        <input type="number" id="paintOpacityVal" min="0" max="100" value="100" style="width:42px;background:#222;color:#eee;border:1px solid #444;padding:3px 5px;border-radius:3px;font-size:11px;">
+        <span style="font-size:11px;color:var(--text-dim);">%</span>
+    </div>
+    <div class="opt-group" data-tools="paint" style="border-right:none;">
+        <button id="paintApplyBtn" class="btn" style="background:#2a1e4a;color:#a78bfa;border:1px solid #6d4a9a;">🎨 Fill Selection</button>
+    </div>
+
+    <!-- Delete Tool Options -->
+    <div class="opt-group" data-tools="delete-sel">
+        <span style="font-size:10px;font-weight:700;color:#ef4444;background:rgba(80,20,20,0.5);border:1px solid #7a2020;padding:2px 7px;border-radius:2px;letter-spacing:.05em;">🗑 DELETE</span>
+    </div>
+    <div class="opt-group" data-tools="delete-sel" style="border-right:none;">
+        <button id="deleteSelApplyBtn" class="btn" style="background:#3a1e1e;color:#ef4444;border:1px solid #7a2020;">🗑 Delete Selected Pixels</button>
+    </div>
+
     <!-- BgRemove Specific -->
     <div class="opt-group" data-tools="bgrm">
         <span style="font-size:10px;font-weight:700;color:#7ec87e;background:#1e3a1e;border:1px solid #2d5a2d;padding:2px 6px;border-radius:2px;letter-spacing:.05em;">✂ BG REMOVE</span>
@@ -317,6 +372,16 @@
         <label for="tool-transform" class="tool-label" title="Free Transform (T) — rotate · scale · flip">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M3 3h7v7H3z"/><path d="M14 3h7v7h-7z"/><path d="M14 14h7v7h-7z"/>
+            </svg>
+        </label>
+
+        <!-- Crop tool -->
+        <input type="radio" name="tool" value="crop" id="tool-crop" class="tool-radio">
+        <label for="tool-crop" class="tool-label" title="Crop Tool (C) — drag handles to crop or expand canvas">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>
+            </svg>
+        </label>
                 <path d="M3 14h7v7H3z"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>
             </svg>
         </label>
@@ -361,6 +426,26 @@
         </label>
 
         <div style="width: 24px; height: 1px; background: var(--border-color); margin: 4px 0;"></div>
+
+        <div style="width:24px;height:1px;background:var(--border-color);margin:4px 0;"></div>
+
+        <!-- Cutout tool -->
+        <input type="radio" name="tool" value="cutout" id="tool-cutout" class="tool-radio">
+        <label for="tool-cutout" class="tool-label" title="Cutout — cut selection to new layer">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><line x1="20" y1="4" x2="8.12" y2="15.88"/><line x1="14.47" y1="14.48" x2="20" y2="20"/><line x1="8.12" y1="8.12" x2="12" y2="12"/></svg>
+        </label>
+
+        <!-- Paint tool -->
+        <input type="radio" name="tool" value="paint" id="tool-paint" class="tool-radio">
+        <label for="tool-paint" class="tool-label" title="Paint — fill selection with color on new layer">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19 11V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 2-4 2-4s2 2.4 2 4z"/><rect x="2" y="11" width="17" height="10" rx="2"/></svg>
+        </label>
+
+        <!-- Delete tool -->
+        <input type="radio" name="tool" value="delete-sel" id="tool-delete-sel" class="tool-radio">
+        <label for="tool-delete-sel" class="tool-label" title="Delete — erase selected pixels from active layer">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+        </label>
 
         <input type="radio" name="tool" value="bgrm" id="tool-bgrm" class="tool-radio">
         <label for="tool-bgrm" class="tool-label" title="Remove Background">

@@ -26,6 +26,7 @@
 
 import { layerStore } from './layers.js';
 import * as state from './state.js';
+import { appDocument } from './document.js';
 
 // ─── Lazy imports to break circular dependencies ──────────────────────────────
 // renderer and ui are imported lazily inside methods that need them.
@@ -194,6 +195,13 @@ class HistoryManager {
                          toolBefore: cmd.toolBefore, toolAfter: cmd.toolAfter };
             }
 
+            case 'crop': {
+                // Undo crop → restore all layers and canvas dimensions
+                _restoreCropState(cmd.before);
+                this._render();
+                return { kind: 'crop', before: cmd.before, after: cmd.after };
+            }
+
             default:
                 return null;
         }
@@ -290,12 +298,18 @@ class HistoryManager {
                          toolBefore: cmd.toolBefore, toolAfter: cmd.toolAfter };
             }
 
+            case 'crop': {
+                // Redo crop → restore after state
+                _restoreCropState(cmd.after);
+                this._render();
+                return { kind: 'crop', before: cmd.before, after: cmd.after };
+            }
+
             default:
                 return null;
         }
     }
 
-    // ─── Helpers ─────────────────────────────────────────────────────────────
     _render() {
         // Lazy import to avoid circular dependency at module load time.
         import('./renderer.js').then(m => m.requestRender());
@@ -415,6 +429,28 @@ function _insertLayerFromSnapshot(snapshot, index) {
     if (snapshot.offsetX !== undefined || snapshot.offsetY !== undefined) {
         layerStore.setLayerOffset(layer.id, snapshot.offsetX || 0, snapshot.offsetY || 0);
     }
+}
+
+// ─── Crop state restore (used by undo/redo crop) ──────────────────────────────
+function _restoreCropState(snapshot) {
+    const { layers, w, h } = snapshot;
+
+    // Resize canvases and update document model
+    const imgCanvas    = document.getElementById('imageCanvas');
+    const selectCanvas = document.getElementById('selectionCanvas');
+    if (imgCanvas)    { imgCanvas.width    = w; imgCanvas.height    = h; }
+    if (selectCanvas) { selectCanvas.width = w; selectCanvas.height = h; }
+    appDocument.setDimensions(w, h);
+    state.setCanvasDimensions(w, h);
+    state.setGlobalSelectionMask(new Uint8Array(w * h));
+
+    // Restore each layer's content and offset
+    layers.forEach(snap => {
+        const layer = layerStore.getLayerById(snap.id);
+        if (!layer) return;
+        layerStore.updateLayerContent(snap.id, _cloneContent(snap.content));
+        layerStore.setLayerOffset(snap.id, snap.offsetX || 0, snap.offsetY || 0);
+    });
 }
 
 // ─── Singleton ────────────────────────────────────────────────────────────────

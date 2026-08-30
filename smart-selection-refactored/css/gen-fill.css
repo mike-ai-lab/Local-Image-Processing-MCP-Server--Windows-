@@ -184,18 +184,16 @@
 /* ── Gen-fill canvas overlay ────────────────────────────────────────────────── */
 @keyframes gfOverlayFadeIn  { from { opacity: 0; } to   { opacity: 1; } }
 @keyframes gfOverlayFadeOut { from { opacity: 1; } to   { opacity: 0; } }
-@keyframes gfPulseRing {
-    0%   { transform: scale(0.92); opacity: 0.7; }
-    50%  { transform: scale(1.06); opacity: 1;   }
-    100% { transform: scale(0.92); opacity: 0.7; }
-}
 
+/* Lives inside canvasWorkspace, same intrinsic size as imageCanvas.
+   z-index keeps it above imageCanvas/selectionCanvas but below the UI panels. */
 #gfOverlayCanvas {
     position: absolute;
+    top: 0;
+    left: 0;
     pointer-events: none;
-    z-index: 55;
-    border-radius: 3px;
-    animation: gfOverlayFadeIn 0.25s ease forwards;
+    z-index: 12;
+    animation: gfOverlayFadeIn 0.28s ease forwards;
 }
 #gfOverlayCanvas.fade-out {
     animation: gfOverlayFadeOut 0.45s ease forwards;
@@ -213,4 +211,19 @@
     background: rgba(124,58,237,0.25);
     border-color: #7c3aed;
     color: #c4b5fd;
+}
+
+/* ── Crop tool overlay canvas ──────────────────────────────────────────────── */
+#cropOverlayCanvas {
+    position: absolute;
+    top: 0; left: 0;
+    pointer-events: none;
+    z-index: 15;
+}
+
+/* ── Crop options bar: lock button active state ────────────────────────────── */
+#cropLockBtn.active {
+    background: rgba(245,158,11,0.18);
+    border-color: #f59e0b;
+    color: #f59e0b;
 }

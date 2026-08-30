@@ -15,7 +15,7 @@
 
 import * as state from './state.js';
 import { dom, showPixelStats, showStatus, updateUndoRedoBtns, updateUIContext } from './ui.js';
-import { rebuildContoursFromGlobalMask, onMaskChange } from './selection.js';
+import { rebuildContoursFromGlobalMask, notifyMaskChange } from './selection.js';
 import { layerStore, LayerType } from './layers.js';
 import { render, requestRender, initRenderer } from './renderer.js';
 import { historyManager, _cloneContent } from './history.js';
@@ -209,7 +209,7 @@ export function resetSelectionOverlay() {
 
     showPixelStats('Selection cleared.');
     // Notify fill bar — selection gone, hide it
-    onMaskChange(state.globalSelectionMask, imgCanvas.width, imgCanvas.height);
+    notifyMaskChange();
 }
 
 // ─── Undo / Redo ──────────────────────────────────────────────────────────────
@@ -601,16 +601,18 @@ export function renderOverlay() {
             }
             selectCtx.putImageData(id, 0, 0);
         } else if (state.boundaryPixels.length > 0) {
-            const dashPeriod = 8;
+            // ── Marching ants — ImageData per-pixel, two passes ───────────────
+            const dashPeriod = 20;
             const offset = Math.floor(state.dashOffset) % dashPeriod;
-            const id = selectCtx.createImageData(W, H);
+            const id  = selectCtx.createImageData(W, H);
             const buf = id.data;
             for (let i = 0; i < state.boundaryPixels.length; i++) {
-                const fi = state.boundaryPixels[i];
-                const phase = (i + offset) % dashPeriod;
-                const v = phase < 4 ? 255 : 0;
-                const bi = fi * 4;
-                buf[bi] = v; buf[bi+1] = v; buf[bi+2] = v; buf[bi+3] = 255;
+                const bi    = state.boundaryPixels[i] * 4;
+                const black = ((i + offset) % dashPeriod) < 10;
+                buf[bi]   = black ? 0   : 255;
+                buf[bi+1] = black ? 0   : 255;
+                buf[bi+2] = black ? 0   : 255;
+                buf[bi+3] = 255;
             }
             selectCtx.putImageData(id, 0, 0);
         }
@@ -630,7 +632,7 @@ export function renderOverlay() {
             selectCtx.fillStyle   = 'rgba(0,150,255,0.1)';
         }
         selectCtx.lineWidth = 1.5; selectCtx.setLineDash([5, 3]);
-        selectCtx.lineDashOffset = -state.dashOffset * 2;
+        selectCtx.lineDashOffset = -(state.dashOffset % 8);
         selectCtx.fillRect(x, y, w, h); selectCtx.strokeRect(x, y, w, h);
         selectCtx.restore();
     }
@@ -831,7 +833,7 @@ export function renderOverlay() {
 export function startAnimationLoop() {
     function animate(ts) {
         if (!state.lastTimestamp) state.setLastTimestamp(ts);
-        state.setDashOffset((state.dashOffset + (ts - state.lastTimestamp) * 0.012) % 8);
+        state.setDashOffset((state.dashOffset + (ts - state.lastTimestamp) * 0.025) % 200);
         state.setLastTimestamp(ts);
         renderOverlay();
         requestAnimationFrame(animate);

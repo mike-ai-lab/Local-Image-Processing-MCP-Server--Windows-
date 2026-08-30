@@ -33,6 +33,10 @@ import {
     isDragging as isTransformDragging,
 } from './transform-tool.js';
 import { initGenFill, openGenFill, closeGenFill, isGenFillOpen } from './gen-fill.js';
+import { initCropTool, activateCrop, deactivateCrop, isCropActive,
+         cropTool_mousedown, cropTool_mousemove, cropTool_mouseup,
+         setCropZoomFitCallback, setCropZoomPanCallback } from './crop-tool.js';
+import { cutoutSelection, paintSelection, deleteSelection } from './selection-ops.js';
 
 // ─── Compare button state helper ──────────────────────────────────────────────
 // Called after every undo/redo so the Compare button reflects whether the
@@ -70,9 +74,42 @@ document.body.classList.add('no-document');
 // Init generative fill bar
 initGenFill();
 
+// Init crop tool
+initCropTool();
+setCropZoomFitCallback(zoomFit);
+setCropZoomPanCallback(() => ({
+    zoom:    state.zoom,
+    panX:    state.panX,
+    panY:    state.panY,
+}));
+
 // Wire the Gen Fill toggle button in the options bar
 document.getElementById('gfToggleBtn')?.addEventListener('click', () => {
     if (isGenFillOpen()) { closeGenFill(); } else { openGenFill(); }
+});
+
+// ─── Cutout / Paint / Delete handlers ────────────────────────────────────────
+document.getElementById('cutoutApplyBtn')?.addEventListener('click', () => {
+    const err = cutoutSelection();
+    if (err) showStatus('Cutout: ' + err);
+    else showStatus('Cutout applied — selected pixels moved to new layer.');
+    updateUndoRedoBtns();
+});
+
+document.getElementById('paintApplyBtn')?.addEventListener('click', () => {
+    const color   = document.getElementById('paintColor')?.value || '#ff0000';
+    const opacity = (parseInt(document.getElementById('paintOpacityVal')?.value ?? 100, 10)) / 100;
+    const err = paintSelection(color, opacity);
+    if (err) showStatus('Paint Fill: ' + err);
+    else showStatus('Paint fill applied on new layer.');
+    updateUndoRedoBtns();
+});
+
+document.getElementById('deleteSelApplyBtn')?.addEventListener('click', () => {
+    const err = deleteSelection();
+    if (err) showStatus('Delete: ' + err);
+    else showStatus('Selected pixels deleted from active layer.');
+    updateUndoRedoBtns();
 });
 
 // ─── New Document Dialog ──────────────────────────────────────────────────────
@@ -259,6 +296,15 @@ document.querySelectorAll('input[name="tool"]').forEach(radio => {
 
         state.setCurrentTool(e.target.value);
 
+        // Deactivate crop when switching away
+        if (isCropActive() && e.target.value !== 'crop') {
+            deactivateCrop(true);
+        }
+
+        if (e.target.value === 'crop') {
+            activateCrop();
+        }
+
         if (e.target.value === 'transform') {
             transformTool_activate();
         }
@@ -421,6 +467,22 @@ window.addEventListener('keydown', e => {
         }
     }
 
+    // Crop tool: Enter = apply, Escape = cancel
+    if (state.currentTool === 'crop') {
+        if (e.key === 'Enter') {
+            e.preventDefault();
+            deactivateCrop(true);
+            const wandRadio = document.getElementById('tool-wand');
+            if (wandRadio) { wandRadio.checked = true; wandRadio.dispatchEvent(new Event('change', { bubbles: true })); }
+        }
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            deactivateCrop(false);
+            const wandRadio = document.getElementById('tool-wand');
+            if (wandRadio) { wandRadio.checked = true; wandRadio.dispatchEvent(new Event('change', { bubbles: true })); }
+        }
+    }
+
     // Tool shortcuts (only when a document is open, no modifier keys)
     if (state.documentOpen && !e.ctrlKey && !e.metaKey && !e.altKey) {
         if (e.key === 'v' || e.key === 'V') {
@@ -435,6 +497,17 @@ window.addEventListener('keydown', e => {
             if (tfRadio && !tfRadio.checked) {
                 tfRadio.checked = true;
                 tfRadio.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+        }
+        if (e.key === 'c' || e.key === 'C') {
+            // Only activate crop if not typing in an input
+            const tag = document.activeElement?.tagName;
+            if (tag !== 'INPUT' && tag !== 'TEXTAREA') {
+                const cropRadio = document.getElementById('tool-crop');
+                if (cropRadio && !cropRadio.checked) {
+                    cropRadio.checked = true;
+                    cropRadio.dispatchEvent(new Event('change', { bubbles: true }));
+                }
             }
         }
     }
@@ -525,6 +598,12 @@ imgCanvas.addEventListener('mousedown', e => {
         return;
     }
 
+    // ── Crop tool ─────────────────────────────────────────────────────────────
+    if (state.currentTool === 'crop') {
+        cropTool_mousedown(clientToCanvas(e.clientX, e.clientY));
+        return;
+    }
+
     const pos = clientToCanvas(e.clientX, e.clientY);
     state.setDragStart(pos);
     state.setDragEnd({ ...pos });
@@ -594,6 +673,12 @@ imgCanvas.addEventListener('mousemove', e => {
         return;
     }
 
+    // ── Crop tool ─────────────────────────────────────────────────────────────
+    if (state.currentTool === 'crop') {
+        cropTool_mousemove(clientToCanvas(e.clientX, e.clientY), imgCanvas);
+        return;
+    }
+
     if (state.currentTool === 'ai') {
         if (e.shiftKey)    imgCanvas.title = 'Foreground hint (Shift+drag)';
         else if (e.altKey) imgCanvas.title = 'Background hint (Alt+drag)';
@@ -646,7 +731,11 @@ imgCanvas.addEventListener('mouseup', e => {
         return;
     }
 
-    if (!state.isDragging) return;
+    // ── Crop tool ─────────────────────────────────────────────────────────────
+    if (state.currentTool === 'crop') {
+        cropTool_mouseup();
+        return;
+    }
     state.setIsDragging(false);
 
     const pos = clientToCanvas(e.clientX, e.clientY);
@@ -748,6 +837,18 @@ document.getElementById('tfCancelBtn').addEventListener('click', () => {
     transformTool_cancel();
     const moveRadio = document.getElementById('tool-move');
     if (moveRadio) { moveRadio.checked = true; moveRadio.dispatchEvent(new Event('change', { bubbles: true })); }
+});
+
+// ─── Crop tool buttons ────────────────────────────────────────────────────────
+document.getElementById('cropApplyBtn').addEventListener('click', () => {
+    deactivateCrop(true);
+    const wandRadio = document.getElementById('tool-wand');
+    if (wandRadio) { wandRadio.checked = true; wandRadio.dispatchEvent(new Event('change', { bubbles: true })); }
+});
+document.getElementById('cropCancelBtn').addEventListener('click', () => {
+    deactivateCrop(false);
+    const wandRadio = document.getElementById('tool-wand');
+    if (wandRadio) { wandRadio.checked = true; wandRadio.dispatchEvent(new Event('change', { bubbles: true })); }
 });
 
 // ─── Compare / Original toggle ────────────────────────────────────────────────

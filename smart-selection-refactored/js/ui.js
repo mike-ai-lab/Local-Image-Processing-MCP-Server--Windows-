@@ -47,7 +47,11 @@ const STATUS_HINTS = {
     marquee:        'Drag a rectangle around any object to auto-select its region.',
     smart:          'Drag a rectangle around an object — Smart Object uses color clustering to isolate it.',
     ai:             'Click the subject to seed AI selection. Then Shift+drag to add FG hints, Alt+drag for BG hints.',
-    bgrm:           'Load an image, then click ▶ Remove BG. Use Export to download the result.'
+    bgrm:           'Load an image, then click ▶ Remove BG. Use Export to download the result.',
+    crop:           'Drag the handles to crop or expand the canvas. Enter to apply, Escape to cancel.',
+    cutout:         'Make a selection, then click "Cut to New Layer" to extract the pixels.',
+    paint:          'Make a selection, pick a color, then click "Fill Selection" to paint it on a new layer.',
+    'delete-sel':   'Make a selection, then click "Delete Selected Pixels" to erase them from the active layer.',
 };
 
 // ─── Tool display names (shown in options bar badge) ──────────────────────────
@@ -60,6 +64,10 @@ const TOOL_NAMES = {
     smart:          '✦ Smart Object',
     ai:             '✦ AI Select',
     bgrm:           '✂ BG Remove',
+    crop:           '✂ Crop',
+    cutout:         '✂ Cutout',
+    paint:          '🎨 Paint Fill',
+    'delete-sel':   '🗑 Delete',
 };
 
 // ─── Tool/mode UI context update ──────────────────────────────────────────────
@@ -120,11 +128,12 @@ export function updateUIContext(tool) {
         return;
     }
 
-    // Clear transform body class for all other tools
+    // Clear move/transform body classes for all non-move/transform tools
+    document.body.classList.remove('tool-move');
     document.body.classList.remove('tool-transform');
 
     dom.optGroups().forEach(group => {
-        const tools = group.dataset.tools.split(',');
+        const tools = group.dataset.tools ? group.dataset.tools.split(',') : [];
         group.classList.toggle('visible', tools.includes(tool));
     });
 
@@ -133,9 +142,10 @@ export function updateUIContext(tool) {
         badge.textContent = TOOL_NAMES[tool] || tool;
         const isBgrm = tool === 'bgrm';
         const isAi   = tool === 'ai';
-        badge.style.color       = isBgrm ? '#7ec87e' : isAi ? '#7ec87e' : 'var(--text-dim)';
-        badge.style.background  = isBgrm || isAi ? 'rgba(30,58,30,0.6)' : 'rgba(255,255,255,0.06)';
-        badge.style.borderColor = isBgrm || isAi ? '#2d5a2d' : 'var(--border-color)';
+        const isCrop = tool === 'crop';
+        badge.style.color       = isBgrm || isAi ? '#7ec87e' : isCrop ? '#f59e0b' : 'var(--text-dim)';
+        badge.style.background  = isBgrm || isAi ? 'rgba(30,58,30,0.6)' : isCrop ? 'rgba(80,50,0,0.5)' : 'rgba(255,255,255,0.06)';
+        badge.style.borderColor = isBgrm || isAi ? '#2d5a2d' : isCrop ? '#78450a' : 'var(--border-color)';
     }
 
     if (tool === 'ai') {
@@ -204,6 +214,14 @@ export function wireInputSync() {
     dom.brushSizeInput().addEventListener('input', e => { dom.brushSize().value = e.target.value; });
     dom.aiSensitivity().addEventListener('input', e => { dom.aiSensitivityVal().value = e.target.value; });
     dom.aiSensitivityVal().addEventListener('input', e => { dom.aiSensitivity().value = e.target.value; });
+
+    // Paint opacity sync
+    const paintOpacityRange = document.getElementById('paintOpacity');
+    const paintOpacityVal   = document.getElementById('paintOpacityVal');
+    if (paintOpacityRange && paintOpacityVal) {
+        paintOpacityRange.addEventListener('input', e => { paintOpacityVal.value = e.target.value; });
+        paintOpacityVal.addEventListener('input',   e => { paintOpacityRange.value = e.target.value; });
+    }
 }
 
 // ─── Custom confirm dialog ────────────────────────────────────────────────────

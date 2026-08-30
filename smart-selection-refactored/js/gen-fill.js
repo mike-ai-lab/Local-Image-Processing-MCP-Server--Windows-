@@ -28,115 +28,129 @@ let _dock       = null;
 let _container  = null;
 
 // ─── Canvas overlay animation ─────────────────────────────────────────────────
+// The overlay canvas is the same intrinsic size as imageCanvas and lives inside
+// the canvasWorkspace element (which receives the zoom/pan CSS transform).
+// This makes it naturally adaptive to any zoom level and works for irregular
+// magic-wand style selections — we draw only over selected pixels.
 let _overlayCanvas = null;
 let _overlayRAF    = null;
 
-function _getSelectionRect() {
-    const mask = state.globalSelectionMask;
-    const docW = state.canvasWidth, docH = state.canvasHeight;
-    if (!mask || !docW || !docH) return null;
-    const bbox = _bbox(mask, docW, docH);
-    if (!bbox) return null;
-
-    const imgCanvas = document.getElementById('imageCanvas');
-    if (!imgCanvas || !_container) return null;
-
-    const cr  = _container.getBoundingClientRect();
-    const cvr = imgCanvas.getBoundingClientRect();
-    const sx  = cvr.width  / docW;
-    const sy  = cvr.height / docH;
-
-    return {
-        left:   Math.round(cvr.left - cr.left + bbox.x1 * sx),
-        top:    Math.round(cvr.top  - cr.top  + bbox.y1 * sy),
-        width:  Math.round((bbox.x2 - bbox.x1) * sx),
-        height: Math.round((bbox.y2 - bbox.y1) * sy),
-    };
-}
-
 function _startOverlay() {
     _stopOverlay();
-    const rect = _getSelectionRect();
-    if (!rect || rect.width < 4 || rect.height < 4) return;
+    const mask = state.globalSelectionMask;
+    const docW = state.canvasWidth, docH = state.canvasHeight;
+    if (!mask || !docW || !docH) return;
+    if (!mask.some(v => v > 0)) return;
 
+    const imgCanvas = document.getElementById('imageCanvas');
+    if (!imgCanvas) return;
+
+    // Create overlay canvas at the same intrinsic size as imageCanvas,
+    // positioned on top of it inside canvasWorkspace (zoom-aware).
+    const workspace = imgCanvas.parentElement;
     const cv = document.createElement('canvas');
-    cv.id = 'gfOverlayCanvas';
-    cv.width  = rect.width;
-    cv.height = rect.height;
-    cv.style.left = rect.left + 'px';
-    cv.style.top  = rect.top  + 'px';
-    _container.appendChild(cv);
+    cv.id     = 'gfOverlayCanvas';
+    cv.width  = docW;
+    cv.height = docH;
+    workspace.appendChild(cv);
     _overlayCanvas = cv;
 
-    const ctx   = cv.getContext('2d');
-    const W = cv.width, H = cv.height;
+    const ctx = cv.getContext('2d');
+    const W = docW, H = docH;
     const startTime = performance.now();
 
-    // Particle pool
-    const PARTICLES = 55;
+    // Build a clipping path from the selection mask so effect only appears on selected pixels
+    function _applyMaskClip(ctx2d) {
+        ctx2d.beginPath();
+        // Walk the mask and build a rough path — for performance, scan row spans
+        for (let y = 0; y < H; y++) {
+            let inSpan = false, spanX = 0;
+            for (let x = 0; x <= W; x++) {
+                const on = x < W && mask[y * W + x] > 0;
+                if (on && !inSpan) { inSpan = true; spanX = x; }
+                else if (!on && inSpan) {
+                    inSpan = false;
+                    ctx2d.rect(spanX, y, x - spanX, 1);
+                }
+            }
+        }
+        ctx2d.clip();
+    }
+
+    // Particle pool — seeded inside the bbox of the mask
+    const bbox = _bbox(mask, W, H);
+    const bx = bbox ? bbox.x1 : 0, by = bbox ? bbox.y1 : 0;
+    const bw2 = bbox ? (bbox.x2 - bbox.x1) : W;
+    const bh2 = bbox ? (bbox.y2 - bbox.y1) : H;
+    const PARTICLES = 65;
     const pts = Array.from({ length: PARTICLES }, () => ({
-        x: Math.random() * W,
-        y: Math.random() * H,
-        vx: (Math.random() - 0.5) * 0.6,
-        vy: (Math.random() - 0.5) * 0.6,
-        r: 1.2 + Math.random() * 2.2,
-        a: Math.random(),
+        x: bx + Math.random() * bw2,
+        y: by + Math.random() * bh2,
+        vx: (Math.random() - 0.5) * 0.7,
+        vy: (Math.random() - 0.5) * 0.7,
+        r:  1.4 + Math.random() * 2.6,
         phase: Math.random() * Math.PI * 2,
-        speed: 0.018 + Math.random() * 0.022,
+        speed: 0.016 + Math.random() * 0.024,
     }));
 
     function draw(now) {
         const t  = (now - startTime) / 1000;
-        const bw = Math.min(1, t / 0.25); // fade-in border alpha
+        const bwAlpha = Math.min(1, t / 0.3);
 
         ctx.clearRect(0, 0, W, H);
+        ctx.save();
+        _applyMaskClip(ctx);
 
-        // ── Base tint ──
-        const grad = ctx.createLinearGradient(0, 0, W, H);
-        grad.addColorStop(0,   `rgba(90, 40, 160, ${0.28 * bw})`);
-        grad.addColorStop(0.5, `rgba(60, 20, 120, ${0.18 * bw})`);
-        grad.addColorStop(1,   `rgba(110, 50, 200, ${0.28 * bw})`);
+        // ── Base tint over mask ──
+        const grad = ctx.createLinearGradient(bx, by, bx + bw2, by + bh2);
+        grad.addColorStop(0,   `rgba(90,40,160,${0.30 * bwAlpha})`);
+        grad.addColorStop(0.5, `rgba(55,15,115,${0.20 * bwAlpha})`);
+        grad.addColorStop(1,   `rgba(110,50,200,${0.30 * bwAlpha})`);
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, W, H);
 
-        // ── Animated shimmer sweep ──
-        const shimX = ((t * 0.35) % 1.6 - 0.3) * W;
-        const shim = ctx.createLinearGradient(shimX - W * 0.35, 0, shimX + W * 0.35, H * 0.3);
+        // ── Diagonal shimmer sweep ──
+        const shimX = ((t * 0.32) % 1.7 - 0.35) * W;
+        const shim  = ctx.createLinearGradient(shimX - W * 0.3, by, shimX + W * 0.3, by + bh2 * 0.4);
         shim.addColorStop(0,   'rgba(180,120,255,0)');
-        shim.addColorStop(0.4, `rgba(180,120,255,${0.22 * bw})`);
-        shim.addColorStop(0.6, `rgba(220,180,255,${0.32 * bw})`);
+        shim.addColorStop(0.4, `rgba(180,120,255,${0.22 * bwAlpha})`);
+        shim.addColorStop(0.6, `rgba(220,180,255,${0.34 * bwAlpha})`);
         shim.addColorStop(1,   'rgba(180,120,255,0)');
         ctx.fillStyle = shim;
         ctx.fillRect(0, 0, W, H);
 
-        // ── Particles ──
+        // ── Particles (bounce within bbox) ──
         for (const p of pts) {
             p.x += p.vx; p.y += p.vy;
-            if (p.x < 0) p.x = W; if (p.x > W) p.x = 0;
-            if (p.y < 0) p.y = H; if (p.y > H) p.y = 0;
-            const alpha = (0.45 + 0.55 * Math.sin(p.phase + t * p.speed * Math.PI * 2)) * bw;
+            if (p.x < bx)        { p.x = bx;        p.vx = Math.abs(p.vx); }
+            if (p.x > bx + bw2)  { p.x = bx + bw2;  p.vx = -Math.abs(p.vx); }
+            if (p.y < by)        { p.y = by;        p.vy = Math.abs(p.vy); }
+            if (p.y > by + bh2)  { p.y = by + bh2;  p.vy = -Math.abs(p.vy); }
+            const alpha = (0.4 + 0.6 * Math.sin(p.phase + t * p.speed * Math.PI * 2)) * bwAlpha;
             ctx.beginPath();
             ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-            ctx.fillStyle = `rgba(200,160,255,${alpha * 0.8})`;
+            ctx.fillStyle = `rgba(200,155,255,${alpha * 0.85})`;
             ctx.fill();
         }
 
-        // ── Pulsing border ──
-        const pulse = 0.55 + 0.45 * Math.sin(t * Math.PI * 1.6);
-        ctx.strokeStyle = `rgba(167,108,255,${pulse * bw})`;
-        ctx.lineWidth   = 1.5;
-        ctx.strokeRect(0.75, 0.75, W - 1.5, H - 1.5);
+        ctx.restore(); // un-clip
 
-        // ── Corner sparks ──
-        const cs = 8 + 4 * Math.sin(t * Math.PI * 2.2);
-        const corners = [[0,0],[W,0],[W,H],[0,H]];
-        ctx.lineWidth = 1.5;
-        for (const [cx, cy] of corners) {
-            const sg = ctx.createRadialGradient(cx, cy, 0, cx, cy, cs * 1.6);
-            sg.addColorStop(0,   `rgba(220,180,255,${0.7 * bw})`);
-            sg.addColorStop(1,   'rgba(220,180,255,0)');
-            ctx.fillStyle = sg;
-            ctx.beginPath(); ctx.arc(cx, cy, cs * 1.6, 0, Math.PI * 2); ctx.fill();
+        // ── Pulsing border drawn around bbox (no clip needed) ──
+        if (bbox) {
+            const pulse = 0.5 + 0.5 * Math.sin(t * Math.PI * 1.7);
+            ctx.strokeStyle = `rgba(167,108,255,${pulse * bwAlpha})`;
+            ctx.lineWidth   = Math.max(1, 1.5);
+            ctx.strokeRect(bbox.x1 + 0.5, bbox.y1 + 0.5, bbox.x2 - bbox.x1 - 1, bbox.y2 - bbox.y1 - 1);
+
+            // Corner sparks
+            const cs = 10 + 5 * Math.sin(t * Math.PI * 2.1);
+            for (const [cx, cy] of [[bbox.x1, bbox.y1],[bbox.x2, bbox.y1],[bbox.x2, bbox.y2],[bbox.x1, bbox.y2]]) {
+                const sg = ctx.createRadialGradient(cx, cy, 0, cx, cy, cs);
+                sg.addColorStop(0,   `rgba(220,175,255,${0.65 * bwAlpha})`);
+                sg.addColorStop(1,   'rgba(220,175,255,0)');
+                ctx.fillStyle = sg;
+                ctx.beginPath(); ctx.arc(cx, cy, cs, 0, Math.PI * 2); ctx.fill();
+            }
         }
 
         _overlayRAF = requestAnimationFrame(draw);
@@ -151,7 +165,7 @@ function _stopOverlay(fadeOut = false) {
         if (fadeOut) {
             _overlayCanvas.classList.add('fade-out');
             const el = _overlayCanvas;
-            setTimeout(() => el.remove(), 460);
+            setTimeout(() => el.remove(), 500);
         } else {
             _overlayCanvas.remove();
         }
@@ -394,8 +408,8 @@ async function _run() {
         const lw = layer.content.width, lh = layer.content.height;
 
         if (_MOCK) {
-            // ── Mockup: simulate a 3-second generation delay ──────────────────
-            await new Promise(r => setTimeout(r, 3000));
+            // ── Mockup: simulate a 5.5-second generation delay ──────────────────
+            await new Promise(r => setTimeout(r, 5500));
 
             // Create a plausible-looking tinted result layer
             const rc   = Object.assign(document.createElement('canvas'), { width: lw, height: lh });
