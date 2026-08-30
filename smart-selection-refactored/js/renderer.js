@@ -59,13 +59,14 @@ export function initRenderer(imgCanvas) {
         if (type === 'layerContentUpdated' && id) {
             const entry = _cache.get(id);
             if (entry) entry.dirty = true;
+            _invalidateThumb(id);
             _compositeDirty = true;
         }
         if (type === 'reset') {
             _cache.clear();
+            _thumbCache.clear();
             _compositeDirty = true;
         }
-        // Property changes (opacity, visibility, blendMode) only need composite redo
         if (type === 'layerUpdated' || type === 'layerAdded' || type === 'layerRemoved'
                 || type === 'layerReordered' || type === 'activeLayer') {
             _compositeDirty = true;
@@ -141,6 +142,78 @@ export function invalidateLayer(layerId) {
     const entry = _cache.get(layerId);
     if (entry) entry.dirty = true;
     _compositeDirty = true;
+}
+
+// ─── Thumbnail generation ─────────────────────────────────────────────────────
+const _thumbCache = new Map();
+
+/**
+ * Returns a 48×48 dataURL thumbnail for a layer. Lazy — only rebuilt when
+ * the layer surface has been marked dirty. Returns null for empty layers.
+ */
+export function getLayerThumbnail(layerId) {
+    const layer = appDocument.getLayerById(layerId);
+    if (!layer || layer.content.type === 'empty' || !layer.content.imageData) return null;
+
+    const cached      = _thumbCache.get(layerId);
+    const surfEntry   = _cache.get(layerId);
+    const needsRebuild = !cached || (surfEntry?.dirty);
+
+    if (needsRebuild) _buildThumbnail(layer);
+    return _thumbCache.get(layerId)?.dataURL ?? null;
+}
+
+function _buildThumbnail(layer) {
+    const { width, height } = layer.content;
+    const SIZE = 48;
+
+    let thumb;
+    if (typeof OffscreenCanvas !== 'undefined') {
+        thumb = new OffscreenCanvas(SIZE, SIZE);
+    } else {
+        thumb = document.createElement('canvas');
+        thumb.width  = SIZE;
+        thumb.height = SIZE;
+    }
+    const ctx = thumb.getContext('2d');
+
+    // Checkerboard background (transparency indicator)
+    const cell = 6;
+    for (let y = 0; y < SIZE; y += cell) {
+        for (let x = 0; x < SIZE; x += cell) {
+            ctx.fillStyle = ((x / cell + y / cell) % 2 === 0) ? '#555' : '#333';
+            ctx.fillRect(x, y, cell, cell);
+        }
+    }
+
+    // Scale layer surface to fit
+    const ratio = Math.min(SIZE / width, SIZE / height);
+    const dw    = Math.round(width  * ratio);
+    const dh    = Math.round(height * ratio);
+    const dx    = Math.round((SIZE - dw) / 2);
+    const dy    = Math.round((SIZE - dh) / 2);
+
+    const surface = _getLayerSurface(layer);
+    if (surface) ctx.drawImage(surface, dx, dy, dw, dh);
+
+    // OffscreenCanvas.toDataURL is not available — use HTMLCanvasElement fallback
+    let dataURL;
+    if (thumb instanceof OffscreenCanvas) {
+        const fb = document.createElement('canvas');
+        fb.width = SIZE; fb.height = SIZE;
+        fb.getContext('2d').drawImage(thumb, 0, 0);
+        dataURL = fb.toDataURL('image/png');
+    } else {
+        dataURL = thumb.toDataURL('image/png');
+    }
+
+    _thumbCache.set(layer.id, { dataURL, dirty: false });
+}
+
+// Mark thumbnail dirty when layer content changes (called by onChange handler)
+function _invalidateThumb(layerId) {
+    const t = _thumbCache.get(layerId);
+    if (t) t.dirty = true;
 }
 
 // ─── Private: get or build the offscreen surface for a layer ─────────────────

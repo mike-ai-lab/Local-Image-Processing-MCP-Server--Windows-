@@ -19,6 +19,7 @@ import { checkBackendStatus, runBgRemove, exportResult, exportCanvas, drawResult
 import { layerStore } from './layers.js';
 import { requestRender } from './renderer.js';
 import { historyManager } from './history.js';
+import { initLayersPanel, repaint as repaintLayers } from './layers-panel.js';
 
 // ─── Compare button state helper ──────────────────────────────────────────────
 // Called after every undo/redo so the Compare button reflects whether the
@@ -47,6 +48,7 @@ state.setGlobalSelectionMask(new Uint8Array(900 * 550));
 updateUIContext(state.currentTool);
 updateUndoRedoBtns();
 startAnimationLoop();
+initLayersPanel();
 
 // ─── Tool radio changes ───────────────────────────────────────────────────────
 document.querySelectorAll('input[name="tool"]').forEach(radio => {

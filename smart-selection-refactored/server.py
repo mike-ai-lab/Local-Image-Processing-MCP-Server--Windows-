@@ -35,18 +35,23 @@ if _has_cors:
 # ─────────────────────────────────────────────────────────────────────────────
 # Static files — serve the app itself
 # ─────────────────────────────────────────────────────────────────────────────
+@app.after_request
+def no_cache(resp):
+    """Send no-cache headers on every response so the browser always fetches
+    fresh JS modules, CSS, and HTML. This prevents the ES module cache from
+    serving stale code after updates."""
+    resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+    resp.headers['Pragma']        = 'no-cache'
+    resp.headers['Expires']       = '0'
+    return resp
+
 @app.route("/")
 def index():
     return send_from_directory(BASE, "index.html")
 
 @app.route("/<path:filename>")
 def static_files(filename):
-    resp = send_from_directory(BASE, filename)
-    # Disable caching for JS and CSS so the browser always loads fresh code
-    if filename.endswith(('.js', '.css', '.html')):
-        resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
-        resp.headers['Pragma'] = 'no-cache'
-    return resp
+    return send_from_directory(BASE, filename)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Health

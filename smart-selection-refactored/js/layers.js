@@ -46,10 +46,11 @@ export const layerStore = {
     },
 
     /**
-     * Create an empty transparent layer.
+     * Create an empty transparent layer with a unique auto-incremented name.
      */
-    createEmptyLayer(name = 'New Layer') {
-        return this.createLayer({ name, type: LayerType.EMPTY });
+    createEmptyLayer(name) {
+        const finalName = name || _uniqueLayerName(doc.layers);
+        return this.createLayer({ name: finalName, type: LayerType.EMPTY });
     },
 
     // ─── Delete ───────────────────────────────────────────────────────────────
@@ -174,3 +175,15 @@ export const layerStore = {
     get width()  { return doc.width; },
     get height() { return doc.height; },
 };
+
+// ─── Unique layer name generator ──────────────────────────────────────────────
+// Scans existing layer names for "New Layer N" pattern and returns the next
+// available name. Never returns a name already in use.
+function _uniqueLayerName(layers) {
+    const base    = 'New Layer';
+    const used    = new Set(layers.map(l => l.name));
+    if (!used.has(base)) return base;
+    let n = 1;
+    while (used.has(`${base} ${n}`)) n++;
+    return `${base} ${n}`;
+}

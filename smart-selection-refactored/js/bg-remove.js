@@ -10,7 +10,7 @@
  *   - No direct imageCanvas writes anywhere in this file.
  */
 
-import { dom, showStatus, showPixelStats } from './ui.js';
+import { dom, showStatus, showPixelStats, showConfirm } from './ui.js';
 import { setOriginalImageData, getOriginalImageData } from './canvas.js';
 import { layerStore, LayerType } from './layers.js';
 import { historyManager, _cloneContent } from './history.js';
@@ -65,21 +65,33 @@ export async function checkBackendStatus() {
 
 // ─── Run background removal ───────────────────────────────────────────────────
 export async function runBgRemove({ modelId, onProgress, onDone, onError }) {
-    // ── Source: active raster layer ImageData (Phase 2B) ─────────────────────
-    // We never read imgCanvas directly. The active layer is the authoritative
-    // pixel source. If no raster layer exists, fall back to imgCanvas.
+    // ── Lock check — prompt to unlock before processing ───────────────────────
     const activeLayer = layerStore.getActiveLayer();
-    const hasRasterLayer = activeLayer?.content?.type === 'raster' && activeLayer.content.imageData;
+    if (activeLayer?.locked) {
+        const unlock = await showConfirm({
+            title:    `Unlock "${activeLayer.name}" to edit it`,
+            message:  'This layer is locked. Unlock it to run Background Removal.',
+            okLabel:  'Unlock & Continue',
+            okDanger: false,
+        });
+        if (!unlock) return;   // user cancelled
+        // Unlock the layer and push to history so it's undoable
+        layerStore.toggleLock(activeLayer.id);
+        historyManager.push({ kind: 'layerProperty', layerId: activeLayer.id, prop: 'locked', before: true, after: false });
+        showStatus(`"${activeLayer.name}" unlocked.`);
+    }
+
+    // ── Source: active raster layer ImageData (Phase 2B) ─────────────────────
+    // Re-read activeLayer after potential unlock above
+    const currentLayer   = layerStore.getActiveLayer();
+    const hasRasterLayer = currentLayer?.content?.type === 'raster' && currentLayer.content.imageData;
 
     // Store original layer content for Compare — captured once before any result
     // layer exists. Source is the active raster layer, not imgCanvas.
     if (!getOriginalImageData()) {
         if (hasRasterLayer) {
-            // Store a reference to the active layer's ImageData for Compare.
-            // This is the original content before BG Remove.
-            setOriginalImageData(activeLayer.content.imageData);
+            setOriginalImageData(currentLayer.content.imageData);
         } else {
-            // Fallback: read composite from imgCanvas
             const imgCanvas = dom.imageCanvas();
             setOriginalImageData(
                 imgCanvas.getContext('2d', { willReadFrequently: true })
@@ -89,10 +101,9 @@ export async function runBgRemove({ modelId, onProgress, onDone, onError }) {
     }
 
     // Convert the active layer's ImageData to a blob for the backend.
-    // If no raster layer, fall back to imgCanvas blob.
     let sourceBlob;
     if (hasRasterLayer) {
-        const { imageData, width, height } = activeLayer.content;
+        const { imageData, width, height } = currentLayer.content;
         const tmp    = document.createElement('canvas');
         tmp.width    = width;
         tmp.height   = height;

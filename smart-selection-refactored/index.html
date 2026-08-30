@@ -4,8 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Selection Studio Workspace</title>
-    <link rel="stylesheet" href="./css/styles.css?v=2B1">
+    <link rel="stylesheet" href="./css/styles.css?v=2C6">
     <style>
+        /* ── Version stamp (inline in logo) ── */
         /* ── Version stamp (inline in logo) ── */
         /* ── Drag-and-drop overlay ── */
         #dropOverlay {
@@ -51,7 +52,7 @@
 <!-- ─── Top Header ─────────────────────────────────────────────────────── -->
 <header class="ps-header">
     <div class="ps-header-left">
-        <div class="ps-logo">Selection Studio <span style="font-size:9px;font-weight:400;color:var(--text-dim);letter-spacing:.03em;font-family:monospace;">v2B.1</span></div>
+        <div class="ps-logo">Selection Studio <span style="font-size:9px;font-weight:400;color:var(--text-dim);letter-spacing:.03em;font-family:monospace;">v2C.10</span></div>
         <div class="ps-global-actions">
             <label for="imageLoader" class="btn btn-primary" title="Upload Image" style="margin-right: 8px; padding: 4px 8px;">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -303,6 +304,43 @@
             <span class="hint-text" id="statusText">Click on the image to select color regions using Magic Wand.</span>
         </footer>
     </main>
+
+    <!-- ─── Layers Sidebar (right panel) ─────────────────────────────────── -->
+    <aside class="ps-layers-sidebar" id="layersSidebar">
+        <button class="layers-toggle-tab" id="layersToggleTab" title="Show Layers panel">
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+
+        <div class="layers-header">
+            <span class="layers-header-title">Layers</span>
+            <button class="layers-collapse-btn" id="layersCollapseBtn" title="Collapse panel">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+        </div>
+
+        <!-- Opacity — always visible, always applies to active layer -->
+        <div class="layers-opacity-bar">
+            <label for="layerOpacitySlider">Opacity</label>
+            <input type="range" id="layerOpacitySlider" min="0" max="100" value="100">
+            <span class="layers-opacity-pct" id="layerOpacityPct">100%</span>
+        </div>
+
+        <!-- Layer list -->
+        <div class="layers-list" id="layersList"></div>
+
+        <!-- Footer icon actions -->
+        <div class="layers-footer">
+            <button class="layers-footer-btn" id="layerAddBtn" title="New empty layer">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <button class="layers-footer-btn" id="layerDuplicateBtn" title="Duplicate active layer">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            </button>
+            <button class="layers-footer-btn danger" id="layerDeleteBtn" title="Delete active layer">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+            </button>
+        </div>
+    </aside>
 </div>
 
 <!-- ─── Custom Confirm Dialog ─────────────────────────────────────────── -->
@@ -320,6 +358,6 @@
     </div>
 </div>
 
-<script type="module" src="./js/app.js?v=2B1"></script>
+<script type="module" src="./js/app.js?v=2C10"></script>
 </body>
 </html>

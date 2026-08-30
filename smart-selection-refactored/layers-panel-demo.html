@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Photoshop Layers Panel Demo</title>
+<style>
+  :root {
+    --bg-dark: #282828;
+    --bg-panel: #535353;
+    --bg-item: #383838;
+    --bg-hover: #444444;
+    --bg-active: #1473e6;
+    --border-color: #1e1e1e;
+    --text-color: #f0f0f0;
+    --text-muted: #b0b0b0;
+  }
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+  }
+
+  body {
+    background-color: var(--bg-dark);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 12px;
+    color: var(--text-color);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    margin: 0;
+  }
+
+  /* Panel Container */
+  .layers-panel {
+    width: 260px;
+    background-color: var(--bg-panel);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .panel-header {
+    background-color: #383838;
+    padding: 6px 10px;
+    font-weight: bold;
+    border-bottom: 1px solid var(--border-color);
+    letter-spacing: 0.5px;
+  }
+
+  /* Controls (Opacity) */
+  .panel-controls {
+    padding: 8px 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border-bottom: 1px solid var(--border-color);
+    background-color: var(--bg-panel);
+  }
+
+  .panel-controls label {
+    color: var(--text-muted);
+  }
+
+  .panel-controls input[type="range"] {
+    flex: 1;
+    accent-color: var(--bg-active);
+    cursor: pointer;
+  }
+
+  .opacity-val {
+    width: 32px;
+    text-align: right;
+  }
+
+  /* Layer List */
+  .layer-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: 320px;
+    overflow-y: auto;
+    background-color: #262626;
+  }
+
+  .layer-item {
+    display: flex;
+    align-items: center;
+    padding: 4px 6px;
+    background-color: var(--bg-item);
+    border-bottom: 1px solid var(--border-color);
+    cursor: pointer;
+    gap: 6px;
+  }
+
+  .layer-item:hover {
+    background-color: var(--bg-hover);
+  }
+
+  .layer-item.active {
+    background-color: var(--bg-active);
+  }
+
+  .layer-item.dragging {
+    opacity: 0.4;
+  }
+
+  .layer-item.drag-over {
+    border-top: 2px solid #fff;
+  }
+
+  /* Icons & Indicators */
+  .icon-btn {
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 2px;
+    font-size: 11px;
+    line-height: 1;
+    width: 18px;
+    text-align: center;
+  }
+
+  .layer-item.active .icon-btn {
+    color: #fff;
+  }
+
+  .icon-btn.hidden-eye {
+    opacity: 0.2;
+  }
+
+  .layer-thumb {
+    width: 24px;
+    height: 24px;
+    border-radius: 2px;
+    border: 1px solid #111;
+    background-image: linear-gradient(45deg, #ccc 25%, transparent 25%), 
+                      linear-gradient(-45deg, #ccc 25%, transparent 25%), 
+                      linear-gradient(45deg, transparent 75%, #ccc 75%), 
+                      linear-gradient(-45deg, transparent 75%, #ccc 75%);
+    background-size: 8px 8px;
+    background-position: 0 0, 0 4px, 4px -4px, -4px 0px;
+    flex-shrink: 0;
+  }
+
+  .thumb-color {
+    width: 100%;
+    height: 100%;
+  }
+
+  .layer-name {
+    flex: 1;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .layer-name-input {
+    flex: 1;
+    background: #111;
+    color: #fff;
+    border: 1px solid var(--bg-active);
+    font-size: 12px;
+    padding: 1px 3px;
+    outline: none;
+  }
+
+  /* Footer Actions */
+  .panel-footer {
+    display: flex;
+    justify-content: flex-end;
+    background-color: #383838;
+    padding: 4px 8px;
+    gap: 4px;
+    border-top: 1px solid var(--border-color);
+  }
+
+  .footer-btn {
+    background: none;
+    border: none;
+    color: var(--text-color);
+    font-size: 14px;
+    padding: 4px 6px;
+    cursor: pointer;
+    border-radius: 3px;
+  }
+
+  .footer-btn:hover {
+    background-color: var(--bg-hover);
+  }
+</style>
+</head>
+<body>
+
+<div class="layers-panel">
+  <div class="panel-header">Layers</div>
+  
+  <div class="panel-controls">
+    <label for="opacityInput">Opacity:</label>
+    <input type="range" id="opacityInput" min="0" max="100" value="100">
+    <span class="opacity-val" id="opacityVal">100%</span>
+  </div>
+
+  <ul class="layer-list" id="layerList"></ul>
+
+  <div class="panel-footer">
+    <button class="footer-btn" id="btnDuplicate" title="Duplicate Layer">📋</button>
+    <button class="footer-btn" id="btnCreate" title="Create New Layer">➕</button>
+    <button class="footer-btn" id="btnDelete" title="Delete Layer">🗑️</button>
+  </div>
+</div>
+
+<script>
+  // Initial State Data
+  let layers = [
+    { id: 3, name: "Text Layer", visible: true, locked: false, opacity: 100, color: "rgba(230, 80, 0, 0.8)" },
+    { id: 2, name: "Shape 1", visible: true, locked: false, opacity: 80, color: "rgba(0, 150, 230, 0.8)" },
+    { id: 1, name: "Background", visible: true, locked: true, opacity: 100, color: "rgba(255, 255, 255, 1)" }
+  ];
+
+  let activeLayerId = 3;
+  let layerCounter = 4;
+  let draggedItemIndex = null;
+
+  // DOM Elements
+  const layerListEl = document.getElementById("layerList");
+  const opacityInput = document.getElementById("opacityInput");
+  const opacityVal = document.getElementById("opacityVal");
+
+  // Render Panel Items
+  function render() {
+    layerListEl.innerHTML = "";
+    
+    const activeLayer = layers.find(l => l.id === activeLayerId);
+    if (activeLayer) {
+      opacityInput.value = activeLayer.opacity;
+      opacityVal.textContent = activeLayer.opacity + "%";
+      opacityInput.disabled = false;
+    } else {
+      opacityInput.disabled = true;
+    }
+
+    layers.forEach((layer, index) => {
+      const li = document.createElement("li");
+      li.className = `layer-item ${layer.id === activeLayerId ? 'active' : ''}`;
+      li.draggable = true;
+      li.dataset.index = index;
+
+      li.innerHTML = `
+        <button class="icon-btn ${!layer.visible ? 'hidden-eye' : ''}" onclick="toggleVisibility(${layer.id}, event)">👁</button>
+        <button class="icon-btn" onclick="toggleLock(${layer.id}, event)">${layer.locked ? '🔒' : '🔓'}</button>
+        <div class="layer-thumb">
+          <div class="thumb-color" style="background-color: ${layer.color}; opacity: ${layer.opacity / 100};"></div>
+        </div>
+        <span class="layer-name" ondblclick="enableRename(${layer.id}, this)">${escapeHtml(layer.name)}</span>
+      `;
+
+      // Selection Event
+      li.addEventListener("click", () => selectLayer(layer.id));
+
+      // Drag and Drop Events
+      li.addEventListener("dragstart", (e) => handleDragStart(e, index));
+      li.addEventListener("dragover", (e) => handleDragOver(e, li));
+      li.addEventListener("dragleave", () => li.classList.remove("drag-over"));
+      li.addEventListener("drop", (e) => handleDrop(e, index));
+      li.addEventListener("dragend", handleDragEnd);
+
+      layerListEl.appendChild(li);
+    });
+  }
+
+  // Core Functional Handlers
+  function selectLayer(id) {
+    activeLayerId = id;
+    render();
+  }
+
+  function toggleVisibility(id, e) {
+    e.stopPropagation();
+    const layer = layers.find(l => l.id === id);
+    if (layer) layer.visible = !layer.visible;
+    render();
+  }
+
+  function toggleLock(id, e) {
+    e.stopPropagation();
+    const layer = layers.find(l => l.id === id);
+    if (layer) layer.locked = !layer.locked;
+    render();
+  }
+
+  opacityInput.addEventListener("input", (e) => {
+    const layer = layers.find(l => l.id === activeLayerId);
+    if (layer && !layer.locked) {
+      layer.opacity = parseInt(e.target.value, 10);
+      opacityVal.textContent = layer.opacity + "%";
+      render();
+    }
+  });
+
+  function createLayer() {
+    const newLayer = {
+      id: layerCounter++,
+      name: `Layer ${layerCounter - 1}`,
+      visible: true,
+      locked: false,
+      opacity: 100,
+      color: `hsla(${Math.floor(Math.random() * 360)}, 70%, 50%, 0.8)`
+    };
+    layers.unshift(newLayer);
+    activeLayerId = newLayer.id;
+    render();
+  }
+
+  function deleteLayer() {
+    if (layers.length <= 1) return;
+    const index = layers.findIndex(l => l.id === activeLayerId);
+    if (index !== -1) {
+      if (layers[index].locked) return;
+      layers.splice(index, 1);
+      activeLayerId = layers[Math.min(index, layers.length - 1)].id;
+      render();
+    }
+  }
+
+  function duplicateLayer() {
+    const layer = layers.find(l => l.id === activeLayerId);
+    if (!layer) return;
+    const dup = {
+      ...layer,
+      id: layerCounter++,
+      name: `${layer.name} copy`
+    };
+    const index = layers.findIndex(l => l.id === activeLayerId);
+    layers.splice(index, 0, dup);
+    activeLayerId = dup.id;
+    render();
+  }
+
+  function enableRename(id, element) {
+    const layer = layers.find(l => l.id === id);
+    if (!layer || layer.locked) return;
+
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "layer-name-input";
+    input.value = layer.name;
+
+    const saveName = () => {
+      const trimmed = input.value.trim();
+      if (trimmed) layer.name = trimmed;
+      render();
+    };
+
+    input.addEventListener("blur", saveName);
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") saveName();
+      if (e.key === "Escape") render();
+    });
+
+    element.replaceWith(input);
+    input.focus();
+    input.select();
+  }
+
+  // Drag and Drop Logic
+  function handleDragStart(e, index) {
+    draggedItemIndex = index;
+    e.target.classList.add("dragging");
+    e.dataTransfer.effectAllowed = "move";
+  }
+
+  function handleDragOver(e, li) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    li.classList.add("drag-over");
+  }
+
+  function handleDrop(e, targetIndex) {
+    e.preventDefault();
+    if (draggedItemIndex === null || draggedItemIndex === targetIndex) return;
+
+    const itemToMove = layers.splice(draggedItemIndex, 1)[0];
+    layers.splice(targetIndex, 0, itemToMove);
+    render();
+  }
+
+  function handleDragEnd(e) {
+    e.target.classList.remove("dragging");
+    document.querySelectorAll(".layer-item").forEach(el => el.classList.remove("drag-over"));
+    draggedItemIndex = null;
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  }
+
+  // Button Listeners
+  document.getElementById("btnCreate").addEventListener("click", createLayer);
+  document.getElementById("btnDelete").addEventListener("click", deleteLayer);
+  document.getElementById("btnDuplicate").addEventListener("click", duplicateLayer);
+
+  // Initialize
+  render();
+</script>
+
+</body>
+</html>
