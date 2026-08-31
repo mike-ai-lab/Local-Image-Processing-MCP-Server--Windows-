@@ -292,8 +292,15 @@
     <div class="opt-group" data-tools="cutout">
         <span style="font-size:10px;font-weight:700;color:#f59e0b;background:rgba(80,50,0,0.5);border:1px solid #78450a;padding:2px 7px;border-radius:2px;letter-spacing:.05em;">✂ CUTOUT</span>
     </div>
+    <div class="opt-group" data-tools="cutout">
+        <label style="font-size:11px;color:var(--text-dim);">Output:</label>
+        <select id="cutoutOutput" style="background:#222;color:#eee;border:1px solid #444;padding:3px 6px;border-radius:3px;font-size:11px;">
+            <option value="new">New Layer</option>
+            <option value="same">Same Layer</option>
+        </select>
+    </div>
     <div class="opt-group" data-tools="cutout" style="border-right:none;">
-        <button id="cutoutApplyBtn" class="btn" style="background:#1e3a1e;color:#7ec87e;border:1px solid #2d5a2d;">✂ Cut to New Layer</button>
+        <button id="cutoutApplyBtn" class="btn" style="background:#1e3a1e;color:#7ec87e;border:1px solid #2d5a2d;">✂ Apply Cutout</button>
     </div>
 
     <!-- Paint Tool Options -->
@@ -309,6 +316,13 @@
         <input type="range" id="paintOpacity" min="0" max="100" value="100" style="width:80px;">
         <input type="number" id="paintOpacityVal" min="0" max="100" value="100" style="width:42px;background:#222;color:#eee;border:1px solid #444;padding:3px 5px;border-radius:3px;font-size:11px;">
         <span style="font-size:11px;color:var(--text-dim);">%</span>
+    </div>
+    <div class="opt-group" data-tools="paint">
+        <label style="font-size:11px;color:var(--text-dim);">Output:</label>
+        <select id="paintOutput" style="background:#222;color:#eee;border:1px solid #444;padding:3px 6px;border-radius:3px;font-size:11px;">
+            <option value="new">New Layer</option>
+            <option value="same">Same Layer</option>
+        </select>
     </div>
     <div class="opt-group" data-tools="paint" style="border-right:none;">
         <button id="paintApplyBtn" class="btn" style="background:#2a1e4a;color:#a78bfa;border:1px solid #6d4a9a;">🎨 Fill Selection</button>
@@ -489,6 +503,46 @@
             <button class="layers-collapse-btn" id="layersCollapseBtn" title="Collapse panel">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
             </button>
+        </div>
+
+        <!-- Blend mode + Opacity bar -->
+        <div class="layers-blend-bar">
+            <label for="layerBlendSelect" style="font-size:10px;color:var(--text-dim);letter-spacing:.04em;text-transform:uppercase;">Mode</label>
+            <select id="layerBlendSelect" style="flex:1;background:#1a1a1a;color:#ddd;border:1px solid #333;padding:2px 4px;border-radius:3px;font-size:11px;min-width:0;">
+                <option value="source-over">Normal</option>
+                <option value="dissolve">Dissolve</option>
+                <optgroup label="Darken">
+                    <option value="darken">Darken</option>
+                    <option value="multiply">Multiply</option>
+                    <option value="color-burn">Color Burn</option>
+                    <option value="hard-light">Linear Burn</option>
+                </optgroup>
+                <optgroup label="Lighten">
+                    <option value="lighten">Lighten</option>
+                    <option value="screen">Screen</option>
+                    <option value="color-dodge">Color Dodge</option>
+                    <option value="lighter">Linear Dodge (Add)</option>
+                </optgroup>
+                <optgroup label="Contrast">
+                    <option value="overlay">Overlay</option>
+                    <option value="soft-light">Soft Light</option>
+                    <option value="hard-light">Hard Light</option>
+                    <option value="vivid-light">Vivid Light</option>
+                    <option value="linear-light">Linear Light</option>
+                    <option value="pin-light">Pin Light</option>
+                </optgroup>
+                <optgroup label="Difference">
+                    <option value="difference">Difference</option>
+                    <option value="exclusion">Exclusion</option>
+                    <option value="subtract">Subtract</option>
+            </optgroup>
+                <optgroup label="Component">
+                    <option value="hue">Hue</option>
+                    <option value="saturation">Saturation</option>
+                    <option value="color">Color</option>
+                    <option value="luminosity">Luminosity</option>
+                </optgroup>
+            </select>
         </div>
 
         <!-- Opacity — always visible, always applies to active layer -->

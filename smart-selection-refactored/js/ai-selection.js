@@ -14,11 +14,13 @@ import { dom, showStatus, showAiProgress, hideAiProgress,
          setCanvasPointerEvents } from './ui.js';
 import { applyMaskOperation } from './selection.js';
 import { getSelectionSourcePixels } from './renderer.js';
+import { layerStore } from './layers.js';
 
 let _busy        = false;
-let _encodedKey  = null;   // cache key returned by /sam/encode
-let _encodeW     = 0;
-let _encodeH     = 0;
+let _encodedKey  = null;
+let _encodedLayerId = null;   // track which layer is encoded
+let _encodeDocW  = 0;
+let _encodeDocH  = 0;
 
 // ─── Encode image (called once per image, or when image changes) ──────────────
 async function _encode(imgData) {
@@ -77,15 +79,18 @@ export async function runAiSelect() {
     setCanvasPointerEvents(false);
 
     try {
-        // Re-encode if image dimensions changed or never encoded
+        // Re-encode if layer changed or doc dimensions changed
+        const activeId    = layerStore.getActiveLayer()?.id || null;
         const needsEncode = !_encodedKey
-            || _encodeW !== imgData.width
-            || _encodeH !== imgData.height;
+            || _encodedLayerId !== activeId
+            || _encodeDocW !== imgData.width
+            || _encodeDocH !== imgData.height;
 
         if (needsEncode) {
-            _encodedKey = await _encode(imgData);
-            _encodeW    = imgData.width;
-            _encodeH    = imgData.height;
+            _encodedKey     = await _encode(imgData);
+            _encodedLayerId = activeId;
+            _encodeDocW     = imgData.width;
+            _encodeDocH     = imgData.height;
         }
 
         showStatus('SAM: decoding mask…');

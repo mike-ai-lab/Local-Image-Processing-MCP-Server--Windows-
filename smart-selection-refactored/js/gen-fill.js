@@ -16,8 +16,8 @@ import { onMaskChange }                   from './selection.js';
 const API_BASE = (window.location.port === '7790' || window.location.port === '')
     ? '' : 'http://127.0.0.1:7790';
 
-// ── Flip to false when the real server is online ──────────────────────────────
-const _MOCK = true;
+// ── Real server endpoint — FLUX Fill on NVIDIA machine via /inpaint ──────────
+const _MOCK = false;
 
 let _open       = false;
 let _docked     = false;
@@ -403,67 +403,19 @@ async function _run() {
     _setStatus('');
     showStatus('\u2736 Generating fill\u2026');
     _startOverlay();
+    console.log(`[gen-fill] START prompt="${prompt}" steps=${steps} guidance=${guidance} seed=${seed} layer="${layer.id}" mask_px=${mask.filter(v=>v>0).length}`);
 
     try {
         const lw = layer.content.width, lh = layer.content.height;
 
-        if (_MOCK) {
-            // ── Mockup: simulate a 5.5-second generation delay ──────────────────
-            await new Promise(r => setTimeout(r, 5500));
-
-            // Create a plausible-looking tinted result layer
-            const rc   = Object.assign(document.createElement('canvas'), { width: lw, height: lh });
-            const rctx = rc.getContext('2d');
-            // Copy original layer pixels
-            rctx.putImageData(layer.content.imageData, 0, 0);
-            // Apply a subtle violet tint over masked area to simulate AI output
-            const docW = state.canvasWidth, docH = state.canvasHeight;
-            const tintId = rctx.getImageData(0, 0, lw, lh);
-            const ox = layer.offsetX || 0, oy = layer.offsetY || 0;
-            const sx = Math.abs(layer.scaleX ?? 1), sy = Math.abs(layer.scaleY ?? 1);
-            for (let py = 0; py < lh; py++) for (let px = 0; px < lw; px++) {
-                const cx = Math.round(ox + lw / 2 + (px - lw / 2) * sx);
-                const cy = Math.round(oy + lh / 2 + (py - lh / 2) * sy);
-                if (cx < 0 || cx >= docW || cy < 0 || cy >= docH) continue;
-                if (mask[cy * docW + cx] > 0) {
-                    const i = (py * lw + px) * 4;
-                    // Gentle dreamy tint (mock AI output feel)
-                    tintId.data[i]   = Math.min(255, tintId.data[i]   * 0.6 + 80);
-                    tintId.data[i+1] = Math.min(255, tintId.data[i+1] * 0.55 + 40);
-                    tintId.data[i+2] = Math.min(255, tintId.data[i+2] * 0.7  + 120);
-                }
-            }
-            const resultData = tintId;
-
-            _stopOverlay(true);
-            const name = 'AI_Fill(' + (++_fillCount) + ') [mock]';
-            const newL = layerStore.createLayer({ name, imageData: resultData, width: lw, height: lh });
-            layerStore.setLayerTransform(newL.id, {
-                offsetX: layer.offsetX || 0, offsetY: layer.offsetY || 0,
-                scaleX:  layer.scaleX  ?? 1, scaleY:  layer.scaleY  ?? 1,
-            });
-            historyManager.push({
-                kind: 'layerCreated',
-                snapshot: {
-                    id: newL.id, name: newL.name,
-                    visible: newL.visible, opacity: newL.opacity,
-                    blendMode: newL.blendMode, locked: newL.locked,
-                    content: _cloneContent(newL.content),
-                },
-                toolBefore: state.currentTool, toolAfter: state.currentTool,
-            });
-            requestRender();
-            updateUndoRedoBtns();
-            showStatus('\u2736 [Mock] Fill complete \u2014 "' + name + '" added.');
-            return;
-        }
-
         // ── Real path ─────────────────────────────────────────────────────────
 
-        // Layer → PNG
+        // Layer → PNG (use getSelectionSourcePixels for transform-aware pixels)
+        console.log(`[gen-fill] Building image blob ${lw}x${lh}…`);
         const ic = Object.assign(document.createElement('canvas'), { width: lw, height: lh });
         ic.getContext('2d').putImageData(layer.content.imageData, 0, 0);
         const imgBlob = await new Promise(r => ic.toBlob(r, 'image/png'));
+        console.log(`[gen-fill] image blob size=${imgBlob.size} bytes`);
 
         // Mask → PNG (white = fill, black = keep), mapped from doc-space to layer-space
         const docW = state.canvasWidth, docH = state.canvasHeight;
@@ -482,8 +434,9 @@ async function _run() {
         }
         mctx.putImageData(mId, 0, 0);
         const maskBlob = await new Promise(r => mc.toBlob(r, 'image/png'));
+        console.log(`[gen-fill] mask blob size=${maskBlob.size} bytes`);
 
-        // POST
+        // POST to /inpaint
         const fd = new FormData();
         fd.append('image',    imgBlob,  'layer.png');
         fd.append('mask',     maskBlob, 'mask.png');
@@ -492,17 +445,26 @@ async function _run() {
         fd.append('guidance', String(guidance));
         fd.append('seed',     String(seed));
 
-        const resp = await fetch(API_BASE + '/inpaint', {
+        const url = API_BASE + '/inpaint';
+        console.log(`[gen-fill] POST ${url} steps=${steps} guidance=${guidance} seed=${seed}`);
+        _setStatus(`Sending to AI server…`);
+
+        const t0   = performance.now();
+        const resp = await fetch(url, {
             method: 'POST', body: fd,
             signal: AbortSignal.timeout(300000),
         });
+        const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
+        console.log(`[gen-fill] response status=${resp.status} time=${elapsed}s`);
 
         if (!resp.ok) {
             const e = await resp.json().catch(() => ({}));
+            console.error(`[gen-fill] server error:`, e);
             throw new Error(e.error || 'Server ' + resp.status);
         }
 
         const resultBlob = await resp.blob();
+        console.log(`[gen-fill] result blob size=${resultBlob.size} bytes`);
         const bmp = await createImageBitmap(resultBlob);
         const rc  = Object.assign(document.createElement('canvas'), { width: lw, height: lh });
         rc.getContext('2d').drawImage(bmp, 0, 0, lw, lh);
@@ -510,6 +472,7 @@ async function _run() {
 
         _stopOverlay(true);
         const name    = 'AI_Fill(' + (++_fillCount) + ')';
+        console.log(`[gen-fill] creating result layer "${name}"`);
         const newL    = layerStore.createLayer({ name, imageData: resultData, width: lw, height: lh });
         layerStore.setLayerTransform(newL.id, {
             offsetX: layer.offsetX || 0, offsetY: layer.offsetY || 0,
@@ -528,15 +491,20 @@ async function _run() {
 
         requestRender();
         updateUndoRedoBtns();
-        showStatus('\u2736 Fill complete \u2014 "' + name + '" added. Ctrl+Z to undo.');
+        const msg = `\u2736 Fill complete (${elapsed}s) \u2014 "${name}" added. Ctrl+Z to undo.`;
+        showStatus(msg);
+        _setStatus('');
+        console.log(`[gen-fill] DONE ${msg}`);
 
     } catch (err) {
         _stopOverlay(false);
         const offline = err.name === 'TypeError' || err.message.includes('fetch') || err.message.includes('Failed');
-        const msg = offline ? '\u26a0 AI server offline \u2014 connect the NVIDIA machine' : '\u2717 ' + err.message;
+        const msg = offline
+            ? '\u26a0 AI server offline \u2014 connect the NVIDIA machine'
+            : '\u2717 ' + err.message;
         showStatus(msg);
         _setStatus(msg);
-        console.error('[gen-fill]', err);
+        console.error('[gen-fill] ERROR:', err);
     } finally {
         _setBusy(false);
     }

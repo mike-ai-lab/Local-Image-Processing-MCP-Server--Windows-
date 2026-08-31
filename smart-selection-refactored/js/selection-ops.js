@@ -157,6 +157,12 @@ export function cutoutSelection() {
     return null;
 }
 
+// ─── Cutout same layer (erase in place) ───────────────────────────────────────
+export function cutoutSameLayer() {
+    // Same as deleteSelection — flatten transform then erase masked pixels
+    return deleteSelection();
+}
+
 // ─── Paint ────────────────────────────────────────────────────────────────────
 /**
  * Fill the current selection with a solid color on a new layer.
@@ -201,6 +207,60 @@ export function paintSelection(hexColor, opacity = 1) {
 
     requestRender();
     repaintLayers();
+    return null;
+}
+
+// ─── Paint same layer (composite color onto existing pixels) ──────────────────
+/**
+ * Fill selected pixels on the active layer directly.
+ * Alpha-composites the fill color over existing pixels.
+ */
+export function paintSameLayer(hexColor, opacity = 1) {
+    if (!_hasSelection()) return 'No active selection.';
+    const { layer, error } = _getActiveRasterLayer();
+    if (error) return error;
+
+    const before = _cloneContent(layer.content);
+    _flattenTransform(layer);
+
+    const mask = state.globalSelectionMask;
+    const docW = state.canvasWidth;
+    const docH = state.canvasHeight;
+    const srcData = layer.content.imageData;
+    const px  = srcData.data;
+
+    const r = parseInt(hexColor.slice(1, 3), 16);
+    const g = parseInt(hexColor.slice(3, 5), 16);
+    const b = parseInt(hexColor.slice(5, 7), 16);
+    const fa = Math.max(0, Math.min(1, opacity));  // fill alpha 0..1
+
+    const W    = srcData.width;
+    const H    = srcData.height;
+    const offX = layer.offsetX || 0;
+    const offY = layer.offsetY || 0;
+
+    for (let dy = 0; dy < H; dy++) {
+        for (let dx = 0; dx < W; dx++) {
+            const docX = dx + offX;
+            const docY = dy + offY;
+            if (docX < 0 || docY < 0 || docX >= docW || docY >= docH) continue;
+            if (!mask[docY * docW + docX]) continue;
+            const i  = (dy * W + dx) * 4;
+            const ba = px[i + 3] / 255;  // existing alpha
+            // Porter-Duff source-over
+            const outA = fa + ba * (1 - fa);
+            if (outA === 0) continue;
+            px[i]     = Math.round((r * fa + px[i]     * ba * (1 - fa)) / outA);
+            px[i + 1] = Math.round((g * fa + px[i + 1] * ba * (1 - fa)) / outA);
+            px[i + 2] = Math.round((b * fa + px[i + 2] * ba * (1 - fa)) / outA);
+            px[i + 3] = Math.round(outA * 255);
+        }
+    }
+
+    const after = _cloneContent(layer.content);
+    historyManager.push({ kind: 'layerContent', layerId: layer.id, before, after });
+    layerStore.updateLayerContent(layer.id, layer.content);
+    requestRender();
     return null;
 }
 

@@ -281,6 +281,31 @@
 }
 .layers-collapse-btn:hover { color: #ccc; background: rgba(255,255,255,0.07); }
 
+/* Blend mode bar — sits above opacity bar */
+.layers-blend-bar {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 10px;
+    border-bottom: 1px solid var(--border-color);
+    background: #2b2b2b;
+    flex-shrink: 0;
+}
+.layers-blend-bar select {
+    flex: 1;
+    background: #1a1a1a;
+    color: #ddd;
+    border: 1px solid #333;
+    padding: 3px 5px;
+    border-radius: 3px;
+    font-size: 11px;
+    outline: none;
+    cursor: pointer;
+}
+.layers-blend-bar select:disabled { opacity: 0.35; }
+.layers-blend-bar select optgroup { color: #888; font-size: 10px; }
+.layers-blend-bar select option   { color: #ddd; background: #1a1a1a; }
+
 /* Opacity bar — always visible below header, applies to active layer */
 .layers-opacity-bar {
     display: flex;

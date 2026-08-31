@@ -11,7 +11,7 @@ Open: http://127.0.0.1:7788
 Uses rembg models already cached at ~/.rembg/models — no re-download.
 """
 from __future__ import annotations
-import io, os, sys, threading, urllib.request
+import io, os, sys, threading, urllib.request, time
 from pathlib import Path
 
 # ── Point rembg at the existing model cache ───────────────────────────────────
@@ -233,7 +233,7 @@ def sam_encode():
     except Exception as e:
         return jsonify({"error": str(e)}), 400
 
-    cache_key = f"{img.width}x{img.height}"
+    cache_key = f"{img.width}x{img.height}_{int(time.time()*1000)}"
 
     global _sam_embedding_cache
     if _sam_embedding_cache and _sam_embedding_cache["key"] == cache_key:
@@ -297,6 +297,11 @@ def sam_decode():
     # iou_preds: [1, 1, 3] — pick best mask
     best = int(np.argmax(iou_preds[0, 0]))
     mask = low_res_masks[0, 0, best]   # (256, 256) float logits
+
+    print(f"[SAM decode] pts={[(p['x'],p['y']) for p in points]} scale={scale:.4f} "
+          f"scaled_pts={[round(p['x']*scale,1) for p in points]} "
+          f"iou={iou_preds[0,0].tolist()} best={best} "
+          f"mask_shape={mask.shape} pos={(mask>0).sum()}", flush=True)
 
     # Resize mask: 256 → 1024 → crop to scaled region → resize to original
     mask_img   = PILImage.fromarray(mask, mode='F')

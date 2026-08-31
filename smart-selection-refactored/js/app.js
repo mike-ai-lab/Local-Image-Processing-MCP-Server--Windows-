@@ -36,7 +36,7 @@ import { initGenFill, openGenFill, closeGenFill, isGenFillOpen } from './gen-fil
 import { initCropTool, activateCrop, deactivateCrop, isCropActive,
          cropTool_mousedown, cropTool_mousemove, cropTool_mouseup,
          setCropZoomFitCallback, setCropZoomPanCallback } from './crop-tool.js';
-import { cutoutSelection, paintSelection, deleteSelection } from './selection-ops.js';
+import { cutoutSelection, cutoutSameLayer, paintSelection, paintSameLayer, deleteSelection } from './selection-ops.js';
 
 // ─── Compare button state helper ──────────────────────────────────────────────
 // Called after every undo/redo so the Compare button reflects whether the
@@ -90,18 +90,20 @@ document.getElementById('gfToggleBtn')?.addEventListener('click', () => {
 
 // ─── Cutout / Paint / Delete handlers ────────────────────────────────────────
 document.getElementById('cutoutApplyBtn')?.addEventListener('click', () => {
-    const err = cutoutSelection();
+    const output = document.getElementById('cutoutOutput')?.value || 'new';
+    const err = output === 'same' ? cutoutSameLayer() : cutoutSelection();
     if (err) showStatus('Cutout: ' + err);
-    else showStatus('Cutout applied — selected pixels moved to new layer.');
+    else showStatus(output === 'same' ? 'Cutout applied on same layer.' : 'Cutout applied — pixels moved to new layer.');
     updateUndoRedoBtns();
 });
 
 document.getElementById('paintApplyBtn')?.addEventListener('click', () => {
     const color   = document.getElementById('paintColor')?.value || '#ff0000';
     const opacity = (parseInt(document.getElementById('paintOpacityVal')?.value ?? 100, 10)) / 100;
-    const err = paintSelection(color, opacity);
+    const output  = document.getElementById('paintOutput')?.value || 'new';
+    const err = output === 'same' ? paintSameLayer(color, opacity) : paintSelection(color, opacity);
     if (err) showStatus('Paint Fill: ' + err);
-    else showStatus('Paint fill applied on new layer.');
+    else showStatus(output === 'same' ? 'Paint fill applied on same layer.' : 'Paint fill applied on new layer.');
     updateUndoRedoBtns();
 });
 

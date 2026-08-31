@@ -26,6 +26,7 @@ const toggleTab      = document.getElementById('layersToggleTab');
 const listEl         = document.getElementById('layersList');
 const opacitySlider  = document.getElementById('layerOpacitySlider');
 const opacityPct     = document.getElementById('layerOpacityPct');
+const blendSelect    = document.getElementById('layerBlendSelect');
 const addBtn         = document.getElementById('layerAddBtn');
 const dupeBtn        = document.getElementById('layerDuplicateBtn');
 const deleteBtn      = document.getElementById('layerDeleteBtn');
@@ -68,6 +69,18 @@ opacitySlider.addEventListener('change', () => {
             prop: 'opacity', before, after,
         });
     }
+});
+
+// ─── Blend mode select ────────────────────────────────────────────────────────
+blendSelect.addEventListener('change', () => {
+    const active = layerStore.getActiveLayer();
+    if (!active || active.locked) return;
+    const before = active.blendMode || 'source-over';
+    const after  = blendSelect.value;
+    if (before === after) return;
+    layerStore.setBlendMode(active.id, after);
+    historyManager.push({ kind: 'layerProperty', layerId: active.id, prop: 'blendMode', before, after });
+    requestRender();
 });
 
 // ─── Collapse / expand ────────────────────────────────────────────────────────
@@ -123,6 +136,15 @@ export function repaint() {
         opacitySlider.value    = 100;
         opacitySlider.disabled = true;
         opacityPct.textContent = '–';
+    }
+
+    // Sync blend mode
+    if (active) {
+        blendSelect.value    = active.blendMode || 'source-over';
+        blendSelect.disabled = false;
+    } else {
+        blendSelect.value    = 'source-over';
+        blendSelect.disabled = true;
     }
 
     // Footer button states
