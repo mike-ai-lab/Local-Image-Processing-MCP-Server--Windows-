@@ -13,8 +13,9 @@ import { layerStore } from './layers.js';
 import { historyManager, _cloneContent } from './history.js';
 import { requestRender } from './renderer.js';
 import { repaint as repaintLayers } from './layers-panel.js';
+import { getSelectionSourcePixels } from './renderer.js';
 
-// ─── Snapshot helper (mirrors layers-panel._snap + offsetX/Y) ─────────────────
+// ─── Snapshot helper ──────────────────────────────────────────────────────────
 function _snap(layer) {
     return {
         id:        layer.id,
@@ -27,6 +28,41 @@ function _snap(layer) {
         offsetY:   layer.offsetY || 0,
         content:   _cloneContent(layer.content),
     };
+}
+
+// ─── Flatten layer transform into content ─────────────────────────────────────
+// When a layer has scale/rotation/flip, rasterize it to doc-space pixels
+// so pixel operations work in the same coordinate space as the selection mask.
+function _flattenTransform(layer) {
+    const docW = state.canvasWidth;
+    const docH = state.canvasHeight;
+    const sx  = (layer.scaleX  ?? 1) * (layer.flipH ? -1 : 1);
+    const sy  = (layer.scaleY  ?? 1) * (layer.flipV ? -1 : 1);
+    const rot = (layer.rotation || 0);
+    const ox  = layer.offsetX || 0;
+    const oy  = layer.offsetY || 0;
+    const lw  = layer.content.imageData.width;
+    const lh  = layer.content.imageData.height;
+    const isIdentity = ox === 0 && oy === 0 && sx === 1 && sy === 1
+                    && rot === 0 && lw === docW && lh === docH;
+    if (isIdentity) return false; // nothing to flatten
+
+    // Use getSelectionSourcePixels which already does this transform
+    const composited = getSelectionSourcePixels();
+    if (!composited) return false;
+
+    // Replace layer content with doc-sized composited pixels, reset transform
+    layer.content = { type: 'raster', imageData: composited, width: docW, height: docH };
+    layer.offsetX = 0;
+    layer.offsetY = 0;
+    layer.scaleX  = 1;
+    layer.scaleY  = 1;
+    layer.rotation = 0;
+    layer.flipH   = false;
+    layer.flipV   = false;
+    layerStore.updateLayerContent(layer.id, layer.content);
+    layerStore.setLayerTransform(layer.id, { offsetX:0, offsetY:0, scaleX:1, scaleY:1, rotation:0, flipH:false, flipV:false });
+    return true;
 }
 
 // ─── Guards ───────────────────────────────────────────────────────────────────
@@ -57,6 +93,14 @@ export function cutoutSelection() {
     const { layer, error } = _getActiveRasterLayer();
     if (error)                              return error;
 
+    // Flatten any scale/rotation so pixel ops match the selection mask coordinate space
+    const srcBefore = _cloneContent(layer.content);
+    const wasBefore = { offsetX: layer.offsetX||0, offsetY: layer.offsetY||0,
+                        scaleX: layer.scaleX??1, scaleY: layer.scaleY??1,
+                        rotation: layer.rotation||0, flipH: layer.flipH||false, flipV: layer.flipV||false };
+    _flattenTransform(layer);
+
+    // After flatten, layer content is doc-sized at origin
     const mask = state.globalSelectionMask;
     const srcData = layer.content.imageData;
     const W    = srcData.width;
@@ -65,9 +109,6 @@ export function cutoutSelection() {
     const offY = layer.offsetY || 0;
     const docW = state.canvasWidth;
     const docH = state.canvasHeight;
-
-    // Snapshot source before modification
-    const srcBefore = _cloneContent(layer.content);
 
     // Build new ImageData (doc-sized, transparent) for extracted pixels
     const extractData = new ImageData(docW, docH);
@@ -174,7 +215,11 @@ export function deleteSelection() {
     const { layer, error } = _getActiveRasterLayer();
     if (error)                              return error;
 
-    const mask = state.globalSelectionMask;
+    // Flatten transform so pixel coords match the selection mask
+    const before = _cloneContent(layer.content);
+    _flattenTransform(layer);
+
+    const mask    = state.globalSelectionMask;
     const srcData = layer.content.imageData;
     const W    = srcData.width;
     const H    = srcData.height;
@@ -182,9 +227,7 @@ export function deleteSelection() {
     const offY = layer.offsetY || 0;
     const docW = state.canvasWidth;
     const docH = state.canvasHeight;
-
-    const before = _cloneContent(layer.content);
-    const px     = srcData.data;
+    const px   = srcData.data;
 
     for (let dy = 0; dy < H; dy++) {
         for (let dx = 0; dx < W; dx++) {

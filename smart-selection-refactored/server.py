@@ -11,7 +11,7 @@ Open: http://127.0.0.1:7788
 Uses rembg models already cached at ~/.rembg/models — no re-download.
 """
 from __future__ import annotations
-import io, os, sys
+import io, os, sys, threading, urllib.request
 from pathlib import Path
 
 # ── Point rembg at the existing model cache ───────────────────────────────────
@@ -37,9 +37,13 @@ if _has_cors:
 # ─────────────────────────────────────────────────────────────────────────────
 @app.after_request
 def no_cache(resp):
-    """Send no-cache headers on every response so the browser always fetches
-    fresh JS modules, CSS, and HTML. This prevents the ES module cache from
-    serving stale code after updates."""
+    """No-cache for app JS/CSS/HTML. Long cache for SAM model files."""
+    # SAM model files are immutable — give them a long cache life
+    if request.path.startswith('/models/sam/'):
+        resp.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+        resp.headers.pop('Pragma',  None)
+        resp.headers.pop('Expires', None)
+        return resp
     resp.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
     resp.headers['Pragma']        = 'no-cache'
     resp.headers['Expires']       = '0'
@@ -49,13 +53,272 @@ def no_cache(resp):
 def index():
     return send_from_directory(BASE, "index.html")
 
-@app.route("/<path:filename>")
-def static_files(filename):
-    return send_from_directory(BASE, filename)
+# ─────────────────────────────────────────────────────────────────────────────
+# SAM model — local disk storage + download
+# ─────────────────────────────────────────────────────────────────────────────
+SAM_DIR = BASE / "models" / "sam" / "Xenova" / "sam-vit-base"
+SAM_HF_BASE = "https://huggingface.co/Xenova/sam-vit-base/resolve/main"
+
+SAM_FILES = [
+    ("config.json",                                          "config.json"),
+    ("preprocessor_config.json",                             "preprocessor_config.json"),
+    ("onnx/vision_encoder_quantized.onnx",                   "onnx/vision_encoder_quantized.onnx"),
+    ("onnx/prompt_encoder_mask_decoder_quantized.onnx",      "onnx/prompt_encoder_mask_decoder_quantized.onnx"),
+]
+
+# Download progress state (per-file)
+_sam_download_state = {
+    "running":   False,
+    "progress":  {},   # filename → {"downloaded": int, "total": int, "done": bool, "error": str}
+    "done":      False,
+    "error":     None,
+}
+
+def _sam_all_present():
+    for _, rel in SAM_FILES:
+        if not (SAM_DIR / rel).exists():
+            return False
+    return True
+
+def _download_sam_thread():
+    global _sam_download_state
+    SAM_DIR.mkdir(parents=True, exist_ok=True)
+    (SAM_DIR / "onnx").mkdir(parents=True, exist_ok=True)
+
+    try:
+        for hf_path, local_rel in SAM_FILES:
+            url      = f"{SAM_HF_BASE}/{hf_path}"
+            dest     = SAM_DIR / local_rel
+            fname    = local_rel
+
+            if dest.exists():
+                _sam_download_state["progress"][fname] = {"downloaded": dest.stat().st_size,
+                                                          "total": dest.stat().st_size,
+                                                          "done": True, "error": None}
+                continue
+
+            _sam_download_state["progress"][fname] = {"downloaded": 0, "total": 0,
+                                                       "done": False, "error": None}
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                total = int(resp.headers.get("Content-Length", 0))
+                _sam_download_state["progress"][fname]["total"] = total
+                downloaded = 0
+                chunk = 1024 * 256  # 256 KB chunks
+                with open(dest, "wb") as f:
+                    while True:
+                        data = resp.read(chunk)
+                        if not data:
+                            break
+                        f.write(data)
+                        downloaded += len(data)
+                        _sam_download_state["progress"][fname]["downloaded"] = downloaded
+
+            _sam_download_state["progress"][fname]["done"]  = True
+            _sam_download_state["progress"][fname]["total"] = downloaded
+
+        _sam_download_state["done"]    = True
+        _sam_download_state["running"] = False
+
+    except Exception as e:
+        _sam_download_state["error"]   = str(e)
+        _sam_download_state["running"] = False
+
+
+@app.route("/models/sam/status")
+def sam_status():
+    files = {}
+    for _, rel in SAM_FILES:
+        p = SAM_DIR / rel
+        files[rel] = {"exists": p.exists(), "size": p.stat().st_size if p.exists() else 0}
+    return jsonify({
+        "all_present":   _sam_all_present(),
+        "files":         files,
+        "downloading":   _sam_download_state["running"],
+        "progress":      _sam_download_state["progress"],
+        "done":          _sam_download_state["done"],
+        "error":         _sam_download_state["error"],
+    })
+
+
+@app.route("/models/sam/download", methods=["POST"])
+def sam_download():
+    global _sam_download_state
+    if _sam_all_present():
+        return jsonify({"status": "already_present"})
+    if _sam_download_state["running"]:
+        return jsonify({"status": "already_downloading"})
+
+    # Reset state
+    _sam_download_state = {"running": True, "progress": {}, "done": False, "error": None}
+    t = threading.Thread(target=_download_sam_thread, daemon=True)
+    t.start()
+    return jsonify({"status": "started"})
+
+
+@app.route("/models/sam/<path:filename>")
+def sam_model_files(filename):
+    """Serve SAM model files. Transformers.js requests paths like
+    /models/sam/Xenova/sam-vit-base/config.json — we serve from models/sam/
+    which contains the Xenova/sam-vit-base/ subdirectory."""
+    models_sam_root = BASE / "models" / "sam"
+    return send_from_directory(models_sam_root, filename)
+
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Health
+# SAM — server-side inference via ONNX (fast, no WASM)
 # ─────────────────────────────────────────────────────────────────────────────
+import numpy as np
+from PIL import Image as PILImage
+
+_sam_encoder_session  = None
+_sam_decoder_session  = None
+_sam_embedding_cache  = None   # { 'key': str, 'embedding': np.ndarray, 'orig_hw': (h,w) }
+
+SAM_TARGET_SIZE = 1024   # SAM input resolution
+
+def _load_sam_sessions():
+    global _sam_encoder_session, _sam_decoder_session
+    if _sam_encoder_session and _sam_decoder_session:
+        return True
+    try:
+        import onnxruntime as ort
+        opts = ort.SessionOptions()
+        opts.inter_op_num_threads = 4
+        opts.intra_op_num_threads = 4
+        enc_path = SAM_DIR / "onnx" / "vision_encoder_quantized.onnx"
+        dec_path = SAM_DIR / "onnx" / "prompt_encoder_mask_decoder_quantized.onnx"
+        _sam_encoder_session = ort.InferenceSession(str(enc_path), sess_options=opts)
+        _sam_decoder_session = ort.InferenceSession(str(dec_path), sess_options=opts)
+        return True
+    except Exception as e:
+        print(f"[SAM] Failed to load ONNX sessions: {e}")
+        return False
+
+def _sam_preprocess(img_pil):
+    """Resize image to SAM_TARGET_SIZE keeping aspect ratio, pad to square, normalize."""
+    w, h = img_pil.size
+    scale = SAM_TARGET_SIZE / max(h, w)
+    new_h, new_w = int(round(h * scale)), int(round(w * scale))
+    img_resized = img_pil.resize((new_w, new_h), PILImage.BILINEAR)
+
+    # Pad to 1024x1024
+    padded = PILImage.new("RGB", (SAM_TARGET_SIZE, SAM_TARGET_SIZE), (0, 0, 0))
+    padded.paste(img_resized, (0, 0))
+
+    # Normalize with SAM mean/std
+    arr = np.array(padded).astype(np.float32)
+    mean = np.array([123.675, 116.28,  103.53],  dtype=np.float32)
+    std  = np.array([58.395,  57.12,   57.375],  dtype=np.float32)
+    arr  = (arr - mean) / std
+    # HWC → CHW → NCHW
+    arr  = arr.transpose(2, 0, 1)[np.newaxis]
+    return arr, scale, (h, w)
+
+
+@app.route("/sam/encode", methods=["POST"])
+def sam_encode():
+    """Encode an image and cache the embedding. Returns a cache key."""
+    if not _sam_all_present():
+        return jsonify({"error": "SAM models not on disk"}), 503
+    if not _load_sam_sessions():
+        return jsonify({"error": "Failed to load SAM ONNX sessions"}), 500
+
+    if "image" not in request.files:
+        return jsonify({"error": "No image file"}), 400
+
+    f = request.files["image"]
+    try:
+        img = PILImage.open(io.BytesIO(f.read())).convert("RGB")
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+
+    cache_key = f"{img.width}x{img.height}"
+
+    global _sam_embedding_cache
+    if _sam_embedding_cache and _sam_embedding_cache["key"] == cache_key:
+        return jsonify({"key": cache_key, "cached": True,
+                        "orig_w": img.width, "orig_h": img.height})
+
+    pixel_values, scale, orig_hw = _sam_preprocess(img)
+    # Encoder outputs: image_embeddings, image_positional_embeddings
+    enc_out = _sam_encoder_session.run(None, {"pixel_values": pixel_values})
+    image_embeddings             = enc_out[0].astype(np.float32)
+    image_positional_embeddings  = enc_out[1].astype(np.float32)
+
+    _sam_embedding_cache = {
+        "key":                          cache_key,
+        "image_embeddings":             image_embeddings,
+        "image_positional_embeddings":  image_positional_embeddings,
+        "scale":                        scale,
+        "orig_hw":                      orig_hw,
+    }
+    return jsonify({"key": cache_key, "cached": False,
+                    "orig_w": img.width, "orig_h": img.height})
+
+
+@app.route("/sam/decode", methods=["POST"])
+def sam_decode():
+    """Run SAM decoder with point prompts. Requires /sam/encode first."""
+    global _sam_embedding_cache
+    if not _sam_embedding_cache:
+        return jsonify({"error": "No embedding cached. Call /sam/encode first."}), 400
+    if not _load_sam_sessions():
+        return jsonify({"error": "SAM sessions not loaded"}), 500
+
+    data   = request.get_json(force=True)
+    points = data.get("points", [])   # [{"x": px, "y": py, "label": 1|0}, ...]
+    if not points:
+        return jsonify({"error": "No points provided"}), 400
+
+    cache   = _sam_embedding_cache
+    scale   = cache["scale"]
+    orig_h, orig_w = cache["orig_hw"]
+
+    # Scale click coords from original image space → SAM 1024px input space
+    # Shape: [batch=1, point_batch=1, N, 2]
+    pt_coords = np.array(
+        [[[ [p["x"] * scale, p["y"] * scale] for p in points ]]],
+        dtype=np.float32
+    )
+    # Shape: [1, 1, N]
+    pt_labels = np.array(
+        [[[ p["label"] for p in points ]]],
+        dtype=np.int64
+    )
+
+    iou_preds, low_res_masks = _sam_decoder_session.run(None, {
+        "image_embeddings":             cache["image_embeddings"],
+        "image_positional_embeddings":  cache["image_positional_embeddings"],
+        "input_points":                 pt_coords,
+        "input_labels":                 pt_labels,
+    })
+
+    # iou_preds: [1, 1, 3] — pick best mask
+    best = int(np.argmax(iou_preds[0, 0]))
+    mask = low_res_masks[0, 0, best]   # (256, 256) float logits
+
+    # Resize mask: 256 → 1024 → crop to scaled region → resize to original
+    mask_img   = PILImage.fromarray(mask, mode='F')
+    mask_1024  = mask_img.resize((SAM_TARGET_SIZE, SAM_TARGET_SIZE), PILImage.BILINEAR)
+
+    # Crop to actual image region (before padding)
+    scaled_h = int(round(orig_h * scale))
+    scaled_w = int(round(orig_w * scale))
+    mask_crop = mask_1024.crop((0, 0, scaled_w, scaled_h))
+
+    # Resize to original image dimensions
+    mask_orig = mask_crop.resize((orig_w, orig_h), PILImage.BILINEAR)
+    binary    = (np.array(mask_orig) > 0).astype(np.uint8)
+
+    return jsonify({
+        "mask":   binary.flatten().tolist(),
+        "width":  orig_w,
+        "height": orig_h,
+        "iou":    float(iou_preds[0, 0, best]),
+    })
+
+
 @app.route("/health")
 def health():
     return jsonify({"status": "ok"})
@@ -196,6 +459,13 @@ def inpaint():
     except Exception as e:
         import traceback
         return jsonify({"error": str(e), "trace": traceback.format_exc()[-800:]}), 500
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Static files — catch-all MUST be last so specific routes above take priority
+# ─────────────────────────────────────────────────────────────────────────────
+@app.route("/<path:filename>")
+def static_files(filename):
+    return send_from_directory(BASE, filename)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Entry point
