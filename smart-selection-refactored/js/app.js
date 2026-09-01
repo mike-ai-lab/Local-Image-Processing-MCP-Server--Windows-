@@ -33,6 +33,7 @@ import {
     isDragging as isTransformDragging,
 } from './transform-tool.js';
 import { initGenFill, openGenFill, closeGenFill, isGenFillOpen } from './gen-fill.js';
+import { initObjRemove } from './obj-remove.js';
 import { initCropTool, activateCrop, deactivateCrop, isCropActive,
          cropTool_mousedown, cropTool_mousemove, cropTool_mouseup,
          setCropZoomFitCallback, setCropZoomPanCallback } from './crop-tool.js';
@@ -73,6 +74,7 @@ document.body.classList.add('no-document');
 
 // Init generative fill bar
 initGenFill();
+initObjRemove();
 
 // Init crop tool
 initCropTool();

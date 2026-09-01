@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MI-GAN Inpainter Test</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        canvas { image-rendering: pixelated; }
+        .brush-cursor { cursor: crosshair; }
+    </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen flex flex-col items-center p-6 font-sans">
+
+    <div class="w-full max-w-5xl">
+        <div class="mb-6 text-center">
+            <h1 class="text-2xl font-bold text-white mb-1">MI-GAN Inpainter</h1>
+            <p class="text-gray-400 text-sm">Paint a mask over what you want removed — model fills it in</p>
+        </div>
+
+        <!-- Controls Bar -->
+        <div class="flex flex-wrap gap-3 mb-4 items-center bg-gray-900 p-3 rounded-xl border border-gray-800">
+            <label class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 rounded-lg text-sm font-medium cursor-pointer transition">
+                📂 Load Image
+                <input type="file" id="fileInput" accept="image/*" class="hidden">
+            </label>
+
+            <div class="flex items-center gap-2 text-sm">
+                <span class="text-gray-400">Brush:</span>
+                <input type="range" id="brushSize" min="5" max="80" value="20" class="w-24 accent-indigo-500">
+                <span id="brushSizeVal" class="text-indigo-400 font-mono w-8">20</span>
+            </div>
+
+            <button id="btnClearMask" class="px-4 py-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg text-sm transition">
+                🗑 Clear Mask
+            </button>
+
+            <button id="btnInvert" class="px-4 py-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded-lg text-sm transition">
+                🔄 Invert Mask
+            </button>
+
+
+
+            <button id="btnRun" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-lg text-sm font-bold transition disabled:opacity-40 disabled:cursor-not-allowed ml-auto">
+                ▶ Run Inpainting
+            </button>
+
+            <button id="btnSave" class="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 rounded-lg text-sm font-medium transition hidden">
+                💾 Save Result
+            </button>
+        </div>
+
+        <!-- Mask Opacity -->
+        <div class="flex items-center gap-3 mb-4 text-sm text-gray-400">
+            <span>Mask overlay opacity:</span>
+            <input type="range" id="maskOpacity" min="0" max="100" value="50" class="w-28 accent-red-500">
+            <span id="maskOpacityVal" class="text-red-400 font-mono">50%</span>
+            <span class="ml-4 text-gray-600">|</span>
+            <span class="ml-2 text-gray-500 text-xs">Left-click drag = paint mask &nbsp;·&nbsp; Right-click drag = erase mask</span>
+        </div>
+
+        <!-- Canvas Area -->
+        <div class="flex gap-4">
+            <!-- Input + Mask Composite -->
+            <div class="flex-1">
+                <div class="text-xs text-gray-500 mb-1 font-mono uppercase tracking-wider">Input + Mask</div>
+                <div class="relative bg-gray-900 rounded-xl border border-gray-800 overflow-hidden" style="min-height:300px">
+                    <canvas id="displayCanvas" class="brush-cursor w-full block"></canvas>
+                    <div id="dropHint" class="absolute inset-0 flex items-center justify-center text-gray-600 text-sm pointer-events-none">
+                        Drop an image here or click Load Image
+                    </div>
+                </div>
+            </div>
+
+            <!-- Result -->
+            <div class="flex-1">
+                <div class="text-xs text-gray-500 mb-1 font-mono uppercase tracking-wider">Result</div>
+                <div class="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden" style="min-height:300px">
+                    <canvas id="resultCanvas" class="w-full block"></canvas>
+                    <div id="resultHint" class="flex items-center justify-center h-full min-h-[300px] text-gray-600 text-sm">
+                        Result will appear here
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Status -->
+        <div id="statusBar" class="mt-3 px-4 py-2 bg-gray-900 border border-gray-800 rounded-lg text-sm font-mono text-gray-400 hidden"></div>
+
+        <!-- Python backend note -->
+        <div class="mt-4 p-3 bg-amber-950/40 border border-amber-800/40 rounded-lg text-xs text-amber-400">
+            ⚠ This tool uses a local Python backend to run the ONNX model. Make sure the server is running:
+            <code class="ml-2 bg-black/40 px-2 py-0.5 rounded">python migan_server.py</code>
+        </div>
+    </div>
+
+    <script>
+        const fileInput = document.getElementById('fileInput');
+        const brushSizeSlider = document.getElementById('brushSize');
+        const brushSizeVal = document.getElementById('brushSizeVal');
+        const maskOpacitySlider = document.getElementById('maskOpacity');
+        const maskOpacityVal = document.getElementById('maskOpacityVal');
+        const displayCanvas = document.getElementById('displayCanvas');
+        const resultCanvas = document.getElementById('resultCanvas');
+        const dctx = displayCanvas.getContext('2d');
+        const rctx = resultCanvas.getContext('2d');
+        const statusBar = document.getElementById('statusBar');
+
+        let sourceImage = null;
+        let maskCanvas = document.createElement('canvas');
+        let mctx = maskCanvas.getContext('2d');
+        let isPainting = false;
+        let isErasing = false;
+        let brushSize = 20;
+        let maskOpacity = 0.5;
+
+        brushSizeSlider.addEventListener('input', e => {
+            brushSize = parseInt(e.target.value);
+            brushSizeVal.textContent = brushSize;
+        });
+
+        maskOpacitySlider.addEventListener('input', e => {
+            maskOpacity = parseInt(e.target.value) / 100;
+            maskOpacityVal.textContent = e.target.value + '%';
+            if (sourceImage) redraw();
+        });
+
+        // File Load
+        fileInput.addEventListener('change', e => {
+            const file = e.target.files[0];
+            if (file) loadImageFile(file);
+        });
+
+        // Drag & Drop
+        document.body.addEventListener('dragover', e => e.preventDefault());
+        document.body.addEventListener('drop', e => {
+            e.preventDefault();
+            const file = e.dataTransfer.files[0];
+            if (file && file.type.startsWith('image/')) loadImageFile(file);
+        });
+
+        function loadImageFile(file) {
+            const reader = new FileReader();
+            reader.onload = ev => {
+                const img = new Image();
+                img.onload = () => {
+                    sourceImage = img;
+                    displayCanvas.width = img.width;
+                    displayCanvas.height = img.height;
+                    maskCanvas.width = img.width;
+                    maskCanvas.height = img.height;
+                    resultCanvas.width = img.width;
+                    resultCanvas.height = img.height;
+                    mctx.clearRect(0, 0, img.width, img.height);
+                    document.getElementById('dropHint').style.display = 'none';
+                    document.getElementById('resultHint').style.display = 'none';
+                    redraw();
+                    setStatus(`Loaded: ${img.width}×${img.height}px — Paint mask then click Run`);
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function redraw() {
+            if (!sourceImage) return;
+            dctx.clearRect(0, 0, displayCanvas.width, displayCanvas.height);
+            dctx.drawImage(sourceImage, 0, 0);
+
+            // Draw mask as red overlay using a temp canvas so the image stays visible
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = maskCanvas.width;
+            tempCanvas.height = maskCanvas.height;
+            const tctx = tempCanvas.getContext('2d');
+
+            const maskData = mctx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
+            const overlay = tctx.createImageData(maskData.width, maskData.height);
+            for (let i = 0; i < maskData.data.length; i += 4) {
+                if (maskData.data[i+3] > 10) {
+                    overlay.data[i]   = 220;
+                    overlay.data[i+1] = 50;
+                    overlay.data[i+2] = 50;
+                    overlay.data[i+3] = Math.round(255 * maskOpacity);
+                }
+            }
+            tctx.putImageData(overlay, 0, 0);
+
+            // Composite red overlay on top of the image
+            dctx.drawImage(tempCanvas, 0, 0);
+        }
+
+        function getCanvasPos(e) {
+            const rect = displayCanvas.getBoundingClientRect();
+            const scaleX = displayCanvas.width / rect.width;
+            const scaleY = displayCanvas.height / rect.height;
+            return {
+                x: (e.clientX - rect.left) * scaleX,
+                y: (e.clientY - rect.top) * scaleY
+            };
+        }
+
+        function paint(e) {
+            if (!sourceImage) return;
+            const pos = getCanvasPos(e);
+            mctx.globalCompositeOperation = isErasing ? 'destination-out' : 'source-over';
+            mctx.fillStyle = 'white';
+            mctx.beginPath();
+            mctx.arc(pos.x, pos.y, brushSize / 2, 0, Math.PI * 2);
+            mctx.fill();
+            redraw();
+        }
+
+        displayCanvas.addEventListener('mousedown', e => {
+            e.preventDefault();
+            isPainting = true;
+            isErasing = e.button === 2;
+            paint(e);
+        });
+        displayCanvas.addEventListener('mousemove', e => { if (isPainting) paint(e); });
+        window.addEventListener('mouseup', () => { isPainting = false; });
+        displayCanvas.addEventListener('contextmenu', e => e.preventDefault());
+
+        // Touch support
+        displayCanvas.addEventListener('touchstart', e => {
+            e.preventDefault();
+            isPainting = true;
+            isErasing = false;
+            paint(e.touches[0]);
+        }, { passive: false });
+        displayCanvas.addEventListener('touchmove', e => {
+            e.preventDefault();
+            if (isPainting) paint(e.touches[0]);
+        }, { passive: false });
+        displayCanvas.addEventListener('touchend', () => { isPainting = false; });
+
+        document.getElementById('btnClearMask').addEventListener('click', () => {
+            if (!sourceImage) return;
+            mctx.clearRect(0, 0, maskCanvas.width, maskCanvas.height);
+            redraw();
+        });
+
+        document.getElementById('btnInvert').addEventListener('click', () => {
+            if (!sourceImage) return;
+            const d = mctx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
+            for (let i = 0; i < d.data.length; i += 4) {
+                const isWhite = d.data[i+3] > 0;
+                d.data[i] = d.data[i+1] = d.data[i+2] = 255;
+                d.data[i+3] = isWhite ? 0 : 255;
+            }
+            mctx.putImageData(d, 0, 0);
+            redraw();
+        });
+
+        document.getElementById('btnRun').addEventListener('click', async () => {
+            if (!sourceImage) return setStatus('Load an image first');
+
+            // Check mask has content
+            const maskData = mctx.getImageData(0, 0, maskCanvas.width, maskCanvas.height);
+            const hasMask = maskData.data.some((v, i) => i % 4 === 3 && v > 0);
+            if (!hasMask) return setStatus('Paint a mask first (left-click drag on the image)');
+
+            setStatus('Sending to model...');
+            document.getElementById('btnRun').disabled = true;
+
+            try {
+                // Get image as base64
+                const imgCanvas = document.createElement('canvas');
+                imgCanvas.width = sourceImage.width;
+                imgCanvas.height = sourceImage.height;
+                imgCanvas.getContext('2d').drawImage(sourceImage, 0, 0);
+                const imageB64 = imgCanvas.toDataURL('image/png').split(',')[1];
+
+                // Get mask as base64 (white = inpaint region)
+                const maskExport = document.createElement('canvas');
+                maskExport.width = maskCanvas.width;
+                maskExport.height = maskCanvas.height;
+                const mex = maskExport.getContext('2d');
+                mex.fillStyle = 'black';
+                mex.fillRect(0, 0, maskExport.width, maskExport.height);
+                mex.drawImage(maskCanvas, 0, 0);
+                const maskB64 = maskExport.toDataURL('image/png').split(',')[1];
+
+                const resp = await fetch('http://localhost:17432/inpaint', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image: imageB64, mask: maskB64 })
+                });
+
+                if (!resp.ok) {
+                    const err = await resp.text();
+                    throw new Error(err);
+                }
+
+                const data = await resp.json();
+                const resultImg = new Image();
+                resultImg.onload = () => {
+                    rctx.drawImage(resultImg, 0, 0);
+                    document.getElementById('btnSave').classList.remove('hidden');
+                    setStatus(`Done — ${sourceImage.width}×${sourceImage.height}px`);
+                };
+                resultImg.src = 'data:image/png;base64,' + data.result;
+
+            } catch (err) {
+                setStatus('Error: ' + err.message + ' — Is migan_server.py running?');
+            }
+
+            document.getElementById('btnRun').disabled = false;
+        });
+
+        document.getElementById('btnSave').addEventListener('click', () => {
+            const link = document.createElement('a');
+            link.download = `migan_result_${Date.now()}.png`;
+            link.href = resultCanvas.toDataURL('image/png');
+            link.click();
+        });
+
+        function setStatus(msg) {
+            statusBar.textContent = msg;
+            statusBar.classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>

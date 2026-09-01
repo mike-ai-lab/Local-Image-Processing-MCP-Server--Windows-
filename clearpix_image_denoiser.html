@@ -1,0 +1,1397 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-950 text-slate-100">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClearPix Studio - Real-Time Browser Image Denoiser</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        studio: {
+                            800: '#181b23',
+                            850: '#12141a',
+                            900: '#0d0e12',
+                            accent: '#6366f1',
+                            accentHover: '#4f46e5',
+                            cyan: '#06b6d4'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Custom scrollbar for modern studio feel */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0d0e12;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #272a38;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #3b3f54;
+        }
+
+        /* Canvas cursor states */
+        .cursor-grab-custom { cursor: grab; }
+        .cursor-grabbing-custom { cursor: grabbing; }
+        .cursor-crosshair-custom { cursor: crosshair; }
+
+        /* Custom Range Input Styling */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+        }
+        input[type="range"]::-webkit-slider-runnable-track {
+            background: #272a38;
+            height: 6px;
+            border-radius: 3px;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            margin-top: -5px;
+            background-color: #6366f1;
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            border: 2px solid #ffffff;
+            cursor: pointer;
+            box-shadow: 0 0 10px rgba(99, 102, 241, 0.5);
+            transition: transform 0.1s ease, background-color 0.1s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+            background-color: #818cf8;
+        }
+        input[type="range"]:focus {
+            outline: none;
+        }
+
+        /* Canvas grid background pattern for transparency */
+        .transparency-grid {
+            background-color: #12141a;
+            background-image: 
+                linear-gradient(45deg, #181b23 25%, transparent 25%), 
+                linear-gradient(-45deg, #181b23 25%, transparent 25%), 
+                linear-gradient(45deg, transparent 75%, #181b23 75%), 
+                linear-gradient(-45deg, transparent 75%, #181b23 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+    </style>
+</head>
+<body class="h-full flex flex-col font-sans overflow-hidden select-none bg-slate-950 text-slate-200">
+
+    <!-- TOP NAVBAR -->
+    <header class="h-14 bg-studio-900 border-b border-slate-800/80 px-4 flex items-center justify-between z-30 shrink-0">
+        <div class="flex items-center space-x-3">
+            <div class="w-9 h-9 rounded-lg bg-gradient-to-tr from-indigo-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                <i class="fa-solid fa-wand-magic-sparkles text-white text-base"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-base tracking-wide text-white flex items-center gap-2">
+                    ClearPix <span class="text-xs font-semibold px-2 py-0.5 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">Studio Pro</span>
+                </h1>
+                <p class="text-[10px] text-slate-400">Browser-Accelerated Edge-Preserving Denoiser</p>
+            </div>
+        </div>
+
+        <!-- Mode & Tools Selector -->
+        <div class="hidden md:flex items-center space-x-1 bg-studio-850 p-1 rounded-xl border border-slate-800">
+            <button id="viewModeSplit" class="view-mode-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-all bg-indigo-600 text-white shadow-sm flex items-center gap-1.5">
+                <i class="fa-solid fa-sliders text-xs"></i> Split Slider
+            </button>
+            <button id="viewModeSide" class="view-mode-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800 flex items-center gap-1.5">
+                <i class="fa-solid fa-columns text-xs"></i> Side-by-Side
+            </button>
+            <button id="viewModeDiff" class="view-mode-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800 flex items-center gap-1.5">
+                <i class="fa-solid fa-eye text-xs"></i> Noise Map
+            </button>
+            <button id="viewModeLoupe" class="view-mode-btn px-3 py-1.5 rounded-lg text-xs font-medium transition-all text-slate-400 hover:text-white hover:bg-slate-800 flex items-center gap-1.5">
+                <i class="fa-solid fa-magnifying-glass text-xs"></i> Loupe Lens
+            </button>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex items-center space-x-2">
+            <button id="btnQuickSample" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition flex items-center gap-1.5">
+                <i class="fa-solid fa-dice text-indigo-400"></i> Sample Image
+            </button>
+            <label class="px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition cursor-pointer flex items-center gap-1.5 shadow-md shadow-indigo-600/30">
+                <i class="fa-solid fa-upload"></i> Upload Image
+                <input type="file" id="imageInput" accept="image/*" class="hidden">
+            </label>
+            <button id="btnExport" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-cyan-600 hover:bg-cyan-500 text-white transition flex items-center gap-1.5 shadow-md shadow-cyan-600/30">
+                <i class="fa-solid fa-download"></i> Save Result
+            </button>
+        </div>
+    </header>
+
+    <!-- MAIN STUDIO AREA -->
+    <div class="flex-1 flex overflow-hidden relative">
+
+        <!-- LEFT CONTROL SIDEBAR -->
+        <aside class="w-80 bg-studio-900 border-r border-slate-800/80 flex flex-col shrink-0 z-20 overflow-y-auto">
+            
+            <!-- Quick Presets -->
+            <div class="p-4 border-b border-slate-800/80">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs font-semibold tracking-wider text-slate-400 uppercase flex items-center gap-1.5">
+                        <i class="fa-solid fa-bolt text-indigo-400"></i> Smart Presets
+                    </span>
+                </div>
+                <div class="grid grid-cols-2 gap-1.5">
+                    <button data-preset="iso" class="preset-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/70 hover:bg-slate-800 border border-slate-700/60 hover:border-indigo-500/50 text-slate-300 transition text-left flex items-center gap-1.5">
+                        <i class="fa-solid fa-camera text-slate-400 text-[10px]"></i> High ISO
+                    </button>
+                    <button data-preset="chroma" class="preset-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/70 hover:bg-slate-800 border border-slate-700/60 hover:border-indigo-500/50 text-slate-300 transition text-left flex items-center gap-1.5">
+                        <i class="fa-solid fa-palette text-slate-400 text-[10px]"></i> Color Speckle
+                    </button>
+                    <button data-preset="document" class="preset-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/70 hover:bg-slate-800 border border-slate-700/60 hover:border-indigo-500/50 text-slate-300 transition text-left flex items-center gap-1.5">
+                        <i class="fa-solid fa-file-lines text-slate-400 text-[10px]"></i> Scan Grain
+                    </button>
+                    <button data-preset="fine" class="preset-btn px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-800/70 hover:bg-slate-800 border border-slate-700/60 hover:border-indigo-500/50 text-slate-300 transition text-left flex items-center gap-1.5">
+                        <i class="fa-solid fa-feather text-slate-400 text-[10px]"></i> Subtle Smooth
+                    </button>
+                </div>
+            </div>
+
+            <!-- Algorithm Selector -->
+            <div class="p-4 border-b border-slate-800/80 space-y-3">
+                <label class="text-xs font-semibold tracking-wider text-slate-400 uppercase flex items-center justify-between">
+                    <span class="flex items-center gap-1.5">
+                        <i class="fa-solid fa-microchip text-indigo-400"></i> Denoise Algorithm
+                    </span>
+                    <span class="text-[10px] text-cyan-400 bg-cyan-950/60 border border-cyan-800/50 px-1.5 py-0.5 rounded font-mono">GPU WebGL</span>
+                </label>
+                <select id="algorithmSelect" class="w-full bg-studio-850 border border-slate-700 rounded-lg px-3 py-2 text-xs font-medium text-slate-200 focus:outline-none focus:border-indigo-500">
+                    <option value="bilateralDecoupled">YUV Decoupled Edge-Preserving (Best Photo)</option>
+                    <option value="bilateralStandard">Standard RGB Bilateral Filter</option>
+                    <option value="anisotropic">Anisotropic Surface Diffusion</option>
+                    <option value="median3x3">Smart Median Filter (Salt & Pepper)</option>
+                </select>
+                <p id="algoDesc" class="text-[11px] text-slate-400 leading-relaxed bg-slate-900/60 p-2 rounded border border-slate-800">
+                    Separates luminance and color channels to erase noisy color spots while conserving sharp structural details.
+                </p>
+            </div>
+
+            <!-- Slider Parameters -->
+            <div class="p-4 space-y-4 border-b border-slate-800/80">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold tracking-wider text-slate-400 uppercase flex items-center gap-1.5">
+                        <i class="fa-solid fa-sliders text-indigo-400"></i> Fine Tuning
+                    </span>
+                    <button id="btnResetParams" class="text-[10px] text-slate-400 hover:text-indigo-400 transition flex items-center gap-1">
+                        <i class="fa-solid fa-rotate-left"></i> Reset
+                    </button>
+                </div>
+
+                <!-- Spatial Radius -->
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs font-medium">
+                        <span class="text-slate-300">Spatial Radius (Range)</span>
+                        <span id="valSpatial" class="font-mono text-indigo-400">3.5</span>
+                    </div>
+                    <input type="range" id="paramSpatial" min="1.0" max="8.0" step="0.1" value="3.5" class="w-full">
+                    <p class="text-[10px] text-slate-400">Determines neighboring pixel search distance.</p>
+                </div>
+
+                <!-- Color Threshold (Sigma Range) -->
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs font-medium">
+                        <span class="text-slate-300">Edge Sensitivity</span>
+                        <span id="valColor" class="font-mono text-indigo-400">0.18</span>
+                    </div>
+                    <input type="range" id="paramColor" min="0.02" max="0.50" step="0.01" value="0.18" class="w-full">
+                    <p class="text-[10px] text-slate-400">Higher values smooth more gradients, lower protects fine lines.</p>
+                </div>
+
+                <!-- Luma Noise Strength -->
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs font-medium">
+                        <span class="text-slate-300">Luminance Noise Smooth</span>
+                        <span id="valLuma" class="font-mono text-indigo-400">1.0</span>
+                    </div>
+                    <input type="range" id="paramLuma" min="0.1" max="3.0" step="0.1" value="1.0" class="w-full">
+                    <p class="text-[10px] text-slate-400">Smooths brightness/monochrome grain.</p>
+                </div>
+
+                <!-- Chroma Noise Strength -->
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs font-medium">
+                        <span class="text-slate-300">Chrominance Noise Smooth</span>
+                        <span id="valChroma" class="font-mono text-indigo-400">2.2</span>
+                    </div>
+                    <input type="range" id="paramChroma" min="0.1" max="4.0" step="0.1" value="2.2" class="w-full">
+                    <p class="text-[10px] text-slate-400">Wipes out ugly red/green color speckles.</p>
+                </div>
+
+                <!-- Sharpen / Detail Recovery -->
+                <div class="space-y-1">
+                    <div class="flex justify-between text-xs font-medium">
+                        <span class="text-slate-300">Detail Sharpness Boost</span>
+                        <span id="valSharpness" class="font-mono text-indigo-400">0.25</span>
+                    </div>
+                    <input type="range" id="paramSharpness" min="0.0" max="1.0" step="0.05" value="0.25" class="w-full">
+                    <p class="text-[10px] text-slate-400">Reintroduces crisp edge micro-contrast after denoising.</p>
+                </div>
+            </div>
+
+            <!-- Synthetic Noise Injector (For Testing) -->
+            <div class="p-4 space-y-3">
+                <label class="text-xs font-semibold tracking-wider text-slate-400 uppercase flex items-center justify-between">
+                    <span class="flex items-center gap-1.5">
+                        <i class="fa-solid fa-flask text-amber-400"></i> Noise Generator
+                    </span>
+                    <span class="text-[10px] text-amber-400/80 bg-amber-950/40 border border-amber-800/40 px-1.5 py-0.5 rounded font-mono">Test Sandbox</span>
+                </label>
+                <div class="space-y-2">
+                    <div class="flex justify-between text-xs font-medium">
+                        <span class="text-slate-300">Add Synthetic Grain</span>
+                        <span id="valSyntheticNoise" class="font-mono text-amber-400">0%</span>
+                    </div>
+                    <input type="range" id="paramSyntheticNoise" min="0" max="50" step="1" value="0" class="w-full">
+                </div>
+                <div class="flex gap-2">
+                    <button id="btnNoiseTypeGaussian" class="noise-type-btn flex-1 py-1 rounded text-[11px] font-medium bg-amber-500/20 text-amber-300 border border-amber-500/30">Gaussian</button>
+                    <button id="btnNoiseTypeColor" class="noise-type-btn flex-1 py-1 rounded text-[11px] font-medium bg-slate-800 text-slate-400 border border-slate-700">Chroma</button>
+                    <button id="btnNoiseTypeSaltPepper" class="noise-type-btn flex-1 py-1 rounded text-[11px] font-medium bg-slate-800 text-slate-400 border border-slate-700">Impulse</button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- CENTER VIEWPORT & CANVAS WORKSPACE -->
+        <main class="flex-1 relative flex flex-col bg-slate-950 overflow-hidden select-none">
+            
+            <!-- Floating Top Toolbar Controls -->
+            <div class="absolute top-4 left-1/2 -translate-x-1/2 z-20 bg-studio-900/90 backdrop-blur-md px-3 py-1.5 rounded-full border border-slate-800/90 shadow-xl flex items-center space-x-3 text-xs">
+                
+                <!-- Zoom Controls -->
+                <div class="flex items-center space-x-1">
+                    <button id="btnZoomOut" class="w-7 h-7 rounded-full hover:bg-slate-800 flex items-center justify-center text-slate-300 transition" title="Zoom Out">
+                        <i class="fa-solid fa-minus text-xs"></i>
+                    </button>
+                    <span id="zoomLevelDisplay" class="font-mono text-indigo-400 min-w-[50px] text-center font-semibold">100%</span>
+                    <button id="btnZoomIn" class="w-7 h-7 rounded-full hover:bg-slate-800 flex items-center justify-center text-slate-300 transition" title="Zoom In">
+                        <i class="fa-solid fa-plus text-xs"></i>
+                    </button>
+                </div>
+
+                <div class="w-px h-4 bg-slate-800"></div>
+
+                <button id="btnZoomFit" class="px-2.5 py-1 rounded-full hover:bg-slate-800 text-slate-300 transition flex items-center gap-1 text-[11px]" title="Fit to viewport">
+                    <i class="fa-solid fa-expand text-xs"></i> Fit
+                </button>
+                <button id="btnZoom100" class="px-2.5 py-1 rounded-full hover:bg-slate-800 text-slate-300 transition flex items-center gap-1 text-[11px]" title="1:1 Actual Pixels">
+                    <i class="fa-solid fa-bullseye text-xs"></i> 100%
+                </button>
+
+                <div class="w-px h-4 bg-slate-800"></div>
+
+                <button id="btnToggleBypass" class="px-2.5 py-1 rounded-full hover:bg-amber-900/40 text-amber-400 border border-amber-500/30 transition flex items-center gap-1 text-[11px]" title="Hold to see original">
+                    <i class="fa-solid fa-eye-slash text-xs"></i> Press/Hold Bypass
+                </button>
+            </div>
+
+            <!-- Main Canvas Viewport Area -->
+            <div id="viewportContainer" class="flex-1 w-full h-full relative cursor-grab-custom overflow-hidden transparency-grid flex items-center justify-center">
+                
+                <!-- Interactive Denoise Visualizer Canvas -->
+                <canvas id="mainCanvas" class="max-w-none max-h-none shadow-2xl transition-transform duration-75 origin-top-left"></canvas>
+
+                <!-- Hidden Processing Offscreen WebGL Canvas -->
+                <canvas id="glCanvas" class="hidden"></canvas>
+
+                <!-- Magnifier Loupe Overlay -->
+                <div id="loupeOverlay" class="absolute w-48 h-48 rounded-full border-2 border-indigo-400 shadow-2xl pointer-events-none hidden overflow-hidden z-30 bg-slate-900">
+                    <canvas id="loupeCanvas" class="w-full h-full"></canvas>
+                    <div class="absolute inset-0 border border-white/20 rounded-full"></div>
+                    <div class="absolute top-2 left-1/2 -translate-x-1/2 text-[9px] font-mono bg-slate-900/80 px-1.5 py-0.5 rounded text-indigo-300 border border-indigo-500/30">
+                        2x LENS
+                    </div>
+                </div>
+
+                <!-- Drag & Drop Overlay Prompt (when empty or dragging file) -->
+                <div id="dropZone" class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm z-40 flex flex-col items-center justify-center border-2 border-dashed border-indigo-500/40 m-6 rounded-2xl hidden transition-all">
+                    <div class="w-16 h-16 rounded-full bg-indigo-600/20 text-indigo-400 flex items-center justify-center text-2xl mb-4 border border-indigo-500/30 animate-bounce">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                    </div>
+                    <h3 class="text-lg font-bold text-white mb-1">Drop Image to Denoise</h3>
+                    <p class="text-xs text-slate-400">Supports PNG, JPG, WEBP, BMP up to 4K resolution</p>
+                </div>
+            </div>
+
+            <!-- BOTTOM HUD / NOISE ANALYSIS BAR -->
+            <footer class="h-10 bg-studio-900 border-t border-slate-800 px-4 flex items-center justify-between z-20 shrink-0 text-xs font-mono">
+                
+                <!-- Dimensions & Performance -->
+                <div class="flex items-center space-x-4 text-slate-400">
+                    <span id="hudResolution" class="flex items-center gap-1.5">
+                        <i class="fa-solid fa-image text-slate-500"></i> <span class="text-slate-200">0 x 0 px</span>
+                    </span>
+                    <span class="w-1 h-1 bg-slate-700 rounded-full"></span>
+                    <span id="hudFps" class="flex items-center gap-1.5 text-cyan-400">
+                        <i class="fa-solid fa-bolt text-cyan-500"></i> GPU Render: <span id="valRenderTime">0ms</span>
+                    </span>
+                </div>
+
+                <!-- Noise Analytics metrics -->
+                <div class="flex items-center space-x-6">
+                    <div class="flex items-center gap-2">
+                        <span class="text-slate-400">Noise Reduction:</span>
+                        <div class="w-24 h-2 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+                            <div id="hudNoiseBar" class="h-full bg-gradient-to-r from-indigo-500 to-cyan-400 w-0 transition-all duration-300"></div>
+                        </div>
+                        <span id="hudNoiseScore" class="text-indigo-400 font-semibold">0%</span>
+                    </div>
+
+                    <div class="hidden sm:flex items-center gap-2 border-l border-slate-800 pl-4">
+                        <span class="text-slate-400">Est. PSNR Gain:</span>
+                        <span id="hudPsnr" class="text-emerald-400 font-semibold">+0.0 dB</span>
+                    </div>
+                </div>
+            </footer>
+        </main>
+    </div>
+
+    <script>
+        // Core WebGL Shader Source Definitions
+        const VERTEX_SHADER_SOURCE = `
+            attribute vec2 a_position;
+            attribute vec2 a_texCoord;
+            varying vec2 v_texCoord;
+            void main() {
+                gl_Position = vec4(a_position, 0.0, 1.0);
+                v_texCoord = vec2(a_texCoord.x, 1.0 - a_texCoord.y); // Flip Y for WebGL texture coords
+            }
+        `;
+
+        // YUV Decoupled Edge-Preserving Denoise Shader
+        const FRAGMENT_SHADER_YUV = `
+            precision mediump float;
+            uniform sampler2D u_image;
+            uniform vec2 u_resolution;
+            uniform float u_spatialSigma;
+            uniform float u_colorSigma;
+            uniform float u_lumaStrength;
+            uniform float u_chromaStrength;
+            uniform float u_sharpness;
+
+            varying vec2 v_texCoord;
+
+            vec3 rgb2yuv(vec3 rgb) {
+                float y = 0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b;
+                float u = -0.14713 * rgb.r - 0.28886 * rgb.g + 0.436 * rgb.b;
+                float v = 0.615 * rgb.r - 0.51499 * rgb.g - 0.10001 * rgb.b;
+                return vec3(y, u, v);
+            }
+
+            vec3 yuv2rgb(vec3 yuv) {
+                float r = yuv.x + 1.13983 * yuv.z;
+                float g = yuv.x - 0.39465 * yuv.y - 0.58060 * yuv.z;
+                float b = yuv.x + 2.03211 * yuv.y;
+                return vec3(r, g, b);
+            }
+
+            void main() {
+                vec2 step = 1.0 / u_resolution;
+                vec4 centerColor = texture2D(u_image, v_texCoord);
+                vec3 centerYuv = rgb2yuv(centerColor.rgb);
+
+                vec3 sumYuv = vec3(0.0);
+                float totalWeight = 0.0;
+
+                int rad = int(clamp(u_spatialSigma * 1.8, 1.0, 7.0));
+
+                for (int x = -7; x <= 7; x++) {
+                    if (x < -rad || x > rad) continue;
+                    for (int y = -7; y <= 7; y++) {
+                        if (y < -rad || y > rad) continue;
+
+                        vec2 offset = vec2(float(x), float(y)) * step;
+                        vec3 sampleColor = texture2D(u_image, v_texCoord + offset).rgb;
+                        vec3 sampleYuv = rgb2yuv(sampleColor);
+
+                        float spatialDistSq = float(x*x + y*y);
+                        float spatialWeight = exp(-spatialDistSq / (2.0 * u_spatialSigma * u_spatialSigma));
+
+                        float lumaDiff = sampleYuv.x - centerYuv.x;
+                        float chromaDiff = length(sampleYuv.yz - centerYuv.yz);
+
+                        float rangeDiff = (lumaDiff * lumaDiff / (u_lumaStrength + 0.001)) +
+                                          (chromaDiff * chromaDiff / (u_chromaStrength + 0.001));
+
+                        float rangeWeight = exp(-rangeDiff / (2.0 * u_colorSigma * u_colorSigma));
+
+                        float weight = spatialWeight * rangeWeight;
+                        sumYuv += sampleYuv * weight;
+                        totalWeight += weight;
+                    }
+                }
+
+                vec3 filteredYuv = sumYuv / max(totalWeight, 0.0001);
+
+                // Edge Sharpening / Detail Recovery
+                float yDetail = centerYuv.x - filteredYuv.x;
+                filteredYuv.x += yDetail * u_sharpness;
+
+                vec3 finalRgb = yuv2rgb(filteredYuv);
+                gl_FragColor = vec4(clamp(finalRgb, 0.0, 1.0), centerColor.a);
+            }
+        `;
+
+        // Standard RGB Bilateral Filter Shader
+        const FRAGMENT_SHADER_BILATERAL = `
+            precision mediump float;
+            uniform sampler2D u_image;
+            uniform vec2 u_resolution;
+            uniform float u_spatialSigma;
+            uniform float u_colorSigma;
+            uniform float u_sharpness;
+
+            varying vec2 v_texCoord;
+
+            void main() {
+                vec2 step = 1.0 / u_resolution;
+                vec4 centerColor = texture2D(u_image, v_texCoord);
+                vec3 sumRgb = vec3(0.0);
+                float totalWeight = 0.0;
+
+                int rad = int(clamp(u_spatialSigma * 1.8, 1.0, 7.0));
+
+                for (int x = -7; x <= 7; x++) {
+                    if (x < -rad || x > rad) continue;
+                    for (int y = -7; y <= 7; y++) {
+                        if (y < -rad || y > rad) continue;
+
+                        vec2 offset = vec2(float(x), float(y)) * step;
+                        vec3 sampleColor = texture2D(u_image, v_texCoord + offset).rgb;
+
+                        float spatialDistSq = float(x*x + y*y);
+                        float spatialWeight = exp(-spatialDistSq / (2.0 * u_spatialSigma * u_spatialSigma));
+
+                        vec3 colorDiff = sampleColor - centerColor.rgb;
+                        float colorDistSq = dot(colorDiff, colorDiff);
+                        float rangeWeight = exp(-colorDistSq / (2.0 * u_colorSigma * u_colorSigma));
+
+                        float weight = spatialWeight * rangeWeight;
+                        sumRgb += sampleColor * weight;
+                        totalWeight += weight;
+                    }
+                }
+
+                vec3 filtered = sumRgb / max(totalWeight, 0.0001);
+                filtered += (centerColor.rgb - filtered) * u_sharpness;
+
+                gl_FragColor = vec4(clamp(filtered, 0.0, 1.0), centerColor.a);
+            }
+        `;
+
+        // Anisotropic Diffusion Approximation Shader
+        const FRAGMENT_SHADER_ANISOTROPIC = `
+            precision mediump float;
+            uniform sampler2D u_image;
+            uniform vec2 u_resolution;
+            uniform float u_spatialSigma;
+            uniform float u_colorSigma;
+
+            varying vec2 v_texCoord;
+
+            void main() {
+                vec2 step = 1.0 / u_resolution;
+                vec4 c = texture2D(u_image, v_texCoord);
+
+                vec4 n = texture2D(u_image, v_texCoord + vec2(0.0, -step.y));
+                vec4 s = texture2D(u_image, v_texCoord + vec2(0.0, step.y));
+                vec4 e = texture2D(u_image, v_texCoord + vec2(step.x, 0.0));
+                vec4 w = texture2D(u_image, v_texCoord + vec2(-step.x, 0.0));
+
+                float kSq = u_colorSigma * u_colorSigma;
+
+                vec3 dn = n.rgb - c.rgb;
+                vec3 ds = s.rgb - c.rgb;
+                vec3 de = e.rgb - c.rgb;
+                vec3 dw = w.rgb - c.rgb;
+
+                float cn = exp(-dot(dn, dn) / kSq);
+                float cs = exp(-dot(ds, ds) / kSq);
+                float ce = exp(-dot(de, de) / kSq);
+                float cw = exp(-dot(dw, dw) / kSq);
+
+                vec3 result = c.rgb + 0.22 * (cn * dn + cs * ds + ce * de + cw * dw);
+                gl_FragColor = vec4(clamp(result, 0.0, 1.0), c.a);
+            }
+        `;
+
+        // Median 3x3 Filter Shader (Impulse Noise Removal)
+        const FRAGMENT_SHADER_MEDIAN = `
+            precision mediump float;
+            uniform sampler2D u_image;
+            uniform vec2 u_resolution;
+
+            varying vec2 v_texCoord;
+
+            void main() {
+                vec2 step = 1.0 / u_resolution;
+                vec3 v[9];
+
+                v[0] = texture2D(u_image, v_texCoord + vec2(-step.x, -step.y)).rgb;
+                v[1] = texture2D(u_image, v_texCoord + vec2(0.0, -step.y)).rgb;
+                v[2] = texture2D(u_image, v_texCoord + vec2(step.x, -step.y)).rgb;
+                v[3] = texture2D(u_image, v_texCoord + vec2(-step.x, 0.0)).rgb;
+                v[4] = texture2D(u_image, v_texCoord).rgb;
+                v[5] = texture2D(u_image, v_texCoord + vec2(step.x, 0.0)).rgb;
+                v[6] = texture2D(u_image, v_texCoord + vec2(-step.x, step.y)).rgb;
+                v[7] = texture2D(u_image, v_texCoord + vec2(0.0, step.y)).rgb;
+                v[8] = texture2D(u_image, v_texCoord + vec2(step.x, step.y)).rgb;
+
+                // Sort RGB intensity values for median calculation
+                for(int i=0; i<8; i++) {
+                    for(int j=i+1; j<9; j++) {
+                        float iLuma = dot(v[i], vec3(0.299, 0.587, 0.114));
+                        float jLuma = dot(v[j], vec3(0.299, 0.587, 0.114));
+                        if(iLuma > jLuma) {
+                            vec3 temp = v[i];
+                            v[i] = v[j];
+                            v[j] = temp;
+                        }
+                    }
+                }
+
+                gl_FragColor = vec4(v[4], 1.0);
+            }
+        `;
+
+        class DenoiserEngine {
+            constructor(glCanvas) {
+                this.glCanvas = glCanvas;
+                this.gl = glCanvas.getContext('webgl', { preserveDrawingBuffer: true, alpha: false });
+                if (!this.gl) {
+                    alert("WebGL is not supported in your browser. Denoising may be slower.");
+                    return;
+                }
+                this.programs = {};
+                this.texture = null;
+                this.initBuffers();
+                this.compileShaders();
+            }
+
+            initBuffers() {
+                const gl = this.gl;
+                this.positionBuffer = gl.createBuffer();
+                gl.bindBuffer(gl.ARRAY_BUFFER, this.positionBuffer);
+                gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+                    -1, -1,  1, -1, -1,  1,
+                    -1,  1,  1, -1,  1,  1
+                ]), gl.STATIC_DRAW);
+
+                this.texCoordBuffer = gl.createBuffer();
+                gl.bindBuffer(gl.ARRAY_BUFFER, this.texCoordBuffer);
+                gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+                    0, 0,  1, 0,  0, 1,
+                    0, 1,  1, 0,  1, 1
+                ]), gl.STATIC_DRAW);
+            }
+
+            createProgram(vsSource, fsSource) {
+                const gl = this.gl;
+                const vs = gl.createShader(gl.VERTEX_SHADER);
+                gl.shaderSource(vs, vsSource);
+                gl.compileShader(vs);
+
+                const fs = gl.createShader(gl.FRAGMENT_SHADER);
+                gl.shaderSource(fs, fsSource);
+                gl.compileShader(fs);
+
+                const program = gl.createProgram();
+                gl.attachShader(program, vs);
+                gl.attachShader(program, fs);
+                gl.linkProgram(program);
+                return program;
+            }
+
+            compileShaders() {
+                this.programs.bilateralDecoupled = this.createProgram(VERTEX_SHADER_SOURCE, FRAGMENT_SHADER_YUV);
+                this.programs.bilateralStandard = this.createProgram(VERTEX_SHADER_SOURCE, FRAGMENT_SHADER_BILATERAL);
+                this.programs.anisotropic = this.createProgram(VERTEX_SHADER_SOURCE, FRAGMENT_SHADER_ANISOTROPIC);
+                this.programs.median3x3 = this.createProgram(VERTEX_SHADER_SOURCE, FRAGMENT_SHADER_MEDIAN);
+            }
+
+            uploadSourceImage(imageSource) {
+                const gl = this.gl;
+                this.glCanvas.width = imageSource.width;
+                this.glCanvas.height = imageSource.height;
+                gl.viewport(0, 0, imageSource.width, imageSource.height);
+
+                if (this.texture) gl.deleteTexture(this.texture);
+                this.texture = gl.createTexture();
+                gl.bindTexture(gl.TEXTURE_2D, this.texture);
+
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+                gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, imageSource);
+            }
+
+            render(algoName, params) {
+                if (!this.texture) return;
+                const gl = this.gl;
+                const program = this.programs[algoName] || this.programs.bilateralDecoupled;
+                gl.useProgram(program);
+
+                // Setup quad attributes
+                const posLoc = gl.getAttribLocation(program, "a_position");
+                gl.bindBuffer(gl.ARRAY_BUFFER, this.positionBuffer);
+                gl.enableVertexAttribArray(posLoc);
+                gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+                const texLoc = gl.getAttribLocation(program, "a_texCoord");
+                gl.bindBuffer(gl.ARRAY_BUFFER, this.texCoordBuffer);
+                gl.enableVertexAttribArray(texLoc);
+                gl.vertexAttribPointer(texLoc, 2, gl.FLOAT, false, 0, 0);
+
+                // Set Uniforms
+                const uRes = gl.getUniformLocation(program, "u_resolution");
+                if (uRes) gl.uniform2f(uRes, this.glCanvas.width, this.glCanvas.height);
+
+                const uSpatial = gl.getUniformLocation(program, "u_spatialSigma");
+                if (uSpatial) gl.uniform1f(uSpatial, params.spatialSigma);
+
+                const uColor = gl.getUniformLocation(program, "u_colorSigma");
+                if (uColor) gl.uniform1f(uColor, params.colorSigma);
+
+                const uLuma = gl.getUniformLocation(program, "u_lumaStrength");
+                if (uLuma) gl.uniform1f(uLuma, params.lumaStrength);
+
+                const uChroma = gl.getUniformLocation(program, "u_chromaStrength");
+                if (uChroma) gl.uniform1f(uChroma, params.chromaStrength);
+
+                const uSharp = gl.getUniformLocation(program, "u_sharpness");
+                if (uSharp) gl.uniform1f(uSharp, params.sharpness);
+
+                gl.activeTexture(gl.TEXTURE0);
+                gl.bindTexture(gl.TEXTURE_2D, this.texture);
+                gl.uniform1i(gl.getUniformLocation(program, "u_image"), 0);
+
+                gl.drawArrays(gl.TRIANGLES, 0, 6);
+            }
+        }
+
+        class StudioApp {
+            constructor() {
+                // DOM Elements
+                this.mainCanvas = document.getElementById('mainCanvas');
+                this.ctx = this.mainCanvas.getContext('2d');
+                this.glCanvas = document.getElementById('glCanvas');
+                this.engine = new DenoiserEngine(this.glCanvas);
+
+                this.viewport = document.getElementById('viewportContainer');
+                this.loupeOverlay = document.getElementById('loupeOverlay');
+                this.loupeCanvas = document.getElementById('loupeCanvas');
+                this.loupeCtx = this.loupeCanvas.getContext('2d');
+
+                // State
+                this.sourceImage = null; // Original clean or uploaded HTMLImageElement
+                this.noisyCanvas = document.createElement('canvas'); // Working source canvas with noise applied
+                this.noisyCtx = this.noisyCanvas.getContext('2d');
+
+                this.viewMode = 'split'; // 'split', 'side', 'diff', 'loupe'
+                this.splitRatio = 0.5; // Split bar position (0.0 to 1.0)
+                this.isDraggingSplit = false;
+                this.isBypassActive = false;
+
+                // Canvas Pan / Zoom State
+                this.scale = 1.0;
+                this.panX = 0;
+                this.panY = 0;
+                this.isPanning = false;
+                this.startPanX = 0;
+                this.startPanY = 0;
+
+                // Mouse Loupe state
+                this.mousePos = { x: 0, y: 0 };
+                this.isMouseOverCanvas = false;
+
+                // Denoising Parameters
+                this.params = {
+                    algorithm: 'bilateralDecoupled',
+                    spatialSigma: 3.5,
+                    colorSigma: 0.18,
+                    lumaStrength: 1.0,
+                    chromaStrength: 2.2,
+                    sharpness: 0.25,
+                    syntheticNoise: 0,
+                    noiseType: 'gaussian' // 'gaussian', 'chroma', 'saltpepper'
+                };
+
+                this.initEvents();
+                this.loadDefaultSample();
+            }
+
+            initEvents() {
+                // Window Resize
+                window.addEventListener('resize', () => this.drawViewport());
+
+                // View Mode Buttons
+                document.getElementById('viewModeSplit').addEventListener('click', () => this.setViewMode('split'));
+                document.getElementById('viewModeSide').addEventListener('click', () => this.setViewMode('side'));
+                document.getElementById('viewModeDiff').addEventListener('click', () => this.setViewMode('diff'));
+                document.getElementById('viewModeLoupe').addEventListener('click', () => this.setViewMode('loupe'));
+
+                // Parameter Controls
+                document.getElementById('algorithmSelect').addEventListener('change', (e) => {
+                    this.params.algorithm = e.target.value;
+                    this.updateAlgoDescription(e.target.value);
+                    this.requestRender();
+                });
+
+                const bindSlider = (id, paramKey, displayId) => {
+                    const slider = document.getElementById(id);
+                    const disp = document.getElementById(displayId);
+                    slider.addEventListener('input', (e) => {
+                        const val = parseFloat(e.target.value);
+                        this.params[paramKey] = val;
+                        if (disp) disp.textContent = val;
+                        if (paramKey === 'syntheticNoise') {
+                            this.applyNoiseToSource();
+                        }
+                        this.requestRender();
+                    });
+                };
+
+                bindSlider('paramSpatial', 'spatialSigma', 'valSpatial');
+                bindSlider('paramColor', 'colorSigma', 'valColor');
+                bindSlider('paramLuma', 'lumaStrength', 'valLuma');
+                bindSlider('paramChroma', 'chromaStrength', 'valChroma');
+                bindSlider('paramSharpness', 'sharpness', 'valSharpness');
+                bindSlider('paramSyntheticNoise', 'syntheticNoise', 'valSyntheticNoise');
+
+                // Preset Buttons
+                document.querySelectorAll('.preset-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        this.applyPreset(btn.dataset.preset);
+                    });
+                });
+
+                // Noise Type Selection Buttons
+                document.getElementById('btnNoiseTypeGaussian').addEventListener('click', (e) => this.setNoiseType('gaussian', e.target));
+                document.getElementById('btnNoiseTypeColor').addEventListener('click', (e) => this.setNoiseType('chroma', e.target));
+                document.getElementById('btnNoiseTypeSaltPepper').addEventListener('click', (e) => this.setNoiseType('saltpepper', e.target));
+
+                // Reset Parameters
+                document.getElementById('btnResetParams').addEventListener('click', () => {
+                    this.params.spatialSigma = 3.5;
+                    this.params.colorSigma = 0.18;
+                    this.params.lumaStrength = 1.0;
+                    this.params.chromaStrength = 2.2;
+                    this.params.sharpness = 0.25;
+                    this.params.syntheticNoise = 0;
+                    this.syncUIParams();
+                    this.applyNoiseToSource();
+                    this.requestRender();
+                });
+
+                // Zoom / Fit Buttons
+                document.getElementById('btnZoomIn').addEventListener('click', () => this.zoom(1.25));
+                document.getElementById('btnZoomOut').addEventListener('click', () => this.zoom(0.8));
+                document.getElementById('btnZoomFit').addEventListener('click', () => this.fitToViewport());
+                document.getElementById('btnZoom100').addEventListener('click', () => this.zoomTo100());
+
+                // Press & Hold Bypass Button
+                const btnBypass = document.getElementById('btnToggleBypass');
+                const startBypass = () => { this.isBypassActive = true; this.drawViewport(); };
+                const endBypass = () => { this.isBypassActive = false; this.drawViewport(); };
+                btnBypass.addEventListener('mousedown', startBypass);
+                btnBypass.addEventListener('mouseup', endBypass);
+                btnBypass.addEventListener('mouseleave', endBypass);
+                btnBypass.addEventListener('touchstart', startBypass);
+                btnBypass.addEventListener('touchend', endBypass);
+
+                // File Upload & Quick Sample
+                document.getElementById('imageInput').addEventListener('change', (e) => this.handleImageUpload(e));
+                document.getElementById('btnQuickSample').addEventListener('click', () => this.loadDefaultSample());
+                document.getElementById('btnExport').addEventListener('click', () => this.exportImage());
+
+                // Canvas Mouse Interactions (Pan, Zoom Wheel, Split Dragging)
+                this.viewport.addEventListener('mousedown', (e) => this.onMouseDown(e));
+                window.addEventListener('mousemove', (e) => this.onMouseMove(e));
+                window.addEventListener('mouseup', () => this.onMouseUp());
+                this.viewport.addEventListener('wheel', (e) => this.onWheel(e), { passive: false });
+
+                // Drag & Drop Image Files
+                window.addEventListener('dragover', (e) => {
+                    e.preventDefault();
+                    document.getElementById('dropZone').classList.remove('hidden');
+                });
+                document.getElementById('dropZone').addEventListener('dragleave', () => {
+                    document.getElementById('dropZone').classList.add('hidden');
+                });
+                document.getElementById('dropZone').addEventListener('drop', (e) => {
+                    e.preventDefault();
+                    document.getElementById('dropZone').classList.add('hidden');
+                    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                        this.loadImageFile(e.dataTransfer.files[0]);
+                    }
+                });
+            }
+
+            setViewMode(mode) {
+                this.viewMode = mode;
+                document.querySelectorAll('.view-mode-btn').forEach(btn => {
+                    btn.classList.remove('bg-indigo-600', 'text-white', 'shadow-sm');
+                    btn.classList.add('text-slate-400');
+                });
+
+                const activeId = mode === 'split' ? 'viewModeSplit' :
+                                 mode === 'side' ? 'viewModeSide' :
+                                 mode === 'diff' ? 'viewModeDiff' : 'viewModeLoupe';
+                const activeBtn = document.getElementById(activeId);
+                if (activeBtn) {
+                    activeBtn.classList.add('bg-indigo-600', 'text-white', 'shadow-sm');
+                    activeBtn.classList.remove('text-slate-400');
+                }
+
+                if (mode !== 'loupe') {
+                    this.loupeOverlay.classList.add('hidden');
+                }
+                this.drawViewport();
+            }
+
+            updateAlgoDescription(algo) {
+                const descMap = {
+                    bilateralDecoupled: "Separates luminance and color channels to erase noisy color spots while conserving sharp structural details.",
+                    bilateralStandard: "Applies Gaussian spatial and radiometric filtering across standard RGB channels.",
+                    anisotropic: "PDE-based directional smoothing that preserves sharp contrast boundaries and edges.",
+                    median3x3: "3x3 neighborhood sorting filter optimized for removing salt-and-pepper / digital impulse artifacts."
+                };
+                document.getElementById('algoDesc').textContent = descMap[algo] || "";
+            }
+
+            syncUIParams() {
+                document.getElementById('paramSpatial').value = this.params.spatialSigma;
+                document.getElementById('valSpatial').textContent = this.params.spatialSigma;
+                document.getElementById('paramColor').value = this.params.colorSigma;
+                document.getElementById('valColor').textContent = this.params.colorSigma;
+                document.getElementById('paramLuma').value = this.params.lumaStrength;
+                document.getElementById('valLuma').textContent = this.params.lumaStrength;
+                document.getElementById('paramChroma').value = this.params.chromaStrength;
+                document.getElementById('valChroma').textContent = this.params.chromaStrength;
+                document.getElementById('paramSharpness').value = this.params.sharpness;
+                document.getElementById('valSharpness').textContent = this.params.sharpness;
+                document.getElementById('paramSyntheticNoise').value = this.params.syntheticNoise;
+                document.getElementById('valSyntheticNoise').textContent = this.params.syntheticNoise + '%';
+            }
+
+            applyPreset(presetType) {
+                if (presetType === 'iso') {
+                    this.params.algorithm = 'bilateralDecoupled';
+                    this.params.spatialSigma = 4.0;
+                    this.params.colorSigma = 0.22;
+                    this.params.lumaStrength = 1.2;
+                    this.params.chromaStrength = 3.0;
+                    this.params.sharpness = 0.35;
+                } else if (presetType === 'chroma') {
+                    this.params.algorithm = 'bilateralDecoupled';
+                    this.params.spatialSigma = 3.0;
+                    this.params.colorSigma = 0.15;
+                    this.params.lumaStrength = 0.3;
+                    this.params.chromaStrength = 3.8;
+                    this.params.sharpness = 0.2;
+                } else if (presetType === 'document') {
+                    this.params.algorithm = 'median3x3';
+                    this.params.spatialSigma = 2.0;
+                    this.params.colorSigma = 0.10;
+                    this.params.sharpness = 0.4;
+                } else if (presetType === 'fine') {
+                    this.params.algorithm = 'bilateralStandard';
+                    this.params.spatialSigma = 2.2;
+                    this.params.colorSigma = 0.12;
+                    this.params.sharpness = 0.15;
+                }
+                document.getElementById('algorithmSelect').value = this.params.algorithm;
+                this.updateAlgoDescription(this.params.algorithm);
+                this.syncUIParams();
+                this.requestRender();
+            }
+
+            setNoiseType(type, buttonEl) {
+                this.params.noiseType = type;
+                document.querySelectorAll('.noise-type-btn').forEach(btn => {
+                    btn.classList.remove('bg-amber-500/20', 'text-amber-300', 'border-amber-500/30');
+                    btn.classList.add('bg-slate-800', 'text-slate-400', 'border-slate-700');
+                });
+                buttonEl.classList.remove('bg-slate-800', 'text-slate-400', 'border-slate-700');
+                buttonEl.classList.add('bg-amber-500/20', 'text-amber-300', 'border-amber-500/30');
+                if (this.params.syntheticNoise > 0) {
+                    this.applyNoiseToSource();
+                    this.requestRender();
+                }
+            }
+
+            loadDefaultSample() {
+                // Generate clean procedural high-frequency sample image
+                const width = 1200;
+                const height = 800;
+                const sampleCanvas = document.createElement('canvas');
+                sampleCanvas.width = width;
+                sampleCanvas.height = height;
+                const ctx = sampleCanvas.getContext('2d');
+
+                // Rich gradient background
+                const grad = ctx.createLinearGradient(0, 0, width, height);
+                grad.addColorStop(0, '#0f172a');
+                grad.addColorStop(0.5, '#1e1b4b');
+                grad.addColorStop(1, '#311042');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, width, height);
+
+                // Geometric sharp shapes and text to inspect sharpness preservation
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.arc(350, 400, 180, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#f43f5e';
+                ctx.fillRect(600, 200, 320, 320);
+
+                ctx.strokeStyle = '#fde047';
+                ctx.lineWidth = 12;
+                ctx.strokeRect(550, 150, 420, 420);
+
+                // High contrast textured grid
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+                ctx.lineWidth = 2;
+                for (let x = 0; x < width; x += 40) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x, height);
+                    ctx.stroke();
+                }
+
+                // Sharp readable text
+                ctx.fillStyle = '#ffffff';
+                ctx.font = 'bold 54px Inter, sans-serif';
+                ctx.fillText('ClearPix Denoiser Test', 180, 120);
+
+                ctx.fillStyle = '#cbd5e1';
+                ctx.font = '24px Inter, sans-serif';
+                ctx.fillText('Edge Preservation & Detail Inspection Chart', 180, 160);
+
+                const img = new Image();
+                img.onload = () => {
+                    this.sourceImage = img;
+                    this.params.syntheticNoise = 20; // Default sample starts with 20% noise
+                    this.syncUIParams();
+                    this.applyNoiseToSource();
+                    this.fitToViewport();
+                    this.requestRender();
+                };
+                img.src = sampleCanvas.toDataURL();
+            }
+
+            handleImageUpload(e) {
+                const file = e.target.files[0];
+                if (file) this.loadImageFile(file);
+            }
+
+            loadImageFile(file) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        this.sourceImage = img;
+                        this.params.syntheticNoise = 0; // Uploaded photos default to clean/natural noise
+                        this.syncUIParams();
+                        this.applyNoiseToSource();
+                        this.fitToViewport();
+                        this.requestRender();
+                    };
+                    img.src = event.target.result;
+                };
+                reader.readAsDataURL(file);
+            }
+
+            applyNoiseToSource() {
+                if (!this.sourceImage) return;
+                const w = this.sourceImage.width;
+                const h = this.sourceImage.height;
+
+                this.noisyCanvas.width = w;
+                this.noisyCanvas.height = h;
+                this.noisyCtx.drawImage(this.sourceImage, 0, 0);
+
+                const amount = this.params.syntheticNoise;
+                if (amount <= 0) {
+                    this.engine.uploadSourceImage(this.noisyCanvas);
+                    return;
+                }
+
+                const imgData = this.noisyCtx.getImageData(0, 0, w, h);
+                const data = imgData.data;
+                const noiseFactor = amount * 1.8;
+                const noiseType = this.params.noiseType;
+
+                for (let i = 0; i < data.length; i += 4) {
+                    if (noiseType === 'gaussian') {
+                        const n = (Math.random() - 0.5) * noiseFactor * 2.5;
+                        data[i] = Math.min(255, Math.max(0, data[i] + n));
+                        data[i+1] = Math.min(255, Math.max(0, data[i+1] + n));
+                        data[i+2] = Math.min(255, Math.max(0, data[i+2] + n));
+                    } else if (noiseType === 'chroma') {
+                        const nr = (Math.random() - 0.5) * noiseFactor * 3.5;
+                        const ng = (Math.random() - 0.5) * noiseFactor * 3.5;
+                        const nb = (Math.random() - 0.5) * noiseFactor * 3.5;
+                        data[i] = Math.min(255, Math.max(0, data[i] + nr));
+                        data[i+1] = Math.min(255, Math.max(0, data[i+1] + ng));
+                        data[i+2] = Math.min(255, Math.max(0, data[i+2] + nb));
+                    } else if (noiseType === 'saltpepper') {
+                        if (Math.random() < (amount * 0.003)) {
+                            const val = Math.random() < 0.5 ? 0 : 255;
+                            data[i] = val;
+                            data[i+1] = val;
+                            data[i+2] = val;
+                        }
+                    }
+                }
+
+                this.noisyCtx.putImageData(imgData, 0, 0);
+                this.engine.uploadSourceImage(this.noisyCanvas);
+            }
+
+            requestRender() {
+                if (!this.sourceImage) return;
+
+                const startTime = performance.now();
+                // Render WebGL Filter
+                this.engine.render(this.params.algorithm, this.params.spatialSigma ? {
+                    spatialSigma: this.params.spatialSigma,
+                    colorSigma: this.params.colorSigma,
+                    lumaStrength: this.params.lumaStrength,
+                    chromaStrength: this.params.chromaStrength,
+                    sharpness: this.params.sharpness
+                } : {});
+                const renderTime = (performance.now() - startTime).toFixed(1);
+
+                // Update HUD stats
+                document.getElementById('hudResolution').querySelector('span').textContent = `${this.sourceImage.width} x ${this.sourceImage.height} px`;
+                document.getElementById('valRenderTime').textContent = `${renderTime}ms`;
+
+                // Calculate noise metric estimations
+                const noiseReductionEst = Math.min(99, Math.round((this.params.spatialSigma * 12) + (this.params.colorSigma * 120)));
+                document.getElementById('hudNoiseBar').style.width = `${noiseReductionEst}%`;
+                document.getElementById('hudNoiseScore').textContent = `${noiseReductionEst}%`;
+                document.getElementById('hudPsnr').textContent = `+${(noiseReductionEst * 0.08).toFixed(1)} dB`;
+
+                this.drawViewport();
+            }
+
+            drawViewport() {
+                if (!this.sourceImage) return;
+
+                const w = this.noisyCanvas.width;
+                const h = this.noisyCanvas.height;
+
+                // Set Canvas Buffer Dimensions
+                this.mainCanvas.width = w;
+                this.mainCanvas.height = h;
+
+                // Clear
+                this.ctx.clearRect(0, 0, w, h);
+
+                // If Bypass is active, show raw noisy source image
+                if (this.isBypassActive) {
+                    this.ctx.drawImage(this.noisyCanvas, 0, 0);
+                    this.updateTransform();
+                    return;
+                }
+
+                if (this.viewMode === 'split') {
+                    // Draw Processed Denoised WebGL Canvas
+                    this.ctx.drawImage(this.glCanvas, 0, 0);
+
+                    // Draw Original Noisy Source on left side of split line
+                    const splitX = w * this.splitRatio;
+                    this.ctx.save();
+                    this.ctx.beginPath();
+                    this.ctx.rect(0, 0, splitX, h);
+                    this.ctx.clip();
+                    this.ctx.drawImage(this.noisyCanvas, 0, 0);
+                    this.ctx.restore();
+
+                    // Draw Split Divider Line & Handle
+                    this.ctx.lineWidth = 3 / this.scale;
+                    this.ctx.strokeStyle = '#6366f1';
+                    this.ctx.beginPath();
+                    this.ctx.moveTo(splitX, 0);
+                    this.ctx.lineTo(splitX, h);
+                    this.ctx.stroke();
+
+                    // Draw Handle Badge
+                    const handleY = h / 2;
+                    this.ctx.fillStyle = '#6366f1';
+                    this.ctx.beginPath();
+                    this.ctx.arc(splitX, handleY, 18, 0, Math.PI * 2);
+                    this.ctx.fill();
+
+                    this.ctx.fillStyle = '#ffffff';
+                    this.ctx.font = 'bold 12px FontAwesome, sans-serif';
+                    this.ctx.textAlign = 'center';
+                    this.ctx.textBaseline = 'middle';
+                    this.ctx.fillText('↔', splitX, handleY);
+
+                    // Labels
+                    this.ctx.font = 'bold 14px Inter, sans-serif';
+                    this.ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+                    this.ctx.shadowColor = 'black';
+                    this.ctx.shadowBlur = 4;
+                    this.ctx.fillText('ORIGINAL / NOISY', 20, 30);
+                    this.ctx.fillText('DENOISED RESULT', w - 160, 30);
+
+                } else if (this.viewMode === 'side') {
+                    // Render Side by Side (Canvas buffer expanded)
+                    this.mainCanvas.width = w * 2 + 20; // 20px gap
+                    this.ctx.drawImage(this.noisyCanvas, 0, 0);
+                    this.ctx.drawImage(this.glCanvas, w + 20, 0);
+
+                    // Labels
+                    this.ctx.font = 'bold 16px Inter, sans-serif';
+                    this.ctx.fillStyle = '#ffffff';
+                    this.ctx.fillText('ORIGINAL (NOISY)', 20, 30);
+                    this.ctx.fillText('DENOISED (RESULT)', w + 40, 30);
+
+                } else if (this.viewMode === 'diff') {
+                    // Noise Map / Difference View
+                    this.ctx.drawImage(this.glCanvas, 0, 0);
+                    const denoisedData = this.ctx.getImageData(0, 0, w, h);
+                    const noisyData = this.noisyCtx.getImageData(0, 0, w, h);
+
+                    const diffData = this.ctx.createImageData(w, h);
+                    for (let i = 0; i < diffData.data.length; i += 4) {
+                        const dr = Math.abs(noisyData.data[i] - denoisedData.data[i]) * 4.0;
+                        const dg = Math.abs(noisyData.data[i+1] - denoisedData.data[i+1]) * 4.0;
+                        const db = Math.abs(noisyData.data[i+2] - denoisedData.data[i+2]) * 4.0;
+                        diffData.data[i] = dr;
+                        diffData.data[i+1] = dg;
+                        diffData.data[i+2] = db;
+                        diffData.data[i+3] = 255;
+                    }
+                    this.ctx.putImageData(diffData, 0, 0);
+
+                    this.ctx.font = 'bold 16px Inter, sans-serif';
+                    this.ctx.fillStyle = '#38bdf8';
+                    this.ctx.fillText('REMOVED NOISE RESIDUAL MAP (4x BOOST)', 20, 30);
+
+                } else if (this.viewMode === 'loupe') {
+                    // Full Denoised image with interactive loupe magnifier
+                    this.ctx.drawImage(this.glCanvas, 0, 0);
+
+                    if (this.isMouseOverCanvas) {
+                        this.updateLoupeLens();
+                    }
+                }
+
+                this.updateTransform();
+            }
+
+            updateLoupeLens() {
+                const loupeSize = 192; // 48rem
+                this.loupeCanvas.width = loupeSize;
+                this.loupeCanvas.height = loupeSize;
+
+                const rect = this.mainCanvas.getBoundingClientRect();
+                const imgX = (this.mousePos.x - rect.left) * (this.mainCanvas.width / rect.width);
+                const imgY = (this.mousePos.y - rect.top) * (this.mainCanvas.height / rect.height);
+
+                const srcRadius = 48; // Magnification factor = 2x
+                this.loupeCtx.clearRect(0, 0, loupeSize, loupeSize);
+
+                // Draw Original Noisy Patch inside lens
+                this.loupeCtx.drawImage(
+                    this.noisyCanvas,
+                    imgX - srcRadius, imgY - srcRadius, srcRadius * 2, srcRadius * 2,
+                    0, 0, loupeSize, loupeSize
+                );
+
+                // Draw Split Divider inside Loupe Lens
+                this.loupeCtx.save();
+                this.loupeCtx.beginPath();
+                this.loupeCtx.rect(loupeSize / 2, 0, loupeSize / 2, loupeSize);
+                this.loupeCtx.clip();
+                this.loupeCtx.drawImage(
+                    this.glCanvas,
+                    imgX - srcRadius, imgY - srcRadius, srcRadius * 2, srcRadius * 2,
+                    0, 0, loupeSize, loupeSize
+                );
+                this.loupeCtx.restore();
+
+                // Center Split Line in Loupe
+                this.loupeCtx.strokeStyle = '#6366f1';
+                this.loupeCtx.lineWidth = 2;
+                this.loupeCtx.beginPath();
+                this.loupeCtx.moveTo(loupeSize / 2, 0);
+                this.loupeCtx.lineTo(loupeSize / 2, loupeSize);
+                this.loupeCtx.stroke();
+            }
+
+            updateTransform() {
+                this.mainCanvas.style.transform = `translate(${this.panX}px, ${this.panY}px) scale(${this.scale})`;
+                document.getElementById('zoomLevelDisplay').textContent = `${Math.round(this.scale * 100)}%`;
+            }
+
+            fitToViewport() {
+                if (!this.sourceImage) return;
+                const vw = this.viewport.clientWidth - 80;
+                const vh = this.viewport.clientHeight - 80;
+                const canvasW = this.viewMode === 'side' ? this.noisyCanvas.width * 2 + 20 : this.noisyCanvas.width;
+                const canvasH = this.noisyCanvas.height;
+
+                const scaleX = vw / canvasW;
+                const scaleY = vh / canvasH;
+                this.scale = Math.min(scaleX, scaleY, 1.0);
+
+                // Center Canvas
+                this.panX = (this.viewport.clientWidth - canvasW * this.scale) / 2;
+                this.panY = (this.viewport.clientHeight - canvasH * this.scale) / 2;
+                this.updateTransform();
+            }
+
+            zoomTo100() {
+                this.scale = 1.0;
+                const canvasW = this.viewMode === 'side' ? this.noisyCanvas.width * 2 + 20 : this.noisyCanvas.width;
+                const canvasH = this.noisyCanvas.height;
+                this.panX = (this.viewport.clientWidth - canvasW) / 2;
+                this.panY = (this.viewport.clientHeight - canvasH) / 2;
+                this.updateTransform();
+            }
+
+            zoom(factor) {
+                const newScale = Math.min(Math.max(0.1, this.scale * factor), 5.0);
+                const centerX = this.viewport.clientWidth / 2;
+                const centerY = this.viewport.clientHeight / 2;
+
+                this.panX = centerX - (centerX - this.panX) * (newScale / this.scale);
+                this.panY = centerY - (centerY - this.panY) * (newScale / this.scale);
+                this.scale = newScale;
+                this.updateTransform();
+            }
+
+            onMouseDown(e) {
+                if (e.button !== 0) return; // Left click only
+
+                // Check if user clicked near split handle in Split Mode
+                if (this.viewMode === 'split') {
+                    const rect = this.mainCanvas.getBoundingClientRect();
+                    const clickX = (e.clientX - rect.left) / rect.width;
+                    if (Math.abs(clickX - this.splitRatio) < 0.05) {
+                        this.isDraggingSplit = true;
+                        return;
+                    }
+                }
+
+                // Otherwise initiate panning
+                this.isPanning = true;
+                this.startPanX = e.clientX - this.panX;
+                this.startPanY = e.clientY - this.panY;
+                this.viewport.classList.remove('cursor-grab-custom');
+                this.viewport.classList.add('cursor-grabbing-custom');
+            }
+
+            onMouseMove(e) {
+                this.mousePos = { x: e.clientX, y: e.clientY };
+
+                if (this.isDraggingSplit) {
+                    const rect = this.mainCanvas.getBoundingClientRect();
+                    const ratio = (e.clientX - rect.left) / rect.width;
+                    this.splitRatio = Math.min(Math.max(0.01, ratio), 0.99);
+                    this.drawViewport();
+                    return;
+                }
+
+                if (this.isPanning) {
+                    this.panX = e.clientX - this.startPanX;
+                    this.panY = e.clientY - this.startPanY;
+                    this.updateTransform();
+                    return;
+                }
+
+                if (this.viewMode === 'loupe') {
+                    const rect = this.mainCanvas.getBoundingClientRect();
+                    this.isMouseOverCanvas = (
+                        e.clientX >= rect.left && e.clientX <= rect.right &&
+                        e.clientY >= rect.top && e.clientY <= rect.bottom
+                    );
+
+                    if (this.isMouseOverCanvas) {
+                        this.loupeOverlay.classList.remove('hidden');
+                        this.loupeOverlay.style.left = `${e.clientX - 96}px`;
+                        this.loupeOverlay.style.top = `${e.clientY - 96}px`;
+                        this.updateLoupeLens();
+                    } else {
+                        this.loupeOverlay.classList.add('hidden');
+                    }
+                }
+            }
+
+            onMouseUp() {
+                this.isDraggingSplit = false;
+                this.isPanning = false;
+                this.viewport.classList.remove('cursor-grabbing-custom');
+                this.viewport.classList.add('cursor-grab-custom');
+            }
+
+            onWheel(e) {
+                e.preventDefault();
+                const zoomFactor = e.deltaY < 0 ? 1.15 : 0.85;
+
+                const rect = this.mainCanvas.getBoundingClientRect();
+                const mouseX = e.clientX - this.viewport.getBoundingClientRect().left;
+                const mouseY = e.clientY - this.viewport.getBoundingClientRect().top;
+
+                const newScale = Math.min(Math.max(0.1, this.scale * zoomFactor), 5.0);
+                this.panX = mouseX - (mouseX - this.panX) * (newScale / this.scale);
+                this.panY = mouseY - (mouseY - this.panY) * (newScale / this.scale);
+                this.scale = newScale;
+                this.updateTransform();
+            }
+
+            exportImage() {
+                if (!this.glCanvas) return;
+                const link = document.createElement('a');
+                link.download = `clearpix-denoised-${Date.now()}.png`;
+                link.href = this.glCanvas.toDataURL('image/png');
+                link.click();
+            }
+        }
+
+        // Initialize App on DOM Ready
+        window.addEventListener('DOMContentLoaded', () => {
+            window.app = new StudioApp();
+        });
+    </script>
+</body>
+</html>

@@ -379,6 +379,78 @@ def remove_bg():
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Generative Fill  (proxies to FLUX.1-Fill-dev running on this machine)
+# ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+# AI Object Removal — MI-GAN ONNX (local CPU inference)
+# ─────────────────────────────────────────────────────────────────────────────
+_MIGAN_MODEL_PATH = r"C:\Users\Administrator\AppData\Roaming\Eagle\Plugins\ai-eraser\modules\ai-eraser\bin\migan_pipeline_v2.onnx"
+_MIGAN_DILATE_PX  = 5
+_migan_sess       = None
+
+def _load_migan():
+    global _migan_sess
+    if _migan_sess:
+        return _migan_sess
+    try:
+        import onnxruntime as ort
+        _migan_sess = ort.InferenceSession(
+            _MIGAN_MODEL_PATH,
+            providers=["CUDAExecutionProvider", "CPUExecutionProvider"]
+        )
+        print(f"[MI-GAN] Loaded. Providers: {_migan_sess.get_providers()}")
+        return _migan_sess
+    except Exception as e:
+        print(f"[MI-GAN] Failed to load: {e}")
+        return None
+
+@app.route("/remove-object", methods=["POST"])
+def remove_object():
+    """
+    AI Object Remover via MI-GAN ONNX.
+    Accepts multipart: image (PNG/JPG) + mask (PNG, white=remove).
+    Returns inpainted PNG.
+    """
+    import numpy as np
+    from PIL import Image as PILImage, ImageFilter
+
+    if "image" not in request.files or "mask" not in request.files:
+        return jsonify({"error": "Both 'image' and 'mask' files required"}), 400
+
+    sess = _load_migan()
+    if sess is None:
+        return jsonify({"error": "MI-GAN model not available. Check server logs."}), 503
+
+    try:
+        image_pil = PILImage.open(io.BytesIO(request.files["image"].read())).convert("RGB")
+        mask_pil  = PILImage.open(io.BytesIO(request.files["mask"].read())).convert("L")
+
+        img_arr    = np.array(image_pil, dtype=np.uint8)
+        img_tensor = img_arr.transpose(2, 0, 1)[np.newaxis]   # 1, 3, H, W
+
+        # Dilate mask slightly for better edge blending
+        mask_arr = np.array(mask_pil, dtype=np.uint8)
+        dilated  = PILImage.fromarray((mask_arr > 10).astype(np.uint8) * 255, "L")
+        dilated  = dilated.filter(ImageFilter.MaxFilter(size=_MIGAN_DILATE_PX * 2 + 1))
+
+        # MI-GAN convention: 255=keep, 0=fill → invert the painted mask
+        model_mask  = (np.array(dilated, dtype=np.uint8) <= 10).astype(np.uint8) * 255
+        mask_tensor = model_mask[np.newaxis, np.newaxis]       # 1, 1, H, W
+
+        print(f"[MI-GAN] Inpainting {image_pil.width}×{image_pil.height}px, fill px: {(model_mask == 0).sum()}")
+        result = sess.run(["result"], {"image": img_tensor, "mask": mask_tensor})[0]
+        out_pil = PILImage.fromarray(result[0].transpose(1, 2, 0).astype(np.uint8), "RGB")
+
+        buf = io.BytesIO()
+        out_pil.save(buf, format="PNG")
+        buf.seek(0)
+        return send_file(buf, mimetype="image/png", as_attachment=False, download_name="removed.png")
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({"error": str(e)}), 500
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Generative Fill  (proxies to FLUX.1-Fill-dev running on this machine)
 # ─────────────────────────────────────────────────────────────────────────────
 @app.route("/inpaint", methods=["POST"])
 def inpaint():
