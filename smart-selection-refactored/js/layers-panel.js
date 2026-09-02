@@ -29,6 +29,8 @@ const opacityPct     = document.getElementById('layerOpacityPct');
 const blendSelect    = document.getElementById('layerBlendSelect');
 const addBtn         = document.getElementById('layerAddBtn');
 const dupeBtn        = document.getElementById('layerDuplicateBtn');
+const mergeDownBtn   = document.getElementById('layerMergeDownBtn');
+const flattenBtn     = document.getElementById('layerFlattenBtn');
 const deleteBtn      = document.getElementById('layerDeleteBtn');
 
 // ─── Pointer-drag state ───────────────────────────────────────────────────────
@@ -117,6 +119,9 @@ deleteBtn.addEventListener('click', () => {
     requestRender();
 });
 
+mergeDownBtn.addEventListener('click', () => _mergeDown());
+flattenBtn.addEventListener('click',   () => _flattenAll());
+
 // ─── Subscribe to document changes ───────────────────────────────────────────
 appDocument.onChange(() => repaint());
 
@@ -148,8 +153,10 @@ export function repaint() {
     }
 
     // Footer button states
-    deleteBtn.disabled = !activeId || all.length <= 1;
-    dupeBtn.disabled   = !activeId;
+    deleteBtn.disabled      = !activeId || all.length <= 1;
+    dupeBtn.disabled        = !activeId;
+    mergeDownBtn.disabled   = !activeId || all.indexOf(layerStore.getActiveLayer()) < 1;
+    flattenBtn.disabled     = all.length <= 1;
 
     // Preserve scroll
     const scrollTop = listEl.scrollTop;
@@ -260,7 +267,12 @@ function _buildRow(layer, isActive) {
     // ── Activate on click ─────────────────────────────────────────────────────
     row.addEventListener('click', () => {
         layerStore.setActiveLayer(layer.id);
-        // activating a layer is navigation — not pushed to history
+    });
+
+    // ── Right-click context menu ──────────────────────────────────────────────
+    row.addEventListener('contextmenu', e => {
+        layerStore.setActiveLayer(layer.id);
+        _showContextMenu(e, layer);
     });
 
     // ── Pointer-based drag ────────────────────────────────────────────────────
@@ -447,7 +459,174 @@ function _startRename(layer, nameEl) {
     });
 }
 
-// ─── Snapshot helper ──────────────────────────────────────────────────────────
+// ─── Merge helpers ────────────────────────────────────────────────────────────
+
+/**
+ * Composite layers onto a new document-sized canvas respecting offset/scale.
+ * Returns ImageData.
+ */
+function _compositeLayers(layers) {
+    const docW = layerStore.width, docH = layerStore.height;
+    const cv   = Object.assign(document.createElement('canvas'), { width: docW, height: docH });
+    const ctx  = cv.getContext('2d');
+    // bottom-to-top order
+    for (const layer of layers) {
+        if (!layer.visible) continue;
+        if (!layer.content?.imageData) continue;
+        const { imageData, width: lw, height: lh } = layer.content;
+        const src = Object.assign(document.createElement('canvas'), { width: lw, height: lh });
+        src.getContext('2d').putImageData(imageData, 0, 0);
+        const ox = layer.offsetX || 0, oy = layer.offsetY || 0;
+        const sx = (layer.scaleX ?? 1) * (layer.flipH ? -1 : 1);
+        const sy = (layer.scaleY ?? 1) * (layer.flipV ? -1 : 1);
+        ctx.save();
+        ctx.globalAlpha              = layer.opacity ?? 1;
+        ctx.globalCompositeOperation = layer.blendMode || 'source-over';
+        const cx = ox + lw / 2, cy = oy + lh / 2;
+        ctx.translate(cx, cy);
+        if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
+        ctx.drawImage(src, -lw / 2, -lh / 2);
+        ctx.restore();
+    }
+    return ctx.getImageData(0, 0, docW, docH);
+}
+
+/** Merge down: composite active layer onto the one below it. */
+function _mergeDown() {
+    const all    = layerStore.getAllLayers(); // bottom-to-top
+    const active = layerStore.getActiveLayer();
+    if (!active) return;
+    const idx = all.indexOf(active);
+    if (idx < 1) { import('./ui.js').then(m => m.showStatus('⚠ No layer below to merge into.')); return; }
+    const below = all[idx - 1];
+    if (below.locked) { import('./ui.js').then(m => m.showStatus('⚠ Layer below is locked.')); return; }
+
+    // Snapshot both for undo
+    const snapActive = _snap(active);
+    const snapBelow  = _snap(below);
+    const idxActive  = idx;
+    const idxBelow   = idx - 1;
+
+    const merged = _compositeLayers([below, active]);
+    const docW   = layerStore.width, docH = layerStore.height;
+
+    // Update below layer with merged content, reset transform
+    layerStore.updateLayerContent(below.id, { type: 'raster', imageData: merged, width: docW, height: docH });
+    layerStore.setLayerTransform(below.id, { offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1 });
+    layerStore.renameLayer(below.id, below.name);
+
+    // Delete active layer
+    layerStore.deleteLayer(active.id);
+    layerStore.setActiveLayer(below.id);
+
+    historyManager.push({
+        kind: 'mergeDown',
+        snapActive, snapBelow, idxActive, idxBelow,
+        mergedContent: _cloneContent({ type: 'raster', imageData: merged, width: docW, height: docH }),
+        beforeBelowContent: _cloneContent(snapBelow.content),
+    });
+
+    requestRender();
+    import('./ui.js').then(m => m.showStatus(`Merged "${active.name}" into "${below.name}"`));
+}
+
+/** Flatten all visible layers into one. */
+function _flattenAll() {
+    const all = layerStore.getAllLayers();
+    if (all.length <= 1) return;
+
+    const docW    = layerStore.width, docH = layerStore.height;
+    const visible = all.filter(l => l.visible);
+    const merged  = _compositeLayers(visible);
+
+    // Snapshot all for undo
+    const snapshots = all.map((l, i) => ({ ...(_snap(l)), index: i }));
+
+    // Delete all but keep first layer, update it with merged content
+    const bottom = all[0];
+    layerStore.updateLayerContent(bottom.id, { type: 'raster', imageData: merged, width: docW, height: docH });
+    layerStore.setLayerTransform(bottom.id, { offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1 });
+    layerStore.renameLayer(bottom.id, 'Background');
+    // Delete all other layers top-to-bottom
+    for (let i = all.length - 1; i >= 1; i--) layerStore.deleteLayer(all[i].id);
+    layerStore.setActiveLayer(bottom.id);
+
+    historyManager.push({
+        kind: 'flatten',
+        snapshots,
+        mergedContent: _cloneContent({ type: 'raster', imageData: merged, width: docW, height: docH }),
+    });
+
+    requestRender();
+    import('./ui.js').then(m => m.showStatus(`Flattened ${all.length} layers into "Background"`));
+}
+
+// ─── Context menu ─────────────────────────────────────────────────────────────
+let _ctxMenu = null;
+
+function _showContextMenu(e, layer) {
+    e.preventDefault();
+    _dismissContextMenu();
+
+    const all = layerStore.getAllLayers();
+    const idx = all.indexOf(layer);
+
+    const menu = document.createElement('div');
+    menu.id = 'layerCtxMenu';
+    menu.style.cssText = `
+        position:fixed;left:${e.clientX}px;top:${e.clientY}px;
+        background:#1e1e1e;border:1px solid #3a3a3a;border-radius:5px;
+        padding:4px 0;z-index:9999;min-width:170px;
+        box-shadow:0 4px 16px rgba(0,0,0,0.6);font-size:12px;
+    `;
+
+    const items = [
+        { label: 'Duplicate Layer',    action: () => { const dup = layerStore.duplicateLayer(layer.id); if (dup) { historyManager.push({ kind: 'layerCreated', snapshot: _snap(dup) }); requestRender(); } } },
+        { label: 'Delete Layer',       action: () => { if (all.length > 1) { const snap = _snap(layer); layerStore.deleteLayer(layer.id); historyManager.push({ kind: 'layerDeleted', snapshot: snap, index: idx }); requestRender(); } }, danger: true },
+        { sep: true },
+        { label: 'Merge Down',         action: () => { layerStore.setActiveLayer(layer.id); _mergeDown(); }, disabled: idx < 1 },
+        { label: 'Flatten All Layers', action: _flattenAll, disabled: all.length <= 1 },
+    ];
+
+    for (const item of items) {
+        if (item.sep) {
+            const sep = document.createElement('div');
+            sep.style.cssText = 'height:1px;background:#333;margin:3px 0;';
+            menu.appendChild(sep);
+            continue;
+        }
+        const btn = document.createElement('button');
+        btn.textContent = item.label;
+        btn.disabled    = item.disabled ?? false;
+        btn.style.cssText = `
+            display:block;width:100%;text-align:left;background:none;border:none;
+            padding:5px 14px;cursor:pointer;color:${item.danger ? '#ef4444' : '#ddd'};
+            font-size:12px;font-family:inherit;
+        `;
+        btn.addEventListener('mouseenter', () => { if (!btn.disabled) btn.style.background = '#2a2a2a'; });
+        btn.addEventListener('mouseleave', () => { btn.style.background = 'none'; });
+        btn.addEventListener('mousedown', e => {
+            e.stopPropagation(); // prevent dismiss handler from firing
+            if (!btn.disabled) { _dismissContextMenu(); item.action(); }
+        });
+        menu.appendChild(btn);
+    }
+
+    document.body.appendChild(menu);
+    _ctxMenu = menu;
+
+    // Clamp to viewport
+    const r = menu.getBoundingClientRect();
+    if (r.right  > window.innerWidth)  menu.style.left = (e.clientX - r.width)  + 'px';
+    if (r.bottom > window.innerHeight) menu.style.top  = (e.clientY - r.height) + 'px';
+
+    setTimeout(() => document.addEventListener('mousedown', _dismissContextMenu, { once: true }), 100);
+}
+
+function _dismissContextMenu() {
+    if (_ctxMenu) { _ctxMenu.remove(); _ctxMenu = null; }
+}
+
 function _snap(layer) {
     return {
         id:        layer.id,

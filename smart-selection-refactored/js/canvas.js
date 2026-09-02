@@ -587,6 +587,12 @@ export function renderOverlay() {
     const overlayStyle = dom.overlayStyle().value;
     const W = imgCanvas.width, H = imgCanvas.height;
 
+    // Keep selectionCanvas in sync with imageCanvas dimensions
+    if (selectCanvas.width !== W || selectCanvas.height !== H) {
+        selectCanvas.width  = W;
+        selectCanvas.height = H;
+    }
+
     selectCtx.clearRect(0, 0, selectCanvas.width, selectCanvas.height);
 
     if (state.globalSelectionMask) {

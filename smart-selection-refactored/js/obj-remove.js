@@ -207,32 +207,29 @@ async function _run() {
     showStatus('⬡ Running AI object removal…');
 
     try {
-        const lw = layer.content.width, lh = layer.content.height;
-
-        // Layer → PNG blob
-        const ic = Object.assign(document.createElement('canvas'), { width: lw, height: lh });
-        ic.getContext('2d').putImageData(layer.content.imageData, 0, 0);
-        const imgBlob = await new Promise(r => ic.toBlob(r, 'image/png'));
-
-        // Mask → PNG (white=remove, black=keep), mapped from doc-space → layer-space
         const docW = state.canvasWidth, docH = state.canvasHeight;
-        const mc   = Object.assign(document.createElement('canvas'), { width: lw, height: lh });
+
+        // Just use imageCanvas as-is — whatever the user sees is what gets sent
+        const imgCanvas = document.getElementById('imageCanvas');
+        const imgBlob = await new Promise(r => imgCanvas.toBlob(r, 'image/png'));
+
+        // Mask → PNG document-sized (white=remove, black=keep)
+        // Add tiny random noise to break MI-GAN's determinism on re-runs
+        const mc   = Object.assign(document.createElement('canvas'), { width: docW, height: docH });
         const mctx = mc.getContext('2d');
-        const mId  = mctx.createImageData(lw, lh);
-        const ox = layer.offsetX || 0, oy = layer.offsetY || 0;
-        const sx = Math.abs(layer.scaleX ?? 1), sy = Math.abs(layer.scaleY ?? 1);
-        for (let py = 0; py < lh; py++) for (let px = 0; px < lw; px++) {
-            const cx = Math.round(ox + lw / 2 + (px - lw / 2) * sx);
-            const cy = Math.round(oy + lh / 2 + (py - lh / 2) * sy);
-            if (cx < 0 || cx >= docW || cy < 0 || cy >= docH) continue;
-            const v = mask[cy * docW + cx] > 0 ? 255 : 0;
-            const i = (py * lw + px) * 4;
-            mId.data[i] = v; mId.data[i+1] = v; mId.data[i+2] = v; mId.data[i+3] = 255;
+        const mId  = mctx.createImageData(docW, docH);
+        for (let i = 0; i < mask.length; i++) {
+            // Small random flicker on boundary pixels produces varied fills
+            const inMask = mask[i] > 0;
+            const noise  = inMask ? (Math.random() > 0.97 ? 0 : 255) : (Math.random() > 0.99 ? 255 : 0);
+            const v = inMask ? noise : 0;
+            mId.data[i * 4]     = v;
+            mId.data[i * 4 + 1] = v;
+            mId.data[i * 4 + 2] = v;
+            mId.data[i * 4 + 3] = 255;
         }
         mctx.putImageData(mId, 0, 0);
         const maskBlob = await new Promise(r => mc.toBlob(r, 'image/png'));
-
-        // POST to /remove-object
         const fd = new FormData();
         fd.append('image', imgBlob,  'layer.png');
         fd.append('mask',  maskBlob, 'mask.png');
@@ -251,17 +248,18 @@ async function _run() {
 
         const resultBlob = await resp.blob();
         const bmp  = await createImageBitmap(resultBlob);
-        const rc   = Object.assign(document.createElement('canvas'), { width: lw, height: lh });
-        rc.getContext('2d').drawImage(bmp, 0, 0, lw, lh);
-        const resultData = rc.getContext('2d').getImageData(0, 0, lw, lh);
+        const rc   = Object.assign(document.createElement('canvas'), { width: docW, height: docH });
+        rc.getContext('2d').drawImage(bmp, 0, 0, docW, docH);
+        const resultData = rc.getContext('2d').getImageData(0, 0, docW, docH);
 
         _stopOverlay(true);
 
         const name = 'Removed(' + (++_removeCount) + ')';
-        const newL = layerStore.createLayer({ name, imageData: resultData, width: lw, height: lh });
+        const newL = layerStore.createLayer({ name, imageData: resultData, width: docW, height: docH });
+        // Result is already in document space — zero offset
         layerStore.setLayerTransform(newL.id, {
-            offsetX: layer.offsetX || 0, offsetY: layer.offsetY || 0,
-            scaleX:  layer.scaleX  ?? 1, scaleY:  layer.scaleY  ?? 1,
+            offsetX: 0, offsetY: 0,
+            scaleX:  1, scaleY:  1,
         });
         historyManager.push({
             kind: 'layerCreated',
@@ -269,6 +267,7 @@ async function _run() {
                 id: newL.id, name: newL.name,
                 visible: newL.visible, opacity: newL.opacity,
                 blendMode: newL.blendMode, locked: newL.locked,
+                offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1,
                 content: _cloneContent(newL.content),
             },
             toolBefore: state.currentTool, toolAfter: state.currentTool,

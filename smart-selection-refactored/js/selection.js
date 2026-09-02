@@ -214,9 +214,9 @@ export function extractObjectBoundaryMask(rect) {
     const src = _getPixelSource();
     if (!src) return new Uint8Array(0);
     const { data: fullData, width: W, height: H } = src;
-    const rx = Math.max(0, Math.min(rect.x, W-1)), ry = Math.max(0, Math.min(rect.y, H-1));
-    const rw = Math.min(rect.w, W - rx),            rh = Math.min(rect.h, H - ry);
-    if (rw < 5 || rh < 5) return new Uint8Array(W * H);
+    const clipped = _clipRectToDocument(rect, W, H);
+    if (!clipped || clipped.w < 5 || clipped.h < 5) return new Uint8Array(W * H);
+    const { x: rx, y: ry, w: rw, h: rh } = clipped;
 
     const bgSamples  = [], fgSamples = [];
     const borderBand = Math.max(2, Math.round(Math.min(rw, rh) * 0.08));
@@ -252,9 +252,9 @@ export function smartObjectSelect(rect) {
     const src = _getPixelSource();
     if (!src) return new Uint8Array(0);
     const { data: fullData, width: W, height: H } = src;
-    const rx = Math.max(0, Math.min(rect.x, W-1)), ry = Math.max(0, Math.min(rect.y, H-1));
-    const rw = Math.min(rect.w, W - rx),            rh = Math.min(rect.h, H - ry);
-    if (rw < 5 || rh < 5) return new Uint8Array(W * H);
+    const clipped = _clipRectToDocument(rect, W, H);
+    if (!clipped || clipped.w < 5 || clipped.h < 5) return new Uint8Array(W * H);
+    const { x: rx, y: ry, w: rw, h: rh } = clipped;
 
     const fg = [], bg = [];
     const inX = Math.floor(rw * 0.25), inY = Math.floor(rh * 0.25);
@@ -282,15 +282,31 @@ export function smartObjectSelect(rect) {
 }
 
 // ─── Rectangular Marquee ──────────────────────────────────────────────────────
+function _clipRectToDocument(rect, W, H) {
+    const left   = Math.min(rect.x, rect.x + rect.w);
+    const top    = Math.min(rect.y, rect.y + rect.h);
+    const right  = Math.max(rect.x, rect.x + rect.w);
+    const bottom = Math.max(rect.y, rect.y + rect.h);
+
+    const x0 = Math.max(0, Math.ceil(left));
+    const y0 = Math.max(0, Math.ceil(top));
+    const x1 = Math.min(W, Math.ceil(right));
+    const y1 = Math.min(H, Math.ceil(bottom));
+
+    if (x1 <= x0 || y1 <= y0) return null;
+    return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
+
 export function computeRectMarqueeMask(x, y, w, h) {
     const src = _getPixelSource();
     if (!src) return new Uint8Array(0);
     const { width: W, height: H } = src;
     const mask = new Uint8Array(W * H);
-    const x0 = Math.max(0, x), y0 = Math.max(0, y);
-    const x1 = Math.min(W, x + w), y1 = Math.min(H, y + h);
-    for (let ry = y0; ry < y1; ry++)
-        for (let rx = x0; rx < x1; rx++)
+    const r = _clipRectToDocument({ x, y, w, h }, W, H);
+    if (!r) return mask;
+
+    for (let ry = r.y; ry < r.y + r.h; ry++)
+        for (let rx = r.x; rx < r.x + r.w; rx++)
             mask[ry * W + rx] = 1;
     return mask;
 }

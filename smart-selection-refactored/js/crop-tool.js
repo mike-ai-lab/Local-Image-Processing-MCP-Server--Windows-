@@ -517,6 +517,10 @@ function _doApply() {
     // No-op: crop box exactly matches the original document
     if (newX === 0 && newY === 0 && newW === oldW && newH === oldH) return;
 
+    // Detect expanded area (any dimension larger than original or crop origin negative)
+    const isExpanding = newX < 0 || newY < 0 || newW > oldW || newH > oldH;
+    const aiFill = isExpanding && document.getElementById('cropAiFillCheck')?.checked;
+
     const allLayers = layerStore.getAllLayers();
 
     const before = allLayers.map(l => ({
@@ -526,28 +530,18 @@ function _doApply() {
         offsetX: l.offsetX || 0, offsetY: l.offsetY || 0,
     }));
 
-    // Remap each layer into new canvas space
+    // Shift each layer's offset so it stays visually in place relative to the
+    // new document origin. Pixel data is NEVER modified — the renderer clips layers
+    // to the document bounds at draw time.
     allLayers.forEach(layer => {
-        if (!layer.content?.imageData) return;
-        const lw = layer.content.width, lh = layer.content.height;
-        const ox = layer.offsetX || 0, oy = layer.offsetY || 0;
-
-        const tc    = document.createElement('canvas');
-        tc.width    = newW; tc.height = newH;
-        const tctx  = tc.getContext('2d');
-
-        const tmp   = document.createElement('canvas');
-        tmp.width   = lw; tmp.height = lh;
-        tmp.getContext('2d').putImageData(layer.content.imageData, 0, 0);
-
-        // Shift layer so it aligns with new origin
-        tctx.drawImage(tmp, ox - newX, oy - newY);
-
-        layer.content.imageData = tctx.getImageData(0, 0, newW, newH);
-        layer.content.width     = newW;
-        layer.content.height    = newH;
-        layer.offsetX = 0;
-        layer.offsetY = 0;
+        const ox = layer.offsetX || 0;
+        const oy = layer.offsetY || 0;
+        layerStore.setLayerTransform(layer.id, {
+            offsetX: ox - newX,
+            offsetY: oy - newY,
+            scaleX:  layer.scaleX  ?? 1,
+            scaleY:  layer.scaleY  ?? 1,
+        });
     });
 
     // Resize document canvases
@@ -578,6 +572,152 @@ function _doApply() {
     showStatus(`Canvas cropped: ${newW}×${newH}px`);
 
     if (_zoomFitCb) setTimeout(_zoomFitCb, 50);
+
+    // If AI fill is enabled and the document was expanded, run MI-GAN on the empty areas
+    if (aiFill) {
+        _aiExpandFill(newW, newH, oldW, oldH, -newX, -newY);
+    }
+}
+
+// ── AI Expand Fill ─────────────────────────────────────────────────────────────
+async function _aiExpandFill(docW, docH, oldW, oldH, shiftX, shiftY) {
+    const API_BASE = (window.location.port === '7790' || window.location.port === '')
+        ? '' : 'http://127.0.0.1:7790';
+
+    showStatus('⬡ AI filling expanded area…');
+
+    // Show overlay animation on the expanded regions
+    const imgCanvas = document.getElementById('imageCanvas');
+    const workspace = imgCanvas?.parentElement;
+    let overlayEl = null, overlayRAF = null;
+    if (workspace) {
+        overlayEl = Object.assign(document.createElement('canvas'), { width: docW, height: docH });
+        overlayEl.style.cssText = 'position:absolute;top:0;left:0;pointer-events:none;z-index:50;';
+        workspace.appendChild(overlayEl);
+        const ctx = overlayEl.getContext('2d');
+        const startTime = performance.now();
+        const draw = (now) => {
+            const t = (now - startTime) / 1000;
+            const fadeIn = Math.min(1, t / 0.3);
+            ctx.clearRect(0, 0, docW, docH);
+            // Highlight the expanded areas (outside original content)
+            ctx.save();
+            ctx.beginPath();
+            // Full doc minus original area = expanded region
+            ctx.rect(0, 0, docW, docH);
+            ctx.rect(shiftX, shiftY, oldW, oldH);
+            ctx.clip('evenodd');
+            // Teal tint
+            ctx.fillStyle = `rgba(0,60,60,${0.38 * fadeIn})`;
+            ctx.fillRect(0, 0, docW, docH);
+            // Scan sweep
+            const scanY = (((t * 0.5) % 1.5) - 0.2) * docH;
+            const scan = ctx.createLinearGradient(0, scanY - docH * 0.1, 0, scanY + docH * 0.1);
+            scan.addColorStop(0,   'rgba(20,184,166,0)');
+            scan.addColorStop(0.5, `rgba(100,220,210,${0.28 * fadeIn})`);
+            scan.addColorStop(1,   'rgba(20,184,166,0)');
+            ctx.fillStyle = scan;
+            ctx.fillRect(0, 0, docW, docH);
+            ctx.restore();
+            // Dashed border around full doc
+            ctx.save();
+            ctx.setLineDash([5, 5]);
+            ctx.lineDashOffset = -(t * 18 % 20);
+            ctx.strokeStyle = `rgba(20,184,166,${(0.5 + 0.5 * Math.sin(t * Math.PI * 1.4)) * fadeIn})`;
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(1, 1, docW - 2, docH - 2);
+            ctx.restore();
+            overlayRAF = requestAnimationFrame(draw);
+        };
+        overlayRAF = requestAnimationFrame(draw);
+    }
+
+    const stopOverlay = (fade = false) => {
+        if (overlayRAF) { cancelAnimationFrame(overlayRAF); overlayRAF = null; }
+        if (overlayEl) {
+            if (fade) {
+                overlayEl.style.transition = 'opacity 0.4s ease';
+                overlayEl.style.opacity = '0';
+                const el = overlayEl;
+                setTimeout(() => el.remove(), 450);
+            } else {
+                overlayEl.remove();
+            }
+            overlayEl = null;
+        }
+    };
+
+    // Wait one frame for renderer to settle
+    await new Promise(r => setTimeout(r, 32));
+
+    try {
+        // Source image = current rendered canvas
+        const imgBlob = await new Promise(r => imgCanvas.toBlob(r, 'image/png'));
+
+        // Build mask: white = empty (expanded area), black = original content area
+        // The original content sat at (shiftX, shiftY) in the new doc space
+        const mc   = Object.assign(document.createElement('canvas'), { width: docW, height: docH });
+        const mctx = mc.getContext('2d');
+        // Fill entire mask white (all expanded)
+        mctx.fillStyle = '#ffffff';
+        mctx.fillRect(0, 0, docW, docH);
+        // Cut out the original image area (black = keep)
+        mctx.fillStyle = '#000000';
+        mctx.fillRect(shiftX, shiftY, oldW, oldH);
+        const maskBlob = await new Promise(r => mc.toBlob(r, 'image/png'));
+
+        const fd = new FormData();
+        fd.append('image', imgBlob,  'image.png');
+        fd.append('mask',  maskBlob, 'mask.png');
+
+        const t0   = performance.now();
+        const resp = await fetch(API_BASE + '/remove-object', {
+            method: 'POST', body: fd,
+            signal: AbortSignal.timeout(120000),
+        });
+        const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
+
+        if (!resp.ok) {
+            const e = await resp.json().catch(() => ({}));
+            throw new Error(e.error || 'Server ' + resp.status);
+        }
+
+        const resultBlob = await resp.blob();
+        const bmp  = await createImageBitmap(resultBlob);
+        const rc   = Object.assign(document.createElement('canvas'), { width: docW, height: docH });
+        rc.getContext('2d').drawImage(bmp, 0, 0, docW, docH);
+        const resultData = rc.getContext('2d').getImageData(0, 0, docW, docH);
+
+        // Place result as new layer — normal insertion above active layer, no reordering
+        const fillLayer = layerStore.createLayer({ name: 'AI Expand', imageData: resultData, width: docW, height: docH });
+        layerStore.setLayerTransform(fillLayer.id, { offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1 });
+
+        stopOverlay(true);
+
+        historyManager.push({
+            kind: 'layerCreated',
+            snapshot: {
+                id: fillLayer.id, name: fillLayer.name,
+                visible: fillLayer.visible, opacity: fillLayer.opacity,
+                blendMode: fillLayer.blendMode, locked: fillLayer.locked,
+                offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1,
+                content: _cloneContent(fillLayer.content),
+            },
+            toolBefore: state.currentTool, toolAfter: state.currentTool,
+        });
+
+        requestRender();
+        updateUndoRedoBtns();
+        showStatus(`⬡ AI expand complete (${elapsed}s) — "AI Expand" layer added. Ctrl+Z to undo.`);
+
+    } catch (err) {
+        stopOverlay(false);
+        const offline = err.name === 'TypeError' || err.message.includes('fetch') || err.message.includes('Failed');
+        showStatus(offline
+            ? '⚠ AI server offline — make sure python server.py is running (port 7790)'
+            : '⚠ AI expand failed: ' + err.message);
+        console.error('[crop-ai-fill]', err);
+    }
 }
 
 // ── Legacy exports kept for app.js compatibility ──────────────────────────────

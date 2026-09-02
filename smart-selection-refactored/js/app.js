@@ -528,6 +528,123 @@ window.addEventListener('keyup', e => {
 
 // ─── Canvas mouse events ──────────────────────────────────────────────────────
 const imgCanvas = dom.imageCanvas();
+const canvasContainer = document.querySelector('.canvas-container');
+
+function isSelectionTool() {
+    return ['wand', 'quick', 'rect-marquee', 'lasso', 'marquee', 'smart', 'ai'].includes(state.currentTool);
+}
+
+function beginSelectionDrag(e) {
+    const pos = clientToCanvas(e.clientX, e.clientY);
+    state.setDragStart(pos);
+    state.setDragEnd({ ...pos });
+    state.setIsDragging(true);
+    if (state.currentTool === 'quick') state.setQuickStrokePoints([{ ...pos }]);
+    if (state.currentTool === 'lasso') {
+        state.setLassoPoints([{ ...pos }]);
+        state.setLassoActive(true);
+    }
+    if (state.currentTool === 'ai') {
+        let paintType;
+        if (e.shiftKey) paintType = 'fg';
+        else if (e.altKey) paintType = 'bg';
+        else if (state.currentMode === 'subtract') paintType = 'bg';
+        else if (state.currentMode === 'add') paintType = 'fg';
+        else paintType = dom.aiHintMode().value;
+        state.setAiPaintType(paintType);
+        state.setAiPainting(true);
+        state.setAiLastPoint({ ...pos });
+        if (!e.shiftKey && !e.altKey && dom.aiHintMode().value === 'fg' && !e.ctrlKey && state.currentMode === 'replace')
+            state.setAiHints([{ x: pos.x, y: pos.y, type: 'fg' }]);
+        else
+            state.setAiHints([...state.aiHints, { x: pos.x, y: pos.y, type: paintType }]);
+    }
+}
+
+function updateSelectionDrag(e) {
+    const pos = clientToCanvas(e.clientX, e.clientY);
+    state.setDragEnd(pos);
+    if (state.currentTool === 'quick') {
+        const last = state.quickStrokePoints[state.quickStrokePoints.length - 1];
+        if (last) {
+            const dx = pos.x - last.x, dy = pos.y - last.y;
+            if (dx*dx + dy*dy >= 64) state.setQuickStrokePoints([...state.quickStrokePoints, { ...pos }]);
+        }
+    }
+    if (state.currentTool === 'lasso' && state.lassoActive) {
+        const last = state.lassoPoints[state.lassoPoints.length - 1];
+        if (last) {
+            const dx = pos.x - last.x, dy = pos.y - last.y;
+            if (dx*dx + dy*dy >= 9) state.setLassoPoints([...state.lassoPoints, { ...pos }]);
+        }
+    }
+    if (state.currentTool === 'ai' && state.aiPainting) {
+        const dx = pos.x - state.aiLastPoint.x, dy = pos.y - state.aiLastPoint.y;
+        if (dx*dx + dy*dy >= 100) {
+            state.setAiHints([...state.aiHints, { x: pos.x, y: pos.y, type: state.aiPaintType }]);
+            state.setAiLastPoint({ ...pos });
+        }
+    }
+}
+
+function finishSelectionDrag(e) {
+    if (!state.isDragging || !isSelectionTool()) return;
+    state.setIsDragging(false);
+    const pos = clientToCanvas(e.clientX, e.clientY);
+    state.setDragEnd(pos);
+    const tol = parseInt(dom.toleranceInput().value, 10);
+
+    if (state.currentTool === 'wand') {
+        const px = Math.max(0, Math.min(state.dragStart.x, state.canvasWidth - 1));
+        const py = Math.max(0, Math.min(state.dragStart.y, state.canvasHeight - 1));
+        applyMaskOperation(computeMagicWandMask(px, py, tol, dom.contiguousCheck().checked), state.currentMode);
+    } else if (state.currentTool === 'quick') {
+        const pts = state.quickStrokePoints.length ? state.quickStrokePoints : [{ ...pos }];
+        applyMaskOperation(computeQuickSelectionMask(pts, parseInt(dom.brushSize().value, 10)), state.currentMode);
+        state.setQuickStrokePoints([]);
+    } else if (state.currentTool === 'rect-marquee') {
+        let rx = Math.min(state.dragStart.x, pos.x), ry = Math.min(state.dragStart.y, pos.y);
+        let rw = Math.abs(pos.x - state.dragStart.x), rh = Math.abs(pos.y - state.dragStart.y);
+        if (e.shiftKey) { const size = Math.min(rw, rh); rw = size; rh = size; }
+        if (rw > 0 && rh > 0) applyMaskOperation(computeRectMarqueeMask(rx, ry, rw, rh), state.currentMode);
+    } else if (state.currentTool === 'lasso') {
+        state.setLassoActive(false);
+        if (state.lassoPoints.length >= 3) applyMaskOperation(computeLassoMask(state.lassoPoints), state.currentMode);
+        state.setLassoPoints([]);
+    } else if (state.currentTool === 'marquee') {
+        const r = { x: Math.min(state.dragStart.x, pos.x), y: Math.min(state.dragStart.y, pos.y), w: Math.abs(pos.x - state.dragStart.x), h: Math.abs(pos.y - state.dragStart.y) };
+        applyMaskOperation(extractObjectBoundaryMask(r), state.currentMode);
+    } else if (state.currentTool === 'smart') {
+        const r = { x: Math.min(state.dragStart.x, pos.x), y: Math.min(state.dragStart.y, pos.y), w: Math.abs(pos.x - state.dragStart.x), h: Math.abs(pos.y - state.dragStart.y) };
+        showStatus('Analyzing...');
+        setTimeout(() => { applyMaskOperation(smartObjectSelect(r), state.currentMode); showStatus('Smart Object selection complete.'); }, 0);
+    } else if (state.currentTool === 'ai') {
+        state.setAiPainting(false);
+        if (state.aiPaintType === 'bg' && state.aiHints.filter(h => h.type === 'bg').length > 0) {
+            const bgPts = state.aiHints.filter(h => h.type === 'bg');
+            const subtractMask = computeQuickSelectionMask(bgPts, 12);
+            setModeVisually('subtract');
+            applyMaskOperation(subtractMask, 'subtract');
+        } else if (state.aiHints.length) {
+            runAiSelect(state.aiHints.slice());
+        }
+    }
+}
+
+canvasContainer.addEventListener('mousedown', e => {
+    if (!state.documentOpen || !isSelectionTool() || e.button !== 0) return;
+    if (e.target.closest('button,input,select,textarea')) return;
+    beginSelectionDrag(e);
+    e.preventDefault();
+});
+
+window.addEventListener('mousemove', e => {
+    if (state.isDragging && isSelectionTool()) updateSelectionDrag(e);
+});
+
+window.addEventListener('mouseup', e => {
+    if (state.isDragging && isSelectionTool()) finishSelectionDrag(e);
+});
 
 let _spacePanning  = false;
 let _panAnchor     = null;
@@ -607,6 +724,10 @@ imgCanvas.addEventListener('mousedown', e => {
         cropTool_mousedown(clientToCanvas(e.clientX, e.clientY));
         return;
     }
+
+    // Selection tools are handled by canvasContainer + window so drags can
+    // start/end outside the document without losing the original coordinates.
+    if (isSelectionTool()) return;
 
     const pos = clientToCanvas(e.clientX, e.clientY);
     state.setDragStart(pos);
@@ -690,6 +811,7 @@ imgCanvas.addEventListener('mousemove', e => {
     }
 
     if (!state.isDragging) return;
+    if (isSelectionTool()) return;
     const pos = clientToCanvas(e.clientX, e.clientY);
     state.setDragEnd(pos);
 
@@ -740,6 +862,7 @@ imgCanvas.addEventListener('mouseup', e => {
         cropTool_mouseup();
         return;
     }
+    if (isSelectionTool()) return;
     state.setIsDragging(false);
 
     const pos = clientToCanvas(e.clientX, e.clientY);

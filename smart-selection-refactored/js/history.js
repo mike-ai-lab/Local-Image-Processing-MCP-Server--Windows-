@@ -202,6 +202,37 @@ class HistoryManager {
                 return { kind: 'crop', before: cmd.before, after: cmd.after };
             }
 
+            case 'mergeDown': {
+                // Undo merge — restore both original layers
+                const { snapActive, snapBelow, idxActive, idxBelow, beforeBelowContent } = cmd;
+                // Restore below layer's original content
+                layerStore.updateLayerContent(snapBelow.id, _cloneContent(beforeBelowContent));
+                layerStore.setLayerTransform(snapBelow.id, {
+                    offsetX: snapBelow.offsetX || 0, offsetY: snapBelow.offsetY || 0,
+                    scaleX: snapBelow.scaleX ?? 1, scaleY: snapBelow.scaleY ?? 1,
+                });
+                // Re-insert the deleted active layer at its original index
+                _insertLayerFromSnapshot(snapActive, idxActive);
+                this._render();
+                return { kind: 'mergeDown', ...cmd };
+            }
+
+            case 'flatten': {
+                // Undo flatten — restore all original layers
+                const { snapshots } = cmd;
+                const bottom = layerStore.getAllLayers()[0];
+                // Restore bottom layer original content
+                const bottomSnap = snapshots[0];
+                layerStore.updateLayerContent(bottom.id, _cloneContent(bottomSnap.content));
+                layerStore.renameLayer(bottom.id, bottomSnap.name);
+                // Re-insert all other layers
+                for (let i = 1; i < snapshots.length; i++) {
+                    _insertLayerFromSnapshot(snapshots[i], snapshots[i].index);
+                }
+                this._render();
+                return { kind: 'flatten', ...cmd };
+            }
+
             default:
                 return null;
         }
@@ -303,6 +334,31 @@ class HistoryManager {
                 _restoreCropState(cmd.after);
                 this._render();
                 return { kind: 'crop', before: cmd.before, after: cmd.after };
+            }
+
+            case 'mergeDown': {
+                // Redo merge — re-apply the merge
+                const { snapActive, snapBelow, mergedContent } = cmd;
+                layerStore.updateLayerContent(snapBelow.id, _cloneContent(mergedContent));
+                layerStore.setLayerTransform(snapBelow.id, { offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1 });
+                layerStore.deleteLayer(snapActive.id);
+                layerStore.setActiveLayer(snapBelow.id);
+                this._render();
+                return { kind: 'mergeDown', ...cmd };
+            }
+
+            case 'flatten': {
+                // Redo flatten — re-apply flatten
+                const { snapshots, mergedContent } = cmd;
+                const all = layerStore.getAllLayers();
+                const bottom = all[0];
+                layerStore.updateLayerContent(bottom.id, _cloneContent(mergedContent));
+                layerStore.setLayerTransform(bottom.id, { offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1 });
+                layerStore.renameLayer(bottom.id, 'Background');
+                for (let i = all.length - 1; i >= 1; i--) layerStore.deleteLayer(all[i].id);
+                layerStore.setActiveLayer(bottom.id);
+                this._render();
+                return { kind: 'flatten', ...cmd };
             }
 
             default:
@@ -427,7 +483,12 @@ function _insertLayerFromSnapshot(snapshot, index) {
     layerStore.renameLayer(layer.id, snapshot.name);
     // Restore canvas offset if present in snapshot
     if (snapshot.offsetX !== undefined || snapshot.offsetY !== undefined) {
-        layerStore.setLayerOffset(layer.id, snapshot.offsetX || 0, snapshot.offsetY || 0);
+        layerStore.setLayerTransform(layer.id, {
+            offsetX: snapshot.offsetX || 0,
+            offsetY: snapshot.offsetY || 0,
+            scaleX:  snapshot.scaleX  ?? 1,
+            scaleY:  snapshot.scaleY  ?? 1,
+        });
     }
 }
 
