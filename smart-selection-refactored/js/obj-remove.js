@@ -1,11 +1,13 @@
 /**
- * obj-remove.js — AI Object Remover using MI-GAN (local ONNX, CPU).
+ * obj-remove.js — AI Object Remover.
+ * Supports two models selectable via toolbar dropdown:
+ *   - MI-GAN  (ONNX, fast 1-3s, good general quality)
+ *   - LaMa    (PyTorch, 10-20s, seamless results, best for large areas & textures)
  *
- * Uses the selection mask as the inpaint region.
  * Sends image + mask to /remove-object on the local server.
  * Places result on a new layer — fully undoable.
  *
- * Overlay: teal/orange "disintegrate" effect — distinct from gen-fill's purple particles.
+ * Overlay: teal/orange "disintegrate" effect.
  */
 
 import { layerStore }                     from './layers.js';
@@ -188,6 +190,21 @@ export function initObjRemove() {
     btn.addEventListener('click', _run);
 }
 
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+function _getModel() {
+    return document.getElementById('objRemoveModel')?.value || 'migan';
+}
+
+function _modelLabel(model) {
+    return model === 'lama' ? 'LaMa' : 'MI-GAN';
+}
+
+function _modelHint(model) {
+    return model === 'lama'
+        ? '🦙 LaMa — quality mode, please wait (~10–20s)…'
+        : '⚡ MI-GAN — fast removal…';
+}
+
 // ─── Run ──────────────────────────────────────────────────────────────────────
 async function _run() {
     if (_busy) return;
@@ -201,28 +218,35 @@ async function _run() {
         showStatus('⚠ Make a selection first — select the object to remove.'); return;
     }
 
+    const model = _getModel();
+
     _busy = true;
-    _setBusy(true);
+    _setBusy(true, model);
     _startOverlay();
-    showStatus('⬡ Running AI object removal…');
+    showStatus(_modelHint(model));
 
     try {
         const docW = state.canvasWidth, docH = state.canvasHeight;
 
-        // Just use imageCanvas as-is — whatever the user sees is what gets sent
         const imgCanvas = document.getElementById('imageCanvas');
         const imgBlob = await new Promise(r => imgCanvas.toBlob(r, 'image/png'));
 
-        // Mask → PNG document-sized (white=remove, black=keep)
-        // Add tiny random noise to break MI-GAN's determinism on re-runs
+        // Mask → PNG (white=remove, black=keep)
+        // For MI-GAN: tiny random noise on boundary breaks determinism on re-runs.
+        // For LaMa: send a clean binary mask — noise corrupts its Fourier convolutions.
         const mc   = Object.assign(document.createElement('canvas'), { width: docW, height: docH });
         const mctx = mc.getContext('2d');
         const mId  = mctx.createImageData(docW, docH);
+        const addNoise = (model === 'migan');
         for (let i = 0; i < mask.length; i++) {
-            // Small random flicker on boundary pixels produces varied fills
             const inMask = mask[i] > 0;
-            const noise  = inMask ? (Math.random() > 0.97 ? 0 : 255) : (Math.random() > 0.99 ? 255 : 0);
-            const v = inMask ? noise : 0;
+            let v;
+            if (addNoise) {
+                const noise = inMask ? (Math.random() > 0.97 ? 0 : 255) : (Math.random() > 0.99 ? 255 : 0);
+                v = inMask ? noise : 0;
+            } else {
+                v = inMask ? 255 : 0;
+            }
             mId.data[i * 4]     = v;
             mId.data[i * 4 + 1] = v;
             mId.data[i * 4 + 2] = v;
@@ -230,14 +254,19 @@ async function _run() {
         }
         mctx.putImageData(mId, 0, 0);
         const maskBlob = await new Promise(r => mc.toBlob(r, 'image/png'));
+
         const fd = new FormData();
         fd.append('image', imgBlob,  'layer.png');
         fd.append('mask',  maskBlob, 'mask.png');
+        fd.append('model', model);
+
+        // LaMa can take 20s on large images — give it 3 min timeout
+        const timeout = model === 'lama' ? 180000 : 120000;
 
         const t0   = performance.now();
         const resp = await fetch(API_BASE + '/remove-object', {
             method: 'POST', body: fd,
-            signal: AbortSignal.timeout(120000),
+            signal: AbortSignal.timeout(timeout),
         });
         const elapsed = ((performance.now() - t0) / 1000).toFixed(1);
 
@@ -254,13 +283,9 @@ async function _run() {
 
         _stopOverlay(true);
 
-        const name = 'Removed(' + (++_removeCount) + ')';
+        const name = `Removed-${_modelLabel(model)}(${++_removeCount})`;
         const newL = layerStore.createLayer({ name, imageData: resultData, width: docW, height: docH });
-        // Result is already in document space — zero offset
-        layerStore.setLayerTransform(newL.id, {
-            offsetX: 0, offsetY: 0,
-            scaleX:  1, scaleY:  1,
-        });
+        layerStore.setLayerTransform(newL.id, { offsetX: 0, offsetY: 0, scaleX: 1, scaleY: 1 });
         historyManager.push({
             kind: 'layerCreated',
             snapshot: {
@@ -275,7 +300,7 @@ async function _run() {
 
         requestRender();
         updateUndoRedoBtns();
-        showStatus(`⬡ Object removed (${elapsed}s) — "${name}" added. Ctrl+Z to undo.`);
+        showStatus(`⬡ ${_modelLabel(model)} done (${elapsed}s) — "${name}" added. Ctrl+Z to undo.`);
 
     } catch (err) {
         _stopOverlay(false);
@@ -286,13 +311,19 @@ async function _run() {
         console.error('[obj-remove] ERROR:', err);
     } finally {
         _busy = false;
-        _setBusy(false);
+        _setBusy(false, model);
     }
 }
 
-function _setBusy(on) {
+function _setBusy(on, model = 'migan') {
     const btn = document.getElementById('objRemoveBtn');
+    const sel = document.getElementById('objRemoveModel');
     if (!btn) return;
     btn.disabled    = on;
-    btn.textContent = on ? '⬡ Removing…' : '⬡ Remove Object';
+    sel && (sel.disabled = on);
+    if (on) {
+        btn.textContent = model === 'lama' ? '🦙 Processing…' : '⬡ Removing…';
+    } else {
+        btn.textContent = '⬡ Remove Object';
+    }
 }

@@ -378,9 +378,7 @@ def remove_bg():
         return jsonify({"error": str(e)}), 500
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Generative Fill  (proxies to FLUX.1-Fill-dev running on this machine)
-# ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
-# AI Object Removal — MI-GAN ONNX (local CPU inference)
+# AI Object Removal — MI-GAN ONNX (fast, local CPU)
 # ─────────────────────────────────────────────────────────────────────────────
 _MIGAN_MODEL_PATH = r"C:\Users\Administrator\AppData\Roaming\Eagle\Plugins\ai-eraser\modules\ai-eraser\bin\migan_pipeline_v2.onnx"
 _MIGAN_DILATE_PX  = 5
@@ -402,47 +400,88 @@ def _load_migan():
         print(f"[MI-GAN] Failed to load: {e}")
         return None
 
+# ─────────────────────────────────────────────────────────────────────────────
+# AI Object Removal — LaMa (high quality, arbitrary sizes)
+# ─────────────────────────────────────────────────────────────────────────────
+_lama_model = None
+
+def _load_lama():
+    global _lama_model
+    if _lama_model:
+        return _lama_model
+    try:
+        from simple_lama_inpainting import SimpleLama
+        _lama_model = SimpleLama()
+        print("[LaMa] Model loaded.")
+        return _lama_model
+    except Exception as e:
+        print(f"[LaMa] Failed to load: {e}")
+        return None
+
+def _run_migan(image_pil, mask_pil):
+    from PIL import ImageFilter
+    sess = _load_migan()
+    if sess is None:
+        raise RuntimeError("MI-GAN ONNX not available. Check model path.")
+
+    img_arr    = np.array(image_pil, dtype=np.uint8)
+    img_tensor = img_arr.transpose(2, 0, 1)[np.newaxis]
+
+    mask_arr = np.array(mask_pil, dtype=np.uint8)
+    dilated  = PILImage.fromarray((mask_arr > 10).astype(np.uint8) * 255, "L")
+    dilated  = dilated.filter(ImageFilter.MaxFilter(size=_MIGAN_DILATE_PX * 2 + 1))
+    model_mask  = (np.array(dilated, dtype=np.uint8) <= 10).astype(np.uint8) * 255
+    mask_tensor = model_mask[np.newaxis, np.newaxis]
+
+    print(f"[MI-GAN] {image_pil.width}×{image_pil.height}px, fill px: {(model_mask == 0).sum()}")
+    result = sess.run(["result"], {"image": img_tensor, "mask": mask_tensor})[0]
+    return PILImage.fromarray(result[0].transpose(1, 2, 0).astype(np.uint8), "RGB")
+
+def _run_lama(image_pil, mask_pil):
+    model = _load_lama()
+    if model is None:
+        raise RuntimeError("LaMa not available. Run: pip install simple-lama-inpainting")
+    # Ensure mask matches image size — use NEAREST to keep clean binary edges
+    if mask_pil.size != image_pil.size:
+        mask_pil = mask_pil.resize(image_pil.size, PILImage.NEAREST)
+    # Binarize cleanly — no dilation, LaMa handles its own edge blending internally
+    mask_arr = np.array(mask_pil)
+    mask_pil = PILImage.fromarray((mask_arr > 10).astype(np.uint8) * 255, "L")
+    print(f"[LaMa] {image_pil.width}×{image_pil.height}px, mask px: {(mask_arr > 10).sum()}")
+    return model(image_pil, mask_pil)
+
 @app.route("/remove-object", methods=["POST"])
 def remove_object():
     """
-    AI Object Remover via MI-GAN ONNX.
+    AI Object Remover — supports 'model' form field: 'migan' (default) or 'lama'.
     Accepts multipart: image (PNG/JPG) + mask (PNG, white=remove).
     Returns inpainted PNG.
     """
-    import numpy as np
-    from PIL import Image as PILImage, ImageFilter
-
     if "image" not in request.files or "mask" not in request.files:
         return jsonify({"error": "Both 'image' and 'mask' files required"}), 400
 
-    sess = _load_migan()
-    if sess is None:
-        return jsonify({"error": "MI-GAN model not available. Check server logs."}), 503
+    model_name = request.form.get("model", "migan").lower().strip()
 
     try:
+        t0        = time.time()
         image_pil = PILImage.open(io.BytesIO(request.files["image"].read())).convert("RGB")
         mask_pil  = PILImage.open(io.BytesIO(request.files["mask"].read())).convert("L")
 
-        img_arr    = np.array(image_pil, dtype=np.uint8)
-        img_tensor = img_arr.transpose(2, 0, 1)[np.newaxis]   # 1, 3, H, W
+        if model_name == "lama":
+            out_pil = _run_lama(image_pil, mask_pil)
+        else:
+            out_pil = _run_migan(image_pil, mask_pil)
 
-        # Dilate mask slightly for better edge blending
-        mask_arr = np.array(mask_pil, dtype=np.uint8)
-        dilated  = PILImage.fromarray((mask_arr > 10).astype(np.uint8) * 255, "L")
-        dilated  = dilated.filter(ImageFilter.MaxFilter(size=_MIGAN_DILATE_PX * 2 + 1))
-
-        # MI-GAN convention: 255=keep, 0=fill → invert the painted mask
-        model_mask  = (np.array(dilated, dtype=np.uint8) <= 10).astype(np.uint8) * 255
-        mask_tensor = model_mask[np.newaxis, np.newaxis]       # 1, 1, H, W
-
-        print(f"[MI-GAN] Inpainting {image_pil.width}×{image_pil.height}px, fill px: {(model_mask == 0).sum()}")
-        result = sess.run(["result"], {"image": img_tensor, "mask": mask_tensor})[0]
-        out_pil = PILImage.fromarray(result[0].transpose(1, 2, 0).astype(np.uint8), "RGB")
+        elapsed = round(time.time() - t0, 2)
+        print(f"[remove-object/{model_name}] Done in {elapsed}s")
 
         buf = io.BytesIO()
         out_pil.save(buf, format="PNG")
         buf.seek(0)
-        return send_file(buf, mimetype="image/png", as_attachment=False, download_name="removed.png")
+        resp = send_file(buf, mimetype="image/png", as_attachment=False, download_name="removed.png")
+        resp.headers["X-Elapsed"]   = str(elapsed)
+        resp.headers["X-Model"]     = model_name
+        return resp
 
     except Exception as e:
         import traceback
@@ -450,92 +489,60 @@ def remove_object():
         return jsonify({"error": str(e)}), 500
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Generative Fill  (proxies to FLUX.1-Fill-dev running on this machine)
+# Generative Fill — proxies to NVIDIA machine (FLUX.1-Fill-dev)
 # ─────────────────────────────────────────────────────────────────────────────
+NVIDIA_INPAINT = "https://maternal-wolf-trophy.ngrok-free.dev/api/inpaint"
+
 @app.route("/inpaint", methods=["POST"])
 def inpaint():
     """
-    Accepts multipart form:
-        image    — PNG/JPEG  (active layer pixels, full layer size)
-        mask     — PNG       (white = fill region, black = keep)
-        prompt   — str       (what to generate; blank = content-aware)
-        steps    — int       (default 28)
-        guidance — float     (default 30)
-        seed     — int       (-1 = random)
-    Returns the result as image/png.
+    Proxy to NVIDIA machine's FLUX inpaint API.
+    Accepts same multipart form as the NVIDIA endpoint.
+    Returns image/png from NVIDIA directly.
     """
-    import random
+    import urllib.request as _ur
+    import urllib.parse
 
     image_file = request.files.get("image")
     mask_file  = request.files.get("mask")
     prompt     = request.form.get("prompt", "").strip()
-    steps      = int(request.form.get("steps",    28))
-    guidance   = float(request.form.get("guidance", 30))
-    seed_val   = int(request.form.get("seed",     -1))
+    steps      = request.form.get("steps",    "28")
+    guidance   = request.form.get("guidance", "30")
+    seed       = request.form.get("seed",     "-1")
 
     if not image_file or not mask_file:
         return jsonify({"error": "image and mask files required"}), 400
-    if seed_val == -1:
-        seed_val = random.randint(0, 2**32 - 1)
+
+    print(f"[/inpaint proxy] prompt={prompt[:60]} steps={steps} guid={guidance} seed={seed}", flush=True)
 
     try:
-        from PIL import Image
-        import torch, sys
+        # Re-encode as multipart to forward to NVIDIA
+        import requests as req_lib
+        files = {
+            "image":    (image_file.filename or "image.png", image_file.read(), image_file.content_type or "image/png"),
+            "mask":     (mask_file.filename  or "mask.png",  mask_file.read(),  mask_file.content_type  or "image/png"),
+        }
+        data = { "prompt": prompt, "steps": steps, "guidance": guidance, "seed": seed }
 
-        img  = Image.open(io.BytesIO(image_file.read())).convert("RGB")
-        mask = Image.open(io.BytesIO(mask_file.read())).convert("L")
+        print(f"[/inpaint proxy] → {NVIDIA_INPAINT}", flush=True)
+        resp = req_lib.post(NVIDIA_INPAINT, files=files, data=data, timeout=300)
+        print(f"[/inpaint proxy] ← status={resp.status_code} size={len(resp.content)}", flush=True)
 
-        w, h  = img.size
-        rw    = max(16, min(1024, (w // 16) * 16))
-        rh    = max(16, min(1024, (h // 16) * 16))
-        img_r  = img.resize((rw, rh),  Image.LANCZOS)
-        mask_r = mask.resize((rw, rh), Image.NEAREST)
+        if resp.status_code != 200:
+            try:    err = resp.json()
+            except: err = {"error": f"NVIDIA server returned {resp.status_code}"}
+            return jsonify(err), resp.status_code
 
-        # Reuse the pipeline cached in the Gradio process if available,
-        # otherwise load it fresh (first call only).
-        gradio_dir = str(BASE)
-        if gradio_dir not in sys.path:
-            sys.path.insert(0, gradio_dir)
-
-        try:
-            from gradio_app import _get_flux_fill
-            pipe = _get_flux_fill()
-        except Exception:
-            FLUX_FILL = r"C:\Users\PC\.cache\huggingface\flux-fill-dev"
-            from diffusers import FluxFillPipeline, PipelineQuantizationConfig
-            qcfg = PipelineQuantizationConfig(
-                quant_backend="bitsandbytes_4bit",
-                quant_kwargs={"load_in_4bit": True, "bnb_4bit_quant_type": "nf4",
-                              "bnb_4bit_compute_dtype": "bfloat16"},
-                components_to_quantize=["transformer"],
-            )
-            pipe = FluxFillPipeline.from_pretrained(
-                FLUX_FILL, quantization_config=qcfg, torch_dtype=torch.bfloat16
-            )
-            pipe.enable_model_cpu_offload()
-
-        result_img = pipe(
-            prompt=prompt or "seamlessly fill the masked region to match the surroundings",
-            image=img_r,
-            mask_image=mask_r,
-            height=rh, width=rw,
-            num_inference_steps=steps,
-            guidance_scale=guidance,
-            generator=torch.Generator("cuda").manual_seed(seed_val),
-        ).images[0]
-
-        # Composite result back at original resolution
-        out = img.copy()
-        out.paste(result_img.resize((w, h), Image.LANCZOS), (0, 0))
-
-        buf = io.BytesIO()
-        out.save(buf, format="PNG")
-        buf.seek(0)
-        return send_file(buf, mimetype="image/png", download_name="fill_result.png")
+        return send_file(
+            io.BytesIO(resp.content),
+            mimetype="image/png",
+            download_name="fill_result.png",
+        )
 
     except Exception as e:
         import traceback
-        return jsonify({"error": str(e), "trace": traceback.format_exc()[-800:]}), 500
+        print(f"[/inpaint proxy] ERROR: {e}", flush=True)
+        return jsonify({"error": str(e), "trace": traceback.format_exc()[-400:]}), 500
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Static files — catch-all MUST be last so specific routes above take priority

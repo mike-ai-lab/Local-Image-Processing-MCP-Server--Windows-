@@ -584,6 +584,15 @@ function _showContextMenu(e, layer) {
         { label: 'Duplicate Layer',    action: () => { const dup = layerStore.duplicateLayer(layer.id); if (dup) { historyManager.push({ kind: 'layerCreated', snapshot: _snap(dup) }); requestRender(); } } },
         { label: 'Delete Layer',       action: () => { if (all.length > 1) { const snap = _snap(layer); layerStore.deleteLayer(layer.id); historyManager.push({ kind: 'layerDeleted', snapshot: snap, index: idx }); requestRender(); } }, danger: true },
         { sep: true },
+        { label: '⬡ Select Pixels',   action: () => {
+            // Dynamically import to avoid circular deps
+            import('./selection.js').then(m => {
+                layerStore.setActiveLayer(layer.id);
+                const ok = m.selectLayerPixels();
+                import('./ui.js').then(u => u.showStatus(ok ? `Selected opaque pixels of "${layer.name}"` : '⚠ Layer has no pixels to select.'));
+            });
+        }},
+        { sep: true },
         { label: 'Merge Down',         action: () => { layerStore.setActiveLayer(layer.id); _mergeDown(); }, disabled: idx < 1 },
         { label: 'Flatten All Layers', action: _flattenAll, disabled: all.length <= 1 },
     ];

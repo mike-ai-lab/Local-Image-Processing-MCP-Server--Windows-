@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Selection Studio Workspace</title>
-    <link rel="stylesheet" href="./css/styles.css?v=2C11">
+    <link rel="stylesheet" href="./css/styles.css?v=2C12">
     <link rel="stylesheet" href="./css/gen-fill.css">
     <style>
         /* ── Version stamp (inline in logo) ── */
@@ -92,6 +92,17 @@
             <button id="zoom1Btn"   class="btn" title="Actual size 100% (Ctrl+1)" style="font-size:10px;padding:3px 7px;">1:1</button>
         </div>
         <div style="width:1px;height:18px;background:var(--border-color);margin:0 4px;"></div>
+        <!-- Overlay toggles — global view settings, always accessible -->
+        <div style="display:flex;align-items:center;gap:3px;" id="overlayGroup">
+            <button class="btn opts-icon-btn overlay-btn active-overlay" id="overlayAntsBtn" data-overlay="ants" title="Marching Ants overlay">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
+            </button>
+            <button class="btn opts-icon-btn overlay-btn" id="overlayMaskBtn" data-overlay="mask" title="Red Mask overlay">
+                <svg width="13" height="13" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" fill="rgba(220,50,50,0.6)" stroke="#ef4444" stroke-width="1.5"/></svg>
+            </button>
+            <select id="overlayStyle" style="display:none;"><option value="ants">Marching Ants</option><option value="mask">Red Mask</option></select>
+        </div>
+        <div style="width:1px;height:18px;background:var(--border-color);margin:0 4px;"></div>
         <!-- Compare original -->
         <button id="compareBtn" class="btn" title="Compare with original" style="font-size:11px;gap:4px;" disabled>
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="18" rx="1"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
@@ -134,21 +145,33 @@
 <!-- ─── Dynamic Options Bar ────────────────────────────────────────────── -->
 <div class="ps-options-bar" id="optionsBar">
 
-    <!-- Tool name badge (visible for selection tools only — ai and bgrm have their own dedicated badges) -->
-    <div class="opt-group visible" id="toolNameGroup" data-tools="wand,quick,rect-marquee,lasso,marquee,smart">
-        <span id="toolNameBadge" style="font-size:10px;font-weight:700;color:var(--text-dim);background:rgba(255,255,255,0.06);border:1px solid var(--border-color);padding:2px 7px;border-radius:2px;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;"></span>
+    <!-- LEFT ANCHOR: Tool name badge — always first, always visible for selection tools -->
+    <div class="opt-group visible" id="toolNameGroup" data-tools="wand,quick,rect-marquee,lasso,marquee,smart,cutout,paint,delete-sel">
+        <span id="toolNameBadge" class="tool-name-badge"></span>
     </div>
 
-    <!-- AI Badge (Visible only on AI tool) -->
+    <!-- AI Badge — same left anchor position for AI tool -->
     <div class="opt-group" data-tools="ai">
         <span class="ai-badge">✦ AI SELECT</span>
     </div>
 
-    <!-- Mode Select (visible for selection tools) -->
-    <div class="opt-group visible" data-tools="wand,quick,rect-marquee,lasso,marquee,smart,ai">
-        <label style="margin-right: 4px;">Mode:</label>
+    <!-- MOVE badge -->
+    <div class="opt-group" data-tools="move,transform">
+        <span class="tool-name-badge" id="moveToolBadge">✦ MOVE</span>
+    </div>
+
+    <!-- CROP badge -->
+    <div class="opt-group" data-tools="crop">
+        <span class="tool-name-badge" style="color:#f59e0b;border-color:#78450a;">✂ CROP</span>
+    </div>
+
+    <!-- ── TOOL-SPECIFIC OPTIONS (middle) ─────────────────────────────── -->
+
+    <!-- Mode Select (selection tools) -->
+    <div class="opt-group" data-tools="wand,quick,rect-marquee,lasso,marquee,smart,ai">
+        <label style="font-size:10px;color:var(--text-dim);">Mode:</label>
         <input type="radio" name="mode" value="replace" id="mode-replace" class="mode-radio" checked>
-        <label for="mode-replace" class="mode-label" title="New Selection">
+        <label for="mode-replace" class="mode-label" title="Replace Selection">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="4" width="16" height="16"/></svg>
         </label>
         <input type="radio" name="mode" value="add" id="mode-add" class="mode-radio">
@@ -161,92 +184,50 @@
         </label>
     </div>
 
-    <!-- Deselect — always visible when a document is open, regardless of tool -->
-    <div class="opt-group opt-group-always visible" id="deselectGroup">
-        <div style="width:1px;height:16px;background:var(--border-color);margin:0 4px;"></div>
-        <button id="clearBtn" class="btn" title="Deselect all (Ctrl+D)" style="font-size:11px;padding:3px 8px;">Deselect</button>
-    </div>
-
-    <!-- Wand Specific -->
+    <!-- Wand / Quick — Tolerance -->
     <div class="opt-group" data-tools="wand,quick">
         <label>Tolerance:</label>
-        <input type="range" id="toleranceRange" min="0" max="255" value="32">
-        <input type="number" id="toleranceInput" min="0" max="255" value="32" style="width:45px;">
+        <input type="range"  id="toleranceRange" min="0" max="255" value="32" style="width:70px;">
+        <input type="number" id="toleranceInput" min="0" max="255" value="32" class="opts-number" style="width:42px;min-width:42px;">
     </div>
     <div class="opt-group" data-tools="wand">
-        <label for="contiguousCheck">
-            <input type="checkbox" id="contiguousCheck" checked> Contiguous
-        </label>
+        <label><input type="checkbox" id="contiguousCheck" checked> Contiguous</label>
     </div>
 
-    <!-- Quick Selection Specific -->
+    <!-- Quick Selection — Brush Size -->
     <div class="opt-group" data-tools="quick">
-        <label>Brush Size:</label>
-        <input type="range" id="brushSize" min="5" max="100" value="20">
-        <input type="number" id="brushSizeInput" min="5" max="100" value="20" style="width:45px;">
+        <label>Brush:</label>
+        <input type="range"  id="brushSize" min="5" max="100" value="20" style="width:70px;">
+        <input type="number" id="brushSizeInput" min="5" max="100" value="20" class="opts-number" style="width:42px;min-width:42px;">
     </div>
 
-    <!-- AI Specific -->
+    <!-- AI — Sensitivity + Hint -->
     <div class="opt-group" data-tools="ai">
         <label>Sensitivity:</label>
-        <input type="range" id="aiSensitivity" min="5" max="60" value="22">
-        <input type="number" id="aiSensitivityVal" min="5" max="60" value="22" style="width:45px;">
+        <input type="range"  id="aiSensitivity" min="5" max="60" value="22" style="width:60px;">
+        <input type="number" id="aiSensitivityVal" min="5" max="60" value="22" class="opts-number" style="width:38px;min-width:38px;">
     </div>
     <div class="opt-group" data-tools="ai">
-        <label for="aiRefineEdge">
-            <input type="checkbox" id="aiRefineEdge" checked> Refine Edge
-        </label>
+        <label><input type="checkbox" id="aiRefineEdge" checked> Refine Edge</label>
     </div>
     <div class="opt-group" data-tools="ai">
-        <label>Hint:</label>
-        <select id="aiHintMode">
+        <label style="font-size:10px;color:var(--text-dim);">Hint:</label>
+        <select id="aiHintMode" style="font-size:10px;padding:2px 4px;max-width:100px;">
             <option value="fg">➕ Foreground</option>
             <option value="bg">➖ Background</option>
         </select>
     </div>
-    <div class="opt-group" data-tools="ai" style="border-right: none;">
-        <button id="aiRecomputeBtn" class="btn btn-ai" title="Manually re-run AI with current hints">↻ Re-run</button>
-        <button id="aiClearHintsBtn" class="btn" style="border: 1px solid var(--border-ai);">Clear Hints</button>
+    <div class="opt-group" data-tools="ai" style="gap:3px;">
+        <button id="aiRecomputeBtn" class="btn btn-ai" title="Re-run AI with current hints" style="padding:3px 7px;font-size:11px;">↻ Re-run</button>
+        <button id="aiClearHintsBtn" class="btn" style="border-color:var(--border-ai);padding:3px 7px;font-size:11px;">Clear Hints</button>
     </div>
 
-    <!-- Overlay style (visible for all selection tools) -->
-    <div class="opt-group" data-tools="wand,quick,rect-marquee,lasso,marquee,smart,ai" style="margin-left:auto;border-right:none;">
-        <label>Overlay:</label>
-        <select id="overlayStyle">
-            <option value="ants">Marching Ants</option>
-            <option value="mask">Red Mask</option>
-        </select>
-    </div>
-
-    <!-- Gen Fill toggle (visible for all selection tools) -->
-    <div class="opt-group" data-tools="wand,quick,rect-marquee,lasso,marquee,smart,ai" style="border-right:none;">
-        <button class="btn" id="gfToggleBtn" title="Open Generative Fill panel (fill selected area with AI)">
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2l2 7 7 2-7 2-2 7-2-7-7-2 7-2 2-7z"/></svg>
-            Gen Fill
-        </button>
-    </div>
-
-    <!-- AI Object Remover (visible for all selection tools) -->
-    <div class="opt-group" data-tools="wand,quick,rect-marquee,lasso,marquee,smart,ai" style="border-right:none;">
-        <button class="btn" id="objRemoveBtn" title="Remove selected object using MI-GAN local AI (no internet needed)"
-                style="color:#fb923c;border-color:#7c3a1a;background:rgba(40,20,10,0.5);">
-            ⬡ Remove Object
-        </button>
-    </div>
-
-    <!-- Move & Transform Tool Options -->
-    <div class="opt-group" data-tools="move,transform">
-        <span style="font-size:10px;font-weight:700;color:#a0b4ff;background:rgba(40,40,80,0.6);border:1px solid #4a5a9a;padding:2px 7px;border-radius:2px;letter-spacing:.05em;" id="moveToolBadge">✦ MOVE</span>
-    </div>
-
-    <!-- Boundary toggle (move + transform) -->
+    <!-- Move / Transform — Bounds + Align + Fit/Fill/Reset -->
     <div class="opt-group" data-tools="move,transform">
         <label style="gap:5px;cursor:pointer;" title="Show active layer boundary">
             <input type="checkbox" id="showBoundsCheck"> Bounds
         </label>
     </div>
-
-    <!-- Align buttons -->
     <div class="opt-group" data-tools="move,transform" style="gap:2px;">
         <span style="font-size:10px;color:var(--text-dim);margin-right:2px;">Align:</span>
         <button class="btn align-btn" data-align="left"     title="Align Left"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="3" x2="3" y2="21"/><rect x="5" y="7" width="10" height="10" rx="1"/></svg></button>
@@ -257,129 +238,128 @@
         <button class="btn align-btn" data-align="center-v" title="Center Vertical"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"/><rect x="7" y="6" width="10" height="12" rx="1"/></svg></button>
         <button class="btn align-btn" data-align="bottom"   title="Align Bottom"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="21" x2="21" y2="21"/><rect x="7" y="9" width="10" height="10" rx="1"/></svg></button>
     </div>
-
-    <!-- Fit / Fill / Reset -->
     <div class="opt-group" data-tools="move,transform" style="gap:4px;">
-        <button class="btn" id="fitLayerBtn"   style="font-size:11px;padding:3px 8px;" title="Scale layer to fit document, centered">Fit</button>
-        <button class="btn" id="fillLayerBtn"  style="font-size:11px;padding:3px 8px;" title="Scale layer to fill document, centered">Fill</button>
-        <button class="btn" id="resetTfBtn"    style="font-size:11px;padding:3px 8px;color:#aaa;" title="Reset all transforms">Reset</button>
+        <button class="btn" id="fitLayerBtn"  title="Fit layer to document">Fit</button>
+        <button class="btn" id="fillLayerBtn" title="Fill layer to document">Fill</button>
+        <button class="btn" id="resetTfBtn"   title="Reset transforms" style="color:var(--text-dim);">Reset</button>
     </div>
 
     <!-- Transform-only: Flip + Commit/Cancel -->
     <div class="opt-group" data-tools="transform" style="gap:4px;">
-        <label style="gap:5px;cursor:pointer;" title="Lock aspect ratio while scaling">
-            <input type="checkbox" id="tfProportionalCheck"> Proportional
-        </label>
+        <label style="gap:5px;cursor:pointer;"><input type="checkbox" id="tfProportionalCheck"> Proportional</label>
         <div style="width:1px;height:14px;background:var(--border-color);margin:0 4px;"></div>
-        <span style="font-size:10px;color:var(--text-dim);margin-right:2px;">Flip:</span>
-        <button class="btn" id="flipHBtn" title="Flip Horizontal" style="font-size:11px;padding:3px 8px;">↔ H</button>
-        <button class="btn" id="flipVBtn" title="Flip Vertical"   style="font-size:11px;padding:3px 8px;">↕ V</button>
+        <button class="btn" id="flipHBtn" title="Flip Horizontal">↔ H</button>
+        <button class="btn" id="flipVBtn" title="Flip Vertical">↕ V</button>
         <div style="width:1px;height:14px;background:var(--border-color);margin:0 4px;"></div>
-        <button class="btn" id="tfCommitBtn" title="Apply transform (Enter)" style="font-size:11px;padding:3px 9px;background:#1e3a1e;color:#7ec87e;border-color:#2d5a2d;">✓ Apply</button>
-        <button class="btn" id="tfCancelBtn" title="Cancel transform (Escape)" style="font-size:11px;padding:3px 8px;color:#aaa;">✕ Cancel</button>
+        <button class="btn" id="tfCommitBtn" title="Apply transform (Enter)" style="background:#1e3a1e;color:#7ec87e;border-color:#2d5a2d;">✓ Apply</button>
+        <button class="btn" id="tfCancelBtn" title="Cancel transform (Escape)" style="color:var(--text-dim);">✕ Cancel</button>
     </div>
 
-    <!-- Crop Tool Options -->
-    <div class="opt-group" data-tools="crop">
-        <span style="font-size:10px;font-weight:700;color:#f59e0b;background:rgba(80,50,0,0.5);border:1px solid #78450a;padding:2px 7px;border-radius:2px;letter-spacing:.05em;">✂ CROP</span>
-    </div>
+    <!-- Crop options -->
     <div class="opt-group" data-tools="crop" style="gap:5px;">
         <label style="font-size:11px;color:var(--text-dim);">W:</label>
-        <input type="number" id="cropW" min="1" max="16000" style="width:58px;background:#222;color:#eee;border:1px solid #444;padding:3px 6px;border-radius:3px;font-size:11px;">
+        <input type="number" id="cropW" min="1" max="16000" class="opts-number" style="width:58px;">
         <label style="font-size:11px;color:var(--text-dim);">H:</label>
-        <input type="number" id="cropH" min="1" max="16000" style="width:58px;background:#222;color:#eee;border:1px solid #444;padding:3px 6px;border-radius:3px;font-size:11px;">
-        <button id="cropSwapBtn" class="btn" title="Swap width and height" style="padding:3px 7px;font-size:13px;">⇄</button>
-        <button id="cropLockBtn" class="btn" title="Lock aspect ratio" style="padding:3px 7px;font-size:13px;" >⊞</button>
+        <input type="number" id="cropH" min="1" max="16000" class="opts-number" style="width:58px;">
+        <button id="cropSwapBtn" class="btn" title="Swap W/H">⇄</button>
+        <button id="cropLockBtn" class="btn" title="Lock aspect ratio">⊞</button>
     </div>
-    <div class="opt-group" data-tools="crop" style="gap:4px;margin-left:auto;border-right:none;">
-        <!-- AI expand toggle -->
-        <label style="display:flex;align-items:center;gap:5px;font-size:11px;color:#f59e0b;cursor:pointer;margin-right:6px;" title="Automatically fill expanded areas with MI-GAN after apply">
-            <input type="checkbox" id="cropAiFillCheck" style="accent-color:#f59e0b;">
-            ⬡ AI Fill Expanded
+    <div class="opt-group" data-tools="crop" style="gap:4px;">
+        <label style="display:flex;align-items:center;gap:5px;font-size:11px;color:#f59e0b;cursor:pointer;" title="AI Fill expanded areas after crop">
+            <input type="checkbox" id="cropAiFillCheck" style="accent-color:#f59e0b;">⬡ AI Fill
         </label>
-        <button id="cropApplyBtn" class="btn" style="font-size:11px;padding:3px 9px;background:#1e3a1e;color:#7ec87e;border-color:#2d5a2d;">✓ Apply</button>
-        <button id="cropCancelBtn" class="btn" style="font-size:11px;padding:3px 8px;color:#aaa;">✕ Cancel</button>
+        <button id="cropApplyBtn"  class="btn" style="background:#1e3a1e;color:#7ec87e;border-color:#2d5a2d;">✓ Apply</button>
+        <button id="cropCancelBtn" class="btn" style="color:var(--text-dim);">✕ Cancel</button>
     </div>
 
-    <!-- Cutout Tool Options -->
-    <div class="opt-group" data-tools="cutout">
-        <span style="font-size:10px;font-weight:700;color:#f59e0b;background:rgba(80,50,0,0.5);border:1px solid #78450a;padding:2px 7px;border-radius:2px;letter-spacing:.05em;">✂ CUTOUT</span>
-    </div>
-    <div class="opt-group" data-tools="cutout">
-        <label style="font-size:11px;color:var(--text-dim);">Output:</label>
-        <select id="cutoutOutput" style="background:#222;color:#eee;border:1px solid #444;padding:3px 6px;border-radius:3px;font-size:11px;">
+
+    <!-- Cutout / Paint / Delete — output destination -->
+    <div class="opt-group" data-tools="cutout,paint,delete-sel">
+        <label style="font-size:10px;color:var(--text-dim);">Output:</label>
+        <select id="outputLayerSelect" style="font-size:10px;padding:2px 4px;background:#1a1a1a;color:#ccc;border:1px solid #444;border-radius:3px;">
             <option value="new">New Layer</option>
             <option value="same">Same Layer</option>
         </select>
     </div>
-    <div class="opt-group" data-tools="cutout" style="border-right:none;">
-        <button id="cutoutApplyBtn" class="btn" style="background:#1e3a1e;color:#7ec87e;border:1px solid #2d5a2d;">✂ Apply Cutout</button>
-    </div>
 
-    <!-- Paint Tool Options -->
-    <div class="opt-group" data-tools="paint">
-        <span style="font-size:10px;font-weight:700;color:#a78bfa;background:rgba(50,30,80,0.5);border:1px solid #6d4a9a;padding:2px 7px;border-radius:2px;letter-spacing:.05em;">🎨 PAINT FILL</span>
-    </div>
-    <div class="opt-group" data-tools="paint">
-        <label style="font-size:11px;color:var(--text-dim);">Color:</label>
-        <input type="color" id="paintColor" value="#ff0000" style="width:32px;height:24px;border:1px solid #444;border-radius:3px;background:#333;padding:2px;cursor:pointer;">
-    </div>
-    <div class="opt-group" data-tools="paint">
-        <label style="font-size:11px;color:var(--text-dim);">Opacity:</label>
-        <input type="range" id="paintOpacity" min="0" max="100" value="100" style="width:80px;">
-        <input type="number" id="paintOpacityVal" min="0" max="100" value="100" style="width:42px;background:#222;color:#eee;border:1px solid #444;padding:3px 5px;border-radius:3px;font-size:11px;">
-        <span style="font-size:11px;color:var(--text-dim);">%</span>
-    </div>
-    <div class="opt-group" data-tools="paint">
-        <label style="font-size:11px;color:var(--text-dim);">Output:</label>
-        <select id="paintOutput" style="background:#222;color:#eee;border:1px solid #444;padding:3px 6px;border-radius:3px;font-size:11px;">
-            <option value="new">New Layer</option>
-            <option value="same">Same Layer</option>
+    <!-- BG Remove tool bar -->
+    <div class="opt-group" data-tools="bgrm">
+        <select id="bgrmModel" style="background:#1a1a1a;color:#ddd;border:1px solid #444;padding:2px 5px;border-radius:3px;font-size:11px;">
+            <option value="u2net">General</option>
+            <option value="isnet-general-use">Quality</option>
+            <option value="u2net_human_seg">Portrait</option>
         </select>
     </div>
-    <div class="opt-group" data-tools="paint" style="border-right:none;">
-        <button id="paintApplyBtn" class="btn" style="background:#2a1e4a;color:#a78bfa;border:1px solid #6d4a9a;">🎨 Fill Selection</button>
-    </div>
-
-    <!-- Delete Tool Options -->
-    <div class="opt-group" data-tools="delete-sel">
-        <span style="font-size:10px;font-weight:700;color:#ef4444;background:rgba(80,20,20,0.5);border:1px solid #7a2020;padding:2px 7px;border-radius:2px;letter-spacing:.05em;">🗑 DELETE</span>
-    </div>
-    <div class="opt-group" data-tools="delete-sel" style="border-right:none;">
-        <button id="deleteSelApplyBtn" class="btn" style="background:#3a1e1e;color:#ef4444;border:1px solid #7a2020;">🗑 Delete Selected Pixels</button>
-    </div>
-
-    <!-- BgRemove Specific -->
-    <div class="opt-group" data-tools="bgrm">
-        <span style="font-size:10px;font-weight:700;color:#7ec87e;background:#1e3a1e;border:1px solid #2d5a2d;padding:2px 6px;border-radius:2px;letter-spacing:.05em;">✂ BG REMOVE</span>
-    </div>
-    <div class="opt-group" data-tools="bgrm">
-        <label>Model:</label>
-        <select id="bgrmModel" style="background:#333;color:var(--text-light);border:1px solid #444;padding:3px 6px;border-radius:2px;font-size:11px;">
-            <option value="u2net">General (u2net)</option>
-            <option value="isnet-general-use">Quality (ISNet)</option>
-            <option value="u2net_human_seg">Portrait (u2net_human_seg)</option>
-        </select>
-    </div>
-    <!-- BgRemove status + server launch -->
     <div class="opt-group" data-tools="bgrm" id="bgrmStatusGroup">
         <span id="bgrmStatusDot" style="width:7px;height:7px;border-radius:50%;background:#888;display:inline-block;flex-shrink:0;transition:background .3s;"></span>
-        <span id="bgrmStatusLabel" style="font-size:10px;color:var(--text-dim);max-width:160px;"></span>
-        <button id="bgrmStartBtn" class="btn" style="display:none;font-size:10px;padding:3px 8px;background:#1e3a1e;color:#7ec87e;border:1px solid #2d5a2d;">⚡ Start Server</button>
-        <button id="bgrmRetryBtn" class="btn" style="display:none;font-size:10px;padding:3px 8px;">↺ Retry</button>
+        <span id="bgrmStatusLabel" style="font-size:10px;color:var(--text-dim);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+        <button id="bgrmStartBtn" class="btn" style="display:none;font-size:10px;padding:2px 7px;background:#1e3a1e;color:#7ec87e;border-color:#2d5a2d;">⚡ Start</button>
+        <button id="bgrmRetryBtn" class="btn" style="display:none;font-size:10px;padding:2px 7px;">↺</button>
     </div>
-    <!-- BgRemove run controls -->
-    <div class="opt-group" data-tools="bgrm" style="border-right:none;">
-        <button id="bgrmRunBtn" class="btn" style="background:#1e3a1e;color:#7ec87e;border:1px solid #2d5a2d;" disabled>▶ Remove BG</button>
-        <div id="bgrmProgress" style="display:none;height:4px;width:80px;background:#333;border-radius:2px;overflow:hidden;margin-left:6px;">
+    <div class="opt-group" data-tools="bgrm" style="gap:6px;">
+        <button id="bgrmRunBtn" class="btn" style="background:#1e3a1e;color:#7ec87e;border-color:#2d5a2d;" disabled>▶ Remove BG</button>
+        <div id="bgrmProgress" style="display:none;height:4px;width:70px;background:#333;border-radius:2px;overflow:hidden;">
             <div id="bgrmProgressFill" style="height:100%;width:0%;background:#7ec87e;transition:width .15s;"></div>
         </div>
-        <span id="bgrmProgressLabel" style="font-size:10px;color:var(--text-dim);min-width:90px;margin-left:2px;"></span>
+        <span id="bgrmProgressLabel" style="font-size:10px;color:var(--text-dim);min-width:80px;"></span>
+    </div>
+
+    <!-- Flexible spacer + fixed right-side controls -->
+    <!-- This absorbs available space up to 90px, then shrinks safely when the bar is crowded. -->
+    <div class="opt-bar-spacer" aria-hidden="true"></div>
+
+    <!-- Deselect / Reselect / Modify — always visible and right-anchored -->
+    <div class="opt-bar-sep"></div>
+    <div class="opt-group opt-group-always" id="deselectGroup" style="gap:3px;">
+        <button id="modifySelBtn" class="btn opts-icon-btn" title="Modify selection — expand or contract" style="color:#4ade80;border-color:#2d6a3a;">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            <span style="font-size:9px;">▾</span>
+        </button>
+        <button id="reselectBtn" class="btn opts-icon-btn" title="Reselect last selection" style="color:#a0b4ff;border-color:#2e3a6e;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-4.5"/></svg>
+        </button>
+        <button id="clearBtn" class="btn opts-icon-btn" title="Deselect all (Ctrl+D)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+    </div>
+
+    <!-- AI tools group: Gen Fill + Object Remove — selection tools only -->
+    <div class="opt-bar-sep ai-tools-sep" data-tools="wand,quick,rect-marquee,lasso,marquee,smart,ai,cutout,paint,delete-sel"></div>
+    <div class="opt-group" data-tools="wand,quick,rect-marquee,lasso,marquee,smart,ai">
+        <button class="btn opts-icon-btn" id="gfToggleBtn" title="Generative Fill — fill selection with AI">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2l2 7 7 2-7 2-2 7-2-7-7-2 7-2 2-7z"/></svg>
+        </button>
+    </div>
+    <div class="opt-group" data-tools="wand,quick,rect-marquee,lasso,marquee,smart,ai" style="gap:4px;">
+        <button class="btn opts-icon-btn" id="objRemoveBtn" title="Remove object — local AI" style="color:#fb923c;border-color:#7c3a1a;">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+        </button>
+        <select id="objRemoveModel" title="⚡ MI-GAN: fast · 🦙 LaMa: quality"
+                style="font-size:10px;padding:2px 4px;background:#1a1a1a;color:#ccc;border:1px solid #444;border-radius:4px;cursor:pointer;max-width:78px;">
+            <option value="migan" selected>⚡ Fast</option>
+            <option value="lama">🦙 Quality</option>
+        </select>
+    </div>
+
+</div>
+
+<!-- Modify Selection floating panel — appended to body dynamically -->
+<div id="modifySelPanel" style="display:none;position:fixed;z-index:10000;background:#1e1e2e;border:1px solid #3a3a5a;border-radius:6px;padding:10px 12px;min-width:200px;box-shadow:0 6px 24px rgba(0,0,0,0.7);flex-direction:column;gap:8px;">
+    <div style="font-size:10px;color:#7c87a6;font-weight:600;letter-spacing:.06em;text-transform:uppercase;">Modify Selection</div>
+    <div style="display:flex;align-items:center;gap:6px;">
+        <label style="font-size:11px;color:#b0b8d0;min-width:46px;">Amount</label>
+        <input type="range" id="selModifyAmt" min="1" max="50" value="5" style="flex:1;min-width:70px;">
+        <input type="number" id="selModifyAmtVal" min="1" max="50" value="5" class="opts-number">
+        <span style="font-size:11px;color:#7c87a6;">px</span>
+    </div>
+    <div style="display:flex;gap:6px;">
+        <button id="expandSelBtn"   class="btn" style="flex:1;padding:5px 0;color:#4ade80;border-color:#2d6a3a;background:#0e2a15;justify-content:center;">+ Expand</button>
+        <button id="contractSelBtn" class="btn" style="flex:1;padding:5px 0;color:#f87171;border-color:#6a2d2d;background:#2a0e0e;justify-content:center;">− Contract</button>
     </div>
 </div>
 
 <div class="ps-body">
-    <!-- ─── Vertical Toolbar ────────────────────────────────────────────── -->
+    <!-- ─── Vertical Toolbar ──────────────────────────────────────────── -->
     <aside class="ps-toolbar">
         <!-- Hidden "no tool" radio — checked when no document is open -->
         <input type="radio" name="tool" value="none" id="tool-none" class="tool-radio" checked>
@@ -407,9 +387,6 @@
         <label for="tool-crop" class="tool-label" title="Crop Tool (C) — drag handles to crop or expand canvas">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M6 2v14a2 2 0 0 0 2 2h14"/><path d="M18 22V8a2 2 0 0 0-2-2H2"/>
-            </svg>
-        </label>
-                <path d="M3 14h7v7H3z"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/>
             </svg>
         </label>
 
@@ -453,8 +430,6 @@
         </label>
 
         <div style="width: 24px; height: 1px; background: var(--border-color); margin: 4px 0;"></div>
-
-        <div style="width:24px;height:1px;background:var(--border-color);margin:4px 0;"></div>
 
         <!-- Cutout tool -->
         <input type="radio" name="tool" value="cutout" id="tool-cutout" class="tool-radio">
@@ -576,10 +551,10 @@
             <button class="layers-footer-btn" id="layerDuplicateBtn" title="Duplicate active layer">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
             </button>
-            <button class="layers-footer-btn" id="layerMergeDownBtn" title="Merge Down — merge active layer into the one below">
+            <button class="layers-footer-btn" id="layerMergeDownBtn" title="Merge Down">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="3" x2="12" y2="15"/><polyline points="8 11 12 15 16 11"/><line x1="5" y1="19" x2="19" y2="19"/></svg>
             </button>
-            <button class="layers-footer-btn" id="layerFlattenBtn" title="Flatten — merge all visible layers into one">
+            <button class="layers-footer-btn" id="layerFlattenBtn" title="Flatten all visible layers">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/></svg>
             </button>
             <button class="layers-footer-btn danger" id="layerDeleteBtn" title="Delete active layer">
@@ -826,6 +801,6 @@
     </div>
 </div>
 
-<script type="module" src="./js/app.js?v=2C11"></script>
+<script type="module" src="./js/app.js?v=2C12"></script>
 </body>
 </html>

@@ -17,7 +17,7 @@
 
 import * as state from './state.js';
 import { dom, updateUIContext, updateUndoRedoBtns, setModeVisually, wireInputSync, showStatus, showConfirm } from './ui.js';import { initCanvas, initEmptyDocument, openDocument, addImageAsLayer, resetSelectionOverlay, loadImageFile, startAnimationLoop, undo, redo, zoomTo, zoomFit, zoomReset, clientToCanvas, setCompareActive, isCompareActive, getOriginalImageData } from './canvas.js';
-import { applyMaskOperation, computeMagicWandMask, computeQuickSelectionMask, computeRectMarqueeMask, computeLassoMask, extractObjectBoundaryMask, smartObjectSelect } from './selection.js';
+import { applyMaskOperation, computeMagicWandMask, computeQuickSelectionMask, computeRectMarqueeMask, computeLassoMask, extractObjectBoundaryMask, smartObjectSelect, expandMask, contractMask, reselectLast, selectLayerPixels } from './selection.js';
 import { runAiSelect, clearAiHints } from './ai-selection.js';
 import { checkBackendStatus, runBgRemove, exportResult, exportCanvas, exportActiveLayer, drawResultOnCanvas, hasResult, clearResult } from './bg-remove.js';
 import { layerStore } from './layers.js';
@@ -357,6 +357,146 @@ document.querySelectorAll('input[name="mode"]').forEach(radio => {
 document.getElementById('clearBtn').addEventListener('click', resetSelectionOverlay);
 document.getElementById('undoBtn').addEventListener('click', _undo);
 document.getElementById('redoBtn').addEventListener('click', _redo);
+
+// ─── Overlay icon buttons — sync to hidden #overlayStyle select ───────────────
+document.querySelectorAll('.overlay-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        document.querySelectorAll('.overlay-btn').forEach(b => b.classList.remove('active-overlay'));
+        btn.classList.add('active-overlay');
+        const sel = document.getElementById('overlayStyle');
+        if (sel) sel.value = btn.dataset.overlay;
+    });
+});
+
+// ─── Reselect ─────────────────────────────────────────────────────────────────
+document.getElementById('reselectBtn')?.addEventListener('click', () => {
+    if (!state.documentOpen) return;
+    if (!reselectLast()) showStatus('⚠ No previous selection to restore.');
+    else showStatus('Selection restored.');
+});
+
+// ─── Modify Selection dropdown ────────────────────────────────────────────────
+const _modifyBtn   = document.getElementById('modifySelBtn');
+const _modifyPanel = document.getElementById('modifySelPanel');
+const _modifyAmt   = document.getElementById('selModifyAmt');
+const _modifyAmtV  = document.getElementById('selModifyAmtVal');
+
+// Move panel to body so it escapes all overflow:hidden/auto ancestor clipping
+if (_modifyPanel) document.body.appendChild(_modifyPanel);
+
+function _positionModifyPanel() {
+    if (!_modifyBtn || !_modifyPanel) return;
+
+    // IMPORTANT: measure only after the panel is rendered. offsetWidth/offsetHeight
+    // are unreliable while display:none, which previously caused the clamp to use
+    // the fallback 200px width even when the real panel was wider.
+    const rect = _modifyBtn.getBoundingClientRect();
+    const vv = window.visualViewport;
+    const viewportW = Math.max(1, Math.min(
+        document.documentElement.clientWidth || window.innerWidth,
+        vv?.width || window.innerWidth
+    ));
+    const viewportH = Math.max(1, Math.min(
+        document.documentElement.clientHeight || window.innerHeight,
+        vv?.height || window.innerHeight
+    ));
+    const pad = 12;
+    const gap = 4;
+
+    _modifyPanel.style.display = 'flex';
+    _modifyPanel.style.visibility = 'hidden';
+    _modifyPanel.style.left = '0px';
+    _modifyPanel.style.top = '0px';
+    _modifyPanel.style.right = 'auto';
+    _modifyPanel.style.bottom = 'auto';
+    _modifyPanel.style.boxSizing = 'border-box';
+    _modifyPanel.style.maxWidth = Math.max(1, viewportW - pad * 2) + 'px';
+
+    // Use the actual rendered dimensions, including padding/border.
+    const panelWidth = Math.min(
+        Math.max(_modifyPanel.offsetWidth, _modifyPanel.scrollWidth, 200),
+        viewportW - pad * 2
+    );
+    const panelHeight = Math.min(
+        Math.max(_modifyPanel.offsetHeight, _modifyPanel.scrollHeight, 160),
+        viewportH - pad * 2
+    );
+
+    // Force an explicit width when the viewport is narrower than the natural panel.
+    // This guarantees the right border cannot extend past the viewport.
+    _modifyPanel.style.width = panelWidth + 'px';
+
+    let left = rect.left;
+    let top = rect.bottom + gap;
+
+    // Clamp horizontally against BOTH sides of the viewport.
+    left = Math.max(pad, Math.min(left, viewportW - panelWidth - pad));
+
+    // Prefer below; if there isn't enough vertical room, open above.
+    if (top + panelHeight > viewportH - pad) {
+        top = rect.top - panelHeight - gap;
+    }
+    top = Math.max(pad, Math.min(top, viewportH - panelHeight - pad));
+
+    Object.assign(_modifyPanel.style, {
+        top: top + 'px',
+        left: left + 'px',
+        right: 'auto',
+        bottom: 'auto',
+        maxWidth: Math.max(1, viewportW - pad * 2) + 'px',
+        boxSizing: 'border-box',
+        display: 'flex',
+        visibility: 'visible',
+    });
+}
+
+// Direct onclick assignment — not addEventListener — avoids any listener ordering issues
+if (_modifyBtn) {
+    _modifyBtn.onclick = e => {
+        e.preventDefault();
+        e.stopPropagation();
+        const hidden = window.getComputedStyle(_modifyPanel).display === 'none';
+        if (hidden) { _positionModifyPanel(); }
+        else        { _modifyPanel.style.display = 'none'; }
+    };
+}
+
+// Global close: click anywhere outside button or panel
+document.addEventListener('click', e => {
+    if (!_modifyPanel || _modifyPanel.style.display === 'none') return;
+    if (_modifyBtn?.contains(e.target) || _modifyPanel.contains(e.target)) return;
+    _modifyPanel.style.display = 'none';
+});
+
+// Sync slider ↔ number input
+_modifyAmt?.addEventListener('input', () => { if (_modifyAmtV) _modifyAmtV.value = _modifyAmt.value; });
+_modifyAmtV?.addEventListener('input', () => {
+    const v = Math.max(1, Math.min(50, parseInt(_modifyAmtV.value) || 1));
+    _modifyAmtV.value = v;
+    if (_modifyAmt) _modifyAmt.value = v;
+});
+
+// Expand
+document.getElementById('expandSelBtn')?.addEventListener('click', () => {
+    if (!state.documentOpen) return;
+    const px = parseInt(_modifyAmt?.value || 5);
+    const mask = state.globalSelectionMask;
+    if (!mask || !mask.some(v => v > 0)) { showStatus('⚠ Make a selection first.'); return; }
+    expandMask(px);
+    showStatus(`Selection expanded by ${px}px.`);
+    _modifyPanel.style.display = 'none';
+});
+
+// Contract
+document.getElementById('contractSelBtn')?.addEventListener('click', () => {
+    if (!state.documentOpen) return;
+    const px = parseInt(_modifyAmt?.value || 5);
+    const mask = state.globalSelectionMask;
+    if (!mask || !mask.some(v => v > 0)) { showStatus('⚠ Make a selection first.'); return; }
+    contractMask(px);
+    showStatus(`Selection contracted by ${px}px.`);
+    _modifyPanel.style.display = 'none';
+});
 
 // ─── Reset workspace ──────────────────────────────────────────────────────────
 document.getElementById('resetBtn').addEventListener('click', async () => {
@@ -998,6 +1138,9 @@ const bgrmRunBtn   = document.getElementById('bgrmRunBtn');
 const bgrmStartBtn = document.getElementById('bgrmStartBtn');
 const bgrmRetryBtn = document.getElementById('bgrmRetryBtn');
 
+// Guard: bgrm elements may be null if the tool is not in the bar
+if (bgrmDot && bgrmLabel && bgrmRunBtn && bgrmStartBtn && bgrmRetryBtn) {
+
 function bgrmSetState(state_) {
     bgrmStartBtn.style.display = 'none';
     bgrmRetryBtn.style.display = 'none';
@@ -1078,33 +1221,30 @@ const bgrmProgressFill  = document.getElementById('bgrmProgressFill');
 const bgrmProgressLabel = document.getElementById('bgrmProgressLabel');
 
 bgrmRunBtn.addEventListener('click', async () => {
-    const modelId = document.getElementById('bgrmModel').value;
+    const modelId = document.getElementById('bgrmModel')?.value || 'u2net';
     bgrmRunBtn.disabled           = true;
-    bgrmProgress.style.display    = 'block';
-    bgrmProgressFill.style.width  = '0%';
-    bgrmProgressLabel.style.color = 'var(--text-dim)';
+    if (bgrmProgress) bgrmProgress.style.display    = 'block';
+    if (bgrmProgressFill) bgrmProgressFill.style.width  = '0%';
+    if (bgrmProgressLabel) bgrmProgressLabel.style.color = 'var(--text-dim)';
 
     await runBgRemove({
         modelId,
         onProgress(msg, pct) {
-            bgrmProgressFill.style.width  = pct + '%';
-            bgrmProgressLabel.textContent = msg;
+            if (bgrmProgressFill) bgrmProgressFill.style.width  = pct + '%';
+            if (bgrmProgressLabel) bgrmProgressLabel.textContent = msg;
             showStatus(msg);
         },
         async onDone(blob) {
-            bgrmProgressFill.style.width  = '100%';
-            bgrmProgressLabel.textContent = '✓ Done';
-            bgrmProgressLabel.style.color = '#7ec87e';
+            if (bgrmProgressFill) bgrmProgressFill.style.width  = '100%';
+            if (bgrmProgressLabel) { bgrmProgressLabel.textContent = '✓ Done'; bgrmProgressLabel.style.color = '#7ec87e'; }
             await drawResultOnCanvas();
             bgrmRunBtn.disabled = false;
-            // Export is always enabled; Compare enabled only if result layer exists
             _syncCompareBtn();
             showStatus('Background removed — result on new layer. Original preserved beneath.');
         },
         onError(msg) {
-            bgrmProgressFill.style.width  = '0%';
-            bgrmProgressLabel.textContent = '✗ ' + msg;
-            bgrmProgressLabel.style.color = '#ef4444';
+            if (bgrmProgressFill) bgrmProgressFill.style.width  = '0%';
+            if (bgrmProgressLabel) { bgrmProgressLabel.textContent = '✗ ' + msg; bgrmProgressLabel.style.color = '#ef4444'; }
             bgrmRunBtn.disabled = false;
             showStatus('BG Remove error: ' + msg);
         }
@@ -1117,13 +1257,15 @@ document.querySelectorAll('input[name="tool"]').forEach(r => {
             clearInterval(_pollTimer);
             refreshBgrmStatus();
         }
-        if (e.target.value !== 'bgrm') {
+        if (e.target.value !== 'bgrm' && bgrmProgress) {
             bgrmProgress.style.display    = 'none';
-            bgrmProgressFill.style.width  = '0%';
-            bgrmProgressLabel.textContent = '';
+            if (bgrmProgressFill) bgrmProgressFill.style.width  = '0%';
+            if (bgrmProgressLabel) bgrmProgressLabel.textContent = '';
         }
     });
 });
+
+} // end bgrm guard
 
 // ─── Export button + menu ─────────────────────────────────────────────────────
 const exportBtn         = document.getElementById('exportBtn');

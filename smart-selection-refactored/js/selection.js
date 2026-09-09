@@ -400,8 +400,68 @@ export function applyMaskOperation(newMask, mode) {
     const after     = state.globalSelectionMask.slice();
     const toolAfter = state.currentTool;
 
+    // Save non-empty result as "last selection" so Reselect can restore it
+    if (after.some(v => v > 0)) state.setLastSelectionMask(after);
+
     historyManager.push({ kind: 'selection', before, after, toolBefore, toolAfter });
 
     rebuildContoursFromGlobalMask();
     notifyMaskChange();
+}
+
+// ─── Expand selection (morphological dilation) ───────────────────────────────
+export function expandMask(px) {
+    const mask = state.globalSelectionMask;
+    const W = state.canvasWidth, H = state.canvasHeight;
+    if (!mask || !mask.some(v => v > 0)) return;
+    let cur = mask.slice();
+    for (let p = 0; p < px; p++) {
+        const tmp = new Uint8Array(cur.length);
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+            const i = y * W + x;
+            if (cur[i]) { tmp[i] = 1; continue; }
+            if ((y > 0   && cur[(y-1)*W+x]) || (y < H-1 && cur[(y+1)*W+x]) ||
+                (x > 0   && cur[y*W+x-1])   || (x < W-1 && cur[y*W+x+1])) tmp[i] = 1;
+        }
+        cur = tmp;
+    }
+    applyMaskOperation(cur, 'replace');
+}
+
+// ─── Contract selection (morphological erosion) ──────────────────────────────
+export function contractMask(px) {
+    const mask = state.globalSelectionMask;
+    const W = state.canvasWidth, H = state.canvasHeight;
+    if (!mask || !mask.some(v => v > 0)) return;
+    let cur = mask.slice();
+    for (let p = 0; p < px; p++) {
+        const tmp = new Uint8Array(cur.length);
+        for (let y = 1; y < H-1; y++) for (let x = 1; x < W-1; x++) {
+            const i = y * W + x;
+            if (cur[i] && cur[(y-1)*W+x] && cur[(y+1)*W+x] && cur[y*W+x-1] && cur[y*W+x+1]) tmp[i] = 1;
+        }
+        cur = tmp;
+    }
+    applyMaskOperation(cur, 'replace');
+}
+
+// ─── Reselect (restore last saved selection) ─────────────────────────────────
+export function reselectLast() {
+    const last = state.lastSelectionMask;
+    if (!last || !last.some(v => v > 0)) return false;
+    applyMaskOperation(last.slice(), 'replace');
+    return true;
+}
+
+// ─── Select all opaque pixels from active layer ───────────────────────────────
+export function selectLayerPixels() {
+    const W = state.canvasWidth, H = state.canvasHeight;
+    const src = getSelectionSourcePixels();
+    if (!src) return false;
+    const mask = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) {
+        if (src.data[i * 4 + 3] > 10) mask[i] = 1;
+    }
+    applyMaskOperation(mask, 'replace');
+    return true;
 }

@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inpaint Model Demo</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:      #0f1117;
+    --surface: #1a1d27;
+    --card:    #22263a;
+    --border:  #2e3350;
+    --accent:  #6c8ef5;
+    --accent2: #14b8a6;
+    --warn:    #f59e0b;
+    --text:    #e2e8f0;
+    --muted:   #7c87a6;
+    --good:    #22c55e;
+    --bad:     #ef4444;
+    --radius:  10px;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, sans-serif;
+    font-size: 14px;
+    min-height: 100vh;
+    padding: 24px;
+  }
+
+  h1 { font-size: 20px; font-weight: 700; margin-bottom: 4px; }
+  .subtitle { color: var(--muted); margin-bottom: 28px; }
+
+  /* ── Input section ── */
+  .input-section {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+    margin-bottom: 28px;
+    flex-wrap: wrap;
+  }
+
+  .upload-box {
+    background: var(--surface);
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    text-align: center;
+    cursor: pointer;
+    width: 220px;
+    min-height: 100px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: border-color .2s;
+    position: relative;
+  }
+  .upload-box:hover { border-color: var(--accent); }
+  .upload-box input[type=file] { position:absolute; inset:0; opacity:0; cursor:pointer; }
+  .upload-box .label { font-size: 12px; color: var(--muted); }
+  .upload-box .icon { font-size: 28px; }
+  .upload-box canvas { max-width: 180px; max-height: 120px; border-radius: 6px; }
+
+  /* brush controls */
+  .brush-controls {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 200px;
+  }
+  .brush-controls label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
+  .brush-controls input[type=range] { width: 100%; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row span { font-size: 12px; color: var(--muted); min-width: 32px; }
+
+  /* canvas area */
+  .canvas-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 12px;
+    flex: 1;
+    min-width: 300px;
+  }
+  .canvas-wrap .hint { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  #paintCanvas {
+    display: block;
+    border-radius: 6px;
+    cursor: crosshair;
+    max-width: 100%;
+    touch-action: none;
+  }
+  .canvas-actions { margin-top: 8px; display: flex; gap: 8px; }
+
+  /* buttons */
+  button {
+    padding: 8px 16px;
+    border-radius: 6px;
+    border: none;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    transition: opacity .15s, transform .1s;
+  }
+  button:hover { opacity: .85; }
+  button:active { transform: scale(.97); }
+  button:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-danger  { background: var(--bad);    color: #fff; }
+  .btn-neutral { background: var(--card);   color: var(--text); border: 1px solid var(--border); }
+
+  /* run all */
+  .run-bar {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 28px;
+    flex-wrap: wrap;
+  }
+  #runAllBtn { padding: 10px 28px; font-size: 14px; }
+  .status-bar { font-size: 13px; color: var(--muted); }
+
+  /* ── Model cards ── */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 20px;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .card-header {
+    padding: 14px 16px 10px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .card-icon { font-size: 22px; }
+  .card-title { font-size: 15px; font-weight: 700; margin-bottom: 2px; }
+  .card-subtitle { font-size: 11px; color: var(--muted); }
+
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 600;
+    margin-left: auto;
+    white-space: nowrap;
+  }
+  .badge-ok   { background: #14532d; color: var(--good); }
+  .badge-warn { background: #451a03; color: var(--warn); }
+  .badge-err  { background: #450a0a; color: var(--bad);  }
+
+  /* use cases */
+  .use-cases {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .use-case {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .use-case-icon { flex-shrink: 0; margin-top: 1px; }
+  .use-case-text { color: var(--muted); }
+  .use-case-text strong { color: var(--text); }
+
+  /* specs */
+  .specs {
+    padding: 10px 16px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .spec-item { font-size: 11px; }
+  .spec-key  { color: var(--muted); }
+  .spec-val  { color: var(--text); font-weight: 600; }
+
+  /* cv2 sub-selector */
+  .cv2-methods {
+    padding: 8px 16px;
+    display: flex;
+    gap: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+  .cv2-methods label {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    cursor: pointer;
+    color: var(--muted);
+  }
+  .cv2-methods input[type=radio]:checked + span { color: var(--text); }
+
+  /* result area */
+  .card-result {
+    padding: 12px 16px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .result-placeholder {
+    background: var(--surface);
+    border: 1px dashed var(--border);
+    border-radius: 6px;
+    min-height: 140px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .result-img {
+    width: 100%;
+    border-radius: 6px;
+    display: block;
+  }
+  .result-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11px;
+  }
+  .result-time { color: var(--accent2); font-weight: 600; }
+  .result-err  { color: var(--bad); font-size: 12px; }
+
+  /* spinner */
+  .spinner {
+    width: 28px; height: 28px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+    margin: auto;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* divider */
+  hr { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+
+  /* compare toggle */
+  .compare-row {
+    display: flex; gap: 8px; align-items: center; margin-top: 6px;
+  }
+  .compare-row label { font-size: 12px; color: var(--muted); cursor: pointer; }
+  .compare-wrap { position: relative; overflow: hidden; border-radius: 6px; }
+  .compare-wrap img { display: block; width: 100%; }
+  .compare-wrap .compare-label {
+    position: absolute; bottom: 6px;
+    background: rgba(0,0,0,.55);
+    color: #fff; font-size: 10px; font-weight: 600;
+    padding: 2px 7px; border-radius: 4px;
+    pointer-events: none;
+  }
+  .compare-label.left  { left: 6px; }
+  .compare-label.right { right: 6px; }
+</style>
+</head>
+<body>
+
+<h1>🧪 Inpaint Model Demo</h1>
+<p class="subtitle">Upload an image, paint a mask, run all models — compare quality & speed on your machine.</p>
+
+<!-- ── Input ── -->
+<div class="input-section">
+
+  <!-- Image upload -->
+  <div class="upload-box" id="imgUpload">
+    <div class="icon">🖼</div>
+    <div class="label">Click or drop image</div>
+    <input type="file" id="imageInput" accept="image/*">
+  </div>
+
+  <!-- Brush controls -->
+  <div class="brush-controls">
+    <div>
+      <label>Brush size</label>
+      <div class="row">
+        <input type="range" id="brushSize" min="4" max="80" value="24">
+        <span id="brushSizeVal">24</span>
+      </div>
+    </div>
+    <div>
+      <label>Brush opacity</label>
+      <div class="row">
+        <input type="range" id="brushOpacity" min="20" max="100" value="100">
+        <span id="brushOpacityVal">100</span>
+      </div>
+    </div>
+    <button class="btn-danger" id="clearMaskBtn" style="margin-top:4px">🗑 Clear mask</button>
+    <div style="font-size:11px; color:var(--muted); margin-top:4px;">
+      Paint red over what you want removed
+    </div>
+  </div>
+
+  <!-- Paint canvas -->
+  <div class="canvas-wrap">
+    <div class="hint">Paint mask on the image below ↓</div>
+    <canvas id="paintCanvas" width="480" height="320"></canvas>
+  </div>
+
+</div>
+
+<!-- ── Run ── -->
+<div class="run-bar">
+  <button class="btn-primary" id="runAllBtn" disabled>▶ Run All Models</button>
+  <button class="btn-neutral" id="checkStatusBtn">⟳ Check model availability</button>
+  <span class="status-bar" id="statusBar">Load an image to begin.</span>
+</div>
+
+<!-- ── Model cards ── -->
+<div class="cards" id="cardsContainer">
+
+  <!-- MI-GAN -->
+  <div class="card" id="card-migan">
+    <div class="card-header">
+      <div class="card-icon">⚡</div>
+      <div>
+        <div class="card-title">MI-GAN</div>
+        <div class="card-subtitle">ONNX · Local file · Fastest</div>
+      </div>
+      <span class="badge badge-warn" id="badge-migan">checking…</span>
+    </div>
+    <div class="use-cases">
+      <div class="use-case">
+        <span class="use-case-icon">✅</span>
+        <span class="use-case-text"><strong>Best for:</strong> fast removal of objects in textured/complex backgrounds. Trained on diverse scenes.</span>
+      </div>
+      <div class="use-case">
+        <span class="use-case-icon">✅</span>
+        <span class="use-case-text"><strong>Good at:</strong> mid-size masks, random objects, repeating textures, backgrounds.</span>
+      </div>
+      <div class="use-case">
+        <span class="use-case-icon">⚠️</span>
+        <span class="use-case-text"><strong>Struggles with:</strong> very large masks (>50% of image), thin wires/poles, structured patterns like grids.</span>
+      </div>
+      <div class="use-case">
+        <span class="use-case-icon">🔒</span>
+        <span class="use-case-text"><strong>Note:</strong> Fixed 512×512 input patches — results can show tiling on large images.</span>
+      </div>
+    </div>
+    <div class="specs">
+      <div class="spec-item"><span class="spec-key">Size </span><span class="spec-val">~50MB ONNX</span></div>
+      <div class="spec-item"><span class="spec-key">CPU speed </span><span class="spec-val">~1–3s</span></div>
+      <div class="spec-item"><span class="spec-key">Install </span><span class="spec-val">Already have it</span></div>
+    </div>
+    <div class="card-result">
+      <div class="result-placeholder" id="result-migan"><span>result appears here</span></div>
+    </div>
+  </div>
+
+  <!-- LaMa -->
+  <div class="card" id="card-lama">
+    <div class="card-header">
+      <div class="card-icon">🦙</div>
+      <div>
+        <div class="card-title">LaMa</div>
+        <div class="card-subtitle">PyTorch · CPU · Best overall quality</div>
+      </div>
+      <span class="badge badge-warn" id="badge-lama">checking…</span>
+    </div>
+    <div class="use-cases">
+      <div class="use-case">
+        <span class="use-case-icon">✅</span>
+        <span class="use-case-text"><strong>Best for:</strong> large mask removal — removes people, cars, signs. Fills with coherent background even at 40%+ mask.</span>
+      </div>
+      <div class="use-case">
+        <span class="use-case-icon">✅</span>
+        <span class="use-case-text"><strong>Great at:</strong> periodic/repeating textures (bricks, tiles, grass, sky). Uses Fourier convolutions to capture global structure.</span>
+      </div>
+      <div class="use-case">
+        <span class="use-case-icon">✅</span>
+        <span class="use-case-text"><strong>Scales well:</strong> handles 2K+ images without quality drop. Best choice for architectural/product renders.</span>
+      </div>
+      <div class="use-case">
+        <span class="use-case-icon">⚠️</span>
+        <span class="use-case-text"><strong>Slower:</strong> ~5–20s on CPU depending on image size. First run downloads ~200MB checkpoint.</span>
+      </div>
+    </div>
+    <div class="specs">
+      <div class="spec-item"><span class="spec-key">Size </span><span class="spec-val">~200MB PyTorch</span></div>
+      <div class="spec-item"><span class="spec-key">CPU speed </span><span class="spec-val">~5–20s</span></div>
+      <div class="spec-item"><span class="spec-key">Install </span><span class="spec-val">pip install simple-lama-inpainting</span></div>
+    </div>
+    <div class="card-result">
+      <div class="result-placeholder" id="result-lama"><span>result appears here</span></div>
+    </div>
+  </div>
+
+  <!-- cv2 Telea -->
+  <div class="card" id="card-cv2">
+    <div class="card-header">
+      <div class="card-icon">🔬</div>
+      <div>
+        <div class="card-title">OpenCV (cv2)</div>
+        <div class="card-subtitle">Classical algorithm · Instant · Zero download</div>
+      </div>
+      <span class="badge badge-warn" id="badge-cv2">checking…</span>
+    </div>
+    <div class="use-cases">
+      <div class="use-case">
+        <span class="use-case-icon">✅</span>
+        <span class="use-case-text"><strong>Best for:</strong> thin scratches, small dust spots, thin wires/poles, text/watermarks on simple backgrounds.</span>
+      </div>
+      <div class="use-case">
+        <span class="use-case-icon">✅</span>
+        <span class="use-case-text"><strong>Instant:</strong> millisecond speed — literally no wait. Good as a quick preview or for tiny repairs.</span>
+      </div>
+      <div class="use-case">
+        <span class="use-case-icon">⚠️</span>
+        <span class="use-case-text"><strong>Bad at:</strong> objects of any meaningful size — it just diffuses nearby pixels inward, no understanding of content.</span>
+      </div>
+      <div class="use-case">
+        <span class="use-case-icon">💡</span>
+        <span class="use-case-text"><strong>Telea vs NS:</strong> Telea = faster, better edges. NS (Navier-Stokes) = smoother blending, better for solid colors.</span>
+      </div>
+    </div>
+    <div class="specs">
+      <div class="spec-item"><span class="spec-key">Size </span><span class="spec-val">0 MB extra</span></div>
+      <div class="spec-item"><span class="spec-key">CPU speed </span><span class="spec-val">&lt;0.1s</span></div>
+      <div class="spec-item"><span class="spec-key">Install </span><span class="spec-val">pip install opencv-python</span></div>
+    </div>
+    <div class="cv2-methods">
+      <label><input type="radio" name="cv2method" value="telea" checked> <span>Telea (default)</span></label>
+      <label><input type="radio" name="cv2method" value="ns"> <span>Navier-Stokes</span></label>
+    </div>
+    <div class="card-result">
+      <div class="result-placeholder" id="result-cv2"><span>result appears here</span></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ── State ────────────────────────────────────────────────────────────────────
+const API = 'http://127.0.0.1:7791';
+let _imgFile   = null;
+let _imgBitmap = null;
+let _painting  = false;
+let _lastPos   = null;
+
+const canvas  = document.getElementById('paintCanvas');
+const ctx     = canvas.getContext('2d');
+const imgUpEl = document.getElementById('imgUpload');
+const imgInput= document.getElementById('imageInput');
+
+// ── Image upload ─────────────────────────────────────────────────────────────
+imgInput.addEventListener('change', e => {
+  const f = e.target.files[0];
+  if (!f) return;
+  loadImage(f);
+});
+
+// Drag-drop on page
+document.addEventListener('dragover', e => e.preventDefault());
+document.addEventListener('drop', e => {
+  e.preventDefault();
+  const f = e.dataTransfer.files[0];
+  if (f && f.type.startsWith('image/')) loadImage(f);
+});
+
+async function loadImage(file) {
+  _imgFile = file;
+  _imgBitmap = await createImageBitmap(file);
+  // Fit canvas to image (max 640px wide)
+  const maxW = 640;
+  const scale = Math.min(1, maxW / _imgBitmap.width);
+  canvas.width  = Math.round(_imgBitmap.width  * scale);
+  canvas.height = Math.round(_imgBitmap.height * scale);
+  // Sync mask canvas size immediately when image loads
+  _maskCanvas.width  = canvas.width;
+  _maskCanvas.height = canvas.height;
+  _maskCtx.clearRect(0, 0, _maskCanvas.width, _maskCanvas.height);
+  redrawCanvas();
+  setStatus('Image loaded. Paint red mask over areas to remove, then click Run All.');
+  document.getElementById('runAllBtn').disabled = false;
+
+  // Show thumbnail in upload box
+  const thumb = document.createElement('canvas');
+  thumb.width  = 180; thumb.height = 120;
+  const tc = thumb.getContext('2d');
+  const ts = Math.min(180/_imgBitmap.width, 120/_imgBitmap.height);
+  const tw = _imgBitmap.width*ts, th = _imgBitmap.height*ts;
+  tc.drawImage(_imgBitmap, (180-tw)/2, (120-th)/2, tw, th);
+  imgUpEl.innerHTML = '';
+  imgUpEl.appendChild(thumb);
+  const lbl = document.createElement('div');
+  lbl.className = 'label'; lbl.textContent = file.name;
+  imgUpEl.appendChild(lbl);
+  const newInput = document.createElement('input');
+  newInput.type = 'file'; newInput.accept = 'image/*'; newInput.id = 'imageInput';
+  newInput.addEventListener('change', ev => { if(ev.target.files[0]) loadImage(ev.target.files[0]); });
+  imgUpEl.appendChild(newInput);
+}
+
+// ── Canvas drawing ────────────────────────────────────────────────────────────
+function redrawCanvas() {
+  if (!_imgBitmap) return;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.drawImage(_imgBitmap, 0,0, canvas.width, canvas.height);
+}
+
+const _maskCanvas = document.createElement('canvas');
+const _maskCtx    = _maskCanvas.getContext('2d');
+
+function getPos(e) {
+  const r = canvas.getBoundingClientRect();
+  const cx = (e.clientX || e.touches?.[0]?.clientX || 0) - r.left;
+  const cy = (e.clientY || e.touches?.[0]?.clientY || 0) - r.top;
+  return { x: cx * (canvas.width / r.width), y: cy * (canvas.height / r.height) };
+}
+
+function drawStroke(from, to) {
+  const size    = parseInt(document.getElementById('brushSize').value);
+  const opacity = parseInt(document.getElementById('brushOpacity').value) / 100;
+
+  // Draw on mask canvas (white = remove)
+  _maskCtx.globalAlpha = opacity;
+  _maskCtx.strokeStyle = '#ffffff';
+  _maskCtx.lineWidth   = size;
+  _maskCtx.lineCap     = 'round';
+  _maskCtx.beginPath();
+  _maskCtx.moveTo(from.x, from.y);
+  _maskCtx.lineTo(to.x,   to.y);
+  _maskCtx.stroke();
+
+  // Show red overlay on display canvas
+  ctx.globalAlpha = Math.min(0.65, opacity);
+  ctx.strokeStyle = '#ff3040';
+  ctx.lineWidth   = size;
+  ctx.lineCap     = 'round';
+  ctx.beginPath();
+  ctx.moveTo(from.x, from.y);
+  ctx.lineTo(to.x,   to.y);
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+
+canvas.addEventListener('mousedown',  e => { _painting=true; _lastPos=getPos(e); });
+canvas.addEventListener('mousemove',  e => { if(!_painting) return; const p=getPos(e); drawStroke(_lastPos,p); _lastPos=p; });
+canvas.addEventListener('mouseup',    () => _painting=false);
+canvas.addEventListener('mouseleave', () => _painting=false);
+canvas.addEventListener('touchstart', e => { e.preventDefault(); _painting=true; _lastPos=getPos(e); }, {passive:false});
+canvas.addEventListener('touchmove',  e => { e.preventDefault(); if(!_painting) return; const p=getPos(e); drawStroke(_lastPos,p); _lastPos=p; }, {passive:false});
+canvas.addEventListener('touchend',   () => _painting=false);
+
+document.getElementById('clearMaskBtn').addEventListener('click', () => {
+  _maskCtx.clearRect(0,0,_maskCanvas.width,_maskCanvas.height);
+  redrawCanvas();
+});
+
+// ── Brush size/opacity labels ─────────────────────────────────────────────────
+document.getElementById('brushSize').addEventListener('input', e => {
+  document.getElementById('brushSizeVal').textContent = e.target.value;
+});
+document.getElementById('brushOpacity').addEventListener('input', e => {
+  document.getElementById('brushOpacityVal').textContent = e.target.value;
+});
+
+// ── Build form data ───────────────────────────────────────────────────────────
+async function buildFormData(extraFields = {}) {
+  // Original image at full resolution
+  const imgBlob = _imgFile;
+
+  // Mask at display canvas size (server resizes to match image)
+  const maskBlob = await new Promise(r => _maskCanvas.toBlob(r, 'image/png'));
+
+  const fd = new FormData();
+  fd.append('image', imgBlob, 'image.png');
+  fd.append('mask',  maskBlob, 'mask.png');
+  for (const [k,v] of Object.entries(extraFields)) fd.append(k,v);
+  return fd;
+}
+
+// ── Run model ─────────────────────────────────────────────────────────────────
+async function runModel(endpoint, resultId, extraFields={}) {
+  const placeholder = document.getElementById(resultId);
+  placeholder.innerHTML = '<div class="spinner"></div>';
+
+  try {
+    const fd   = await buildFormData(extraFields);
+    const t0   = performance.now();
+    const resp = await fetch(API + endpoint, { method: 'POST', body: fd });
+    const elapsed = ((performance.now()-t0)/1000).toFixed(2);
+
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({error: 'HTTP '+resp.status}));
+      placeholder.innerHTML = `<div class="result-err">✕ ${err.error}</div>`;
+      return;
+    }
+
+    const blob = await resp.blob();
+    const url  = URL.createObjectURL(blob);
+    const serverTime = resp.headers.get('X-Elapsed') || elapsed;
+
+    placeholder.innerHTML = `
+      <div class="compare-wrap">
+        <img class="result-img" src="${url}" alt="result">
+      </div>
+      <div class="result-meta">
+        <span class="result-time">⏱ ${serverTime}s (server)</span>
+        <a href="${url}" download="result_${resultId}.png" style="font-size:11px;color:var(--accent)">⬇ save</a>
+      </div>
+      <div class="compare-row">
+        <input type="checkbox" id="cmp-${resultId}">
+        <label for="cmp-${resultId}">Compare with original</label>
+      </div>`;
+
+    document.getElementById(`cmp-${resultId}`)?.addEventListener('change', e => {
+      toggleCompare(resultId, url, e.target.checked);
+    });
+
+  } catch(err) {
+    placeholder.innerHTML = `<div class="result-err">✕ ${err.message}</div>`;
+  }
+}
+
+// ── Compare overlay ───────────────────────────────────────────────────────────
+function toggleCompare(resultId, resultUrl, on) {
+  const wrap = document.querySelector(`#result-${resultId} .compare-wrap`);
+  if (!on) {
+    wrap.querySelector('img').src = resultUrl;
+    wrap.querySelectorAll('.compare-label').forEach(l=>l.remove());
+    return;
+  }
+  // Build side-by-side using CSS clip (simple left/right split)
+  const origUrl = URL.createObjectURL(_imgFile);
+  wrap.style.position = 'relative';
+
+  // Create before/after using two images and a divider line
+  wrap.innerHTML = `
+    <img src="${origUrl}" style="width:100%;display:block;border-radius:6px;">
+    <div style="position:absolute;inset:0;overflow:hidden;clip-path:inset(0 50% 0 0);">
+      <img src="${resultUrl}" style="width:100%;display:block;border-radius:6px;">
+    </div>
+    <div style="position:absolute;top:0;bottom:0;left:50%;width:2px;background:var(--accent);transform:translateX(-50%);"></div>
+    <span class="compare-label left">Before</span>
+    <span class="compare-label right">After</span>
+  `;
+}
+
+// ── Run All ───────────────────────────────────────────────────────────────────
+document.getElementById('runAllBtn').addEventListener('click', async () => {
+  if (!_imgFile) { setStatus('Load an image first.'); return; }
+
+  // Check mask has any painted pixels (check alpha channel of mask canvas)
+  const mData = _maskCtx.getImageData(0, 0, _maskCanvas.width, _maskCanvas.height).data;
+  let hasMask = false;
+  for (let i = 3; i < mData.length; i += 4) { if (mData[i] > 10) { hasMask = true; break; } }
+  if (!hasMask) { setStatus('⚠ Paint a mask first — brush red over what to remove.'); return; }
+
+  setStatus('Running all models…');
+  document.getElementById('runAllBtn').disabled = true;
+
+  const cv2Method = document.querySelector('input[name="cv2method"]:checked')?.value || 'telea';
+
+  await Promise.all([
+    runModel('/demo/inpaint/migan',  'result-migan'),
+    runModel('/demo/inpaint/lama',   'result-lama'),
+    runModel('/demo/inpaint/cv2',    'result-cv2', { method: cv2Method }),
+  ]);
+
+  setStatus('All done. Compare results above.');
+  document.getElementById('runAllBtn').disabled = false;
+});
+
+// ── Check availability ────────────────────────────────────────────────────────
+async function checkStatus() {
+  setStatus('Checking model availability…');
+  try {
+    const r = await fetch(API + '/demo/models/status');
+    const s = await r.json();
+
+    const map = { migan: 'badge-migan', lama: 'badge-lama', cv2: 'badge-cv2' };
+    for (const [model, badgeId] of Object.entries(map)) {
+      const el = document.getElementById(badgeId);
+      if (!el) continue;
+      const info = s[model];
+      if (!info) continue;
+      el.textContent = info.available ? '✓ Ready' : '✗ Not available';
+      el.className   = 'badge ' + (info.available ? 'badge-ok' : 'badge-err');
+      el.title       = info.note || '';
+    }
+    setStatus('Status checked. Hover badges for details.');
+  } catch(e) {
+    setStatus('⚠ Cannot reach server — make sure server_demo.py is running on port 7791.');
+  }
+}
+
+document.getElementById('checkStatusBtn').addEventListener('click', checkStatus);
+
+// Auto-check on load
+window.addEventListener('load', () => { setTimeout(checkStatus, 400); });
+
+function setStatus(msg) {
+  document.getElementById('statusBar').textContent = msg;
+}
+</script>
+</body>
+</html>

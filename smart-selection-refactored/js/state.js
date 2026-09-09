@@ -47,10 +47,12 @@ export function setCanvasDimensions(w, h) {
 export let globalSelectionMask = null;
 export let activeContours      = [];
 export let boundaryPixels      = [];
+export let lastSelectionMask   = null;   // saved on every non-empty selection → enables Reselect
 
 export function setGlobalSelectionMask(mask) { globalSelectionMask = mask; }
 export function setActiveContours(c)         { activeContours = c; }
 export function setBoundaryPixels(b)         { boundaryPixels = b; }
+export function setLastSelectionMask(mask)   { lastSelectionMask = mask ? mask.slice() : null; }
 
 // ─── Zoom / Pan (view transform) ──────────────────────────────────────────────
 export let zoom    = 1.0;
