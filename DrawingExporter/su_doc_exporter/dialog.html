@@ -54,7 +54,7 @@
              dark:bg-slate-950 dark:text-slate-200
              light:bg-slate-100 light:text-slate-800">
 
-<!-- Ã¢â€â‚¬Ã¢â€â‚¬ Header Ã¢â€â‚¬Ã¢â€â‚¬ -->
+<!-- comment -->
 <header class="h-12 border-b flex items-center justify-between px-4 shrink-0 z-20
                dark:bg-slate-900/90 dark:border-slate-800 backdrop-blur-md
                light:bg-white light:border-slate-200 light:shadow-sm">
@@ -90,7 +90,7 @@
   </div>
 </header>
 
-<!-- Ã¢â€â‚¬Ã¢â€â‚¬ Main Ã¢â€â‚¬Ã¢â€â‚¬ -->
+<!-- comment -->
 <div class="flex flex-1 overflow-hidden">
 
   <!-- Left Panel: Scenes + Title Block tabs -->
@@ -256,7 +256,7 @@
       <i class="fa-solid fa-angles-right text-xs"></i>
     </button>
 
-    <!-- Settings bar Ã¢â‚¬â€ sheet setup + zoom only (project/TB fields are in the left panel) -->
+    <!-- comment -->
     <div id="settings-bar" class="border-b px-3 py-2 flex items-center gap-2 flex-wrap shrink-0 z-10
                                    dark:bg-slate-900/90 dark:border-slate-800/80
                                    light:bg-white light:border-slate-200 light:shadow-sm">
@@ -310,7 +310,7 @@
       </div>
     </div>
 
-    <!-- Preview viewport Ã¢â‚¬â€ pan with middle-click/drag, zoom with buttons -->
+    <!-- comment -->
     <div id="preview-area" class="flex-1 overflow-hidden p-0 flex flex-col items-center gap-8 relative select-none cursor-grab active:cursor-grabbing"
          id-data-theme="preview">
       <!-- Inner panning surface -->
@@ -374,7 +374,7 @@
 </div>
 
 <style>
-  /* field-input Ã¢â‚¬â€ plain CSS, no @apply (Tailwind CDN doesn't support @apply in <style>) */
+  /* comment */
   .field-input {
     border-radius:4px; padding:4px 10px; font-size:12px;
     outline:none; transition:border-color .15s; width:100%;
@@ -411,7 +411,7 @@
 </style>
 
 <script>
-// Ã¢â€â‚¬Ã¢â€â‚¬ DATA INJECTION Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// comment
 // Ruby replaces the string tokens below with real JSON before serving via set_html().
 // When opened directly in a browser, the sentinel strings remain and demo data is used.
 
@@ -446,7 +446,7 @@ const SCENES = (Array.isArray(INJECTED_SCENES) && INJECTED_SCENES.length) ? INJE
 const STYLES = (Array.isArray(INJECTED_STYLES) && INJECTED_STYLES.length) ? INJECTED_STYLES : DEMO_STYLES;
 const THUMBS = (INJECTED_THUMBS && typeof INJECTED_THUMBS === 'object')    ? INJECTED_THUMBS : DEMO_THUMBS;
 
-// Ã¢â€â‚¬Ã¢â€â‚¬ SVG DEMO GENERATORS (used when no real thumbnail) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// comment
 const DRAWING_GENERATORS = {
   Plan: c => `<svg viewBox="0 0 600 400" class="w-full h-full"><g stroke="${c}" stroke-width="1.5" fill="none"><rect x="40" y="40" width="520" height="320" stroke-width="3"/><rect x="50" y="50" width="240" height="150"/><rect x="310" y="50" width="240" height="150"/><rect x="50" y="220" width="500" height="130"/><line x1="120" y1="40" x2="200" y2="40" stroke-width="5"/><line x1="380" y1="40" x2="460" y2="40" stroke-width="5"/><g stroke-dasharray="4 4" opacity="0.5"><line x1="20" y1="125" x2="580" y2="125"/><line x1="20" y1="285" x2="580" y2="285"/><line x1="170" y1="20" x2="170" y2="380"/><line x1="430" y1="20" x2="430" y2="380"/></g><rect x="70" y="70" width="80" height="40" rx="3" stroke-width="1"/><circle cx="430" cy="110" r="30" stroke-width="1"/></g></svg>`,
   Elevation: c => `<svg viewBox="0 0 600 400" class="w-full h-full"><g stroke="${c}" stroke-width="1.5" fill="none"><line x1="20" y1="340" x2="580" y2="340" stroke-width="3"/><path d="M 60,340 L 60,160 L 300,80 L 540,160 L 540,340 Z" stroke-width="2.5"/><rect x="100" y="200" width="70" height="90"/><rect x="220" y="200" width="70" height="90"/><rect x="340" y="200" width="70" height="90"/><rect x="440" y="200" width="60" height="140"/><g opacity="0.4"><line x1="60" y1="220" x2="540" y2="220"/><line x1="60" y1="260" x2="540" y2="260"/><line x1="60" y1="300" x2="540" y2="300"/></g></g></svg>`,
@@ -455,7 +455,7 @@ const DRAWING_GENERATORS = {
   Site:      c => `<svg viewBox="0 0 600 400" class="w-full h-full"><g stroke="${c}" stroke-width="1.5" fill="none"><rect x="40" y="40" width="520" height="320" stroke-width="2.5" stroke-dasharray="8 4"/><rect x="120" y="100" width="220" height="170" stroke-width="2"/><g opacity="0.4"><line x1="40" y1="200" x2="560" y2="200"/><line x1="300" y1="40" x2="300" y2="360"/></g><circle cx="450" cy="280" r="50" stroke-dasharray="4 3"/><path d="M 40,360 L 80,320 L 120,340 L 160,300 L 560,300" stroke-width="1"/></g></svg>`,
 };
 
-// Ã¢â€â‚¬Ã¢â€â‚¬ STATE Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// comment
 const state = {
   selected: new Set(SCENES.filter(s => s.selected).map(s => s.name)),
   aspect: { A4:297/210, A3:420/297, A2:594/420, A1:841/594 },
@@ -463,7 +463,7 @@ const state = {
   currentSheet: 0
 };
 
-// Ã¢â€â‚¬Ã¢â€â‚¬ THEME Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// comment
 const root = document.getElementById('root');
 const themeCheck = document.getElementById('theme-check');
 const toggleIcon = document.getElementById('toggle-icon');
@@ -483,11 +483,11 @@ const startLight = saved === 'light';
 themeCheck.checked = startLight;
 applyTheme(startLight);
 
-// Ã¢â€â‚¬Ã¢â€â‚¬ CLOCK Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// comment
 function tick() { document.getElementById('current-time').textContent = new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}); }
 setInterval(tick,1000); tick();
 
-// Ã¢â€â‚¬Ã¢â€â‚¬ STYLE DROPDOWN Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// comment
 const selStyle = document.getElementById('sel-style');
 // Real SketchUp styles
 STYLES.forEach(s => {
@@ -501,7 +501,7 @@ STYLES.forEach(s => {
 });
 if (selStyle.options.length === 0) selStyle.add(new Option('(current style)', ''));
 
-// Ã¢â€â‚¬Ã¢â€â‚¬ SCENE LIST Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// comment
 function renderSceneList(filter = '') {
   const container = document.getElementById('scene-list');
   container.innerHTML = '';
@@ -550,7 +550,7 @@ function renderSceneList(filter = '') {
   });
 }
 
-// Ã¢â€â‚¬Ã¢â€â‚¬ SHEET PREVIEW Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// comment
 function drIncrement(base, i) {
   const m = base.match(/^(.*?)(\d+)$/);
   if (m) return m[1] + String(+m[2]+i).padStart(m[2].length,'0');
@@ -597,7 +597,7 @@ function renderSheets() {
   const style  = document.getElementById('sel-style').value;
   const today  = new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
 
-  // Sheet dimensions Ã¢â‚¬â€ always base on mm, then scale to preview px
+  // comment
   const MM = { A4:[297,210], A3:[420,297], A2:[594,420], A1:[841,594] };
   const [longMM, shortMM] = MM[sheet] || MM.A3;
   const [wMM, hMM] = orient === 'landscape' ? [longMM, shortMM] : [shortMM, longMM];
@@ -608,7 +608,7 @@ function renderSheets() {
   const H = Math.round(W * hMM / wMM);
 
   // Layout constants
-  const TB_RIGHT_PCT = 18;   // narrower title block Ã¢â‚¬â€ more professional
+  const TB_RIGHT_PCT = 18;   // comment
   const MARGIN_PX    = 14;
 
   const tbRightW = Math.round(W * TB_RIGHT_PCT / 100);
@@ -647,13 +647,13 @@ function renderSheets() {
     card.className = 'sheet-paper rounded-sm relative overflow-hidden';
     card.style.cssText = `width:${W}px;height:${H}px;background:${bg};flex-shrink:0;font-family:'Helvetica Neue',Arial,sans-serif;`;
 
-    // All zones sit inside the margin frame Ã¢â‚¬â€ title block never overflows it
+    // comment
     card.innerHTML = `
-      <!-- Outer sheet margin frame Ã¢â‚¬â€ darker for visibility -->
+      <!-- comment -->
       <div style="position:absolute;top:${MARGIN_PX}px;left:${MARGIN_PX}px;right:${MARGIN_PX}px;bottom:${MARGIN_PX}px;
                   border:1.5px solid ${stroke === '#0f172a' ? '#0f172a' : stroke};pointer-events:none;z-index:2;"></div>
 
-      <!-- Viewport Ã¢â‚¬â€ fills the area left of title block, inside margin -->
+      <!-- comment -->
       <div style="position:absolute;
                   top:${MARGIN_PX + 1}px;
                   left:${MARGIN_PX + 1}px;
@@ -668,7 +668,7 @@ function renderSheets() {
         </div>
       </div>
 
-      <!-- RIGHT vertical title block Ã¢â‚¬â€ contained fully inside margin frame -->
+      <!-- comment -->
       <div style="position:absolute;
                   top:${MARGIN_PX + 1}px;
                   right:${MARGIN_PX + 1}px;
@@ -750,7 +750,7 @@ function renderSheets() {
           <div style="font-size:7px;color:${tx};margin-top:1px;word-break:break-word;">${contractor}</div>
         </div>
 
-        <!-- SHEET NUMBER Ã¢â‚¬â€ prominent at bottom -->
+        <!-- comment -->
         <div style="padding:6px 8px;background:${cellBg};flex-shrink:0;">
           <div style="font-size:7px;color:${txMid};text-transform:uppercase;letter-spacing:.08em;margin-bottom:3px;font-weight:600;">Sheet No.</div>
           <div style="font-size:7px;font-weight:900;color:${drColor};line-height:1;">${dr}</div>
@@ -773,13 +773,13 @@ function renderSheets() {
   });
 }
 
-// Ã¢â€â‚¬Ã¢â€â‚¬ PAN + ZOOM (pan-surface based) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// comment
 const panSurface  = document.getElementById('pan-surface');
 const previewArea = document.getElementById('preview-area');
 
 const pan = { x:0, y:0, zoom:1, dragging:false, lastX:0, lastY:0 };
 
-// pan-surface always uses transform-origin:0 0 Ã¢â‚¬â€ we handle offset math ourselves
+// comment
 panSurface.style.transformOrigin = '0 0';
 
 function applyTransform() {
@@ -800,7 +800,7 @@ function zoomAt(newZoom, cx, cy) {
   applyTransform();
 }
 
-// Zoom buttons Ã¢â‚¬â€ zoom toward viewport center
+// comment
 function zoomCenter(delta) {
   const rect = previewArea.getBoundingClientRect();
   zoomAt(pan.zoom + delta, rect.left + rect.width/2, rect.top + rect.height/2);
@@ -812,7 +812,7 @@ document.getElementById('btn-zoom-reset').addEventListener('click', () => {
   pan.x = 0; pan.y = 0; pan.zoom = 1; applyTransform();
 });
 
-// Ã¢â€â‚¬Ã¢â€â‚¬ DISPLAY MODE + SHEET NAVIGATION Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// comment
 function setDisplayMode(mode) {
   state.displayMode = mode;
   const seriesBtn = document.getElementById('btn-mode-series');
@@ -842,7 +842,7 @@ document.getElementById('btn-next').addEventListener('click', () => {
   }
 });
 
-// Mouse wheel Ã¢â‚¬â€ zoom toward cursor, no scroll conflict
+// comment
 previewArea.addEventListener('wheel', e => {
   e.preventDefault();
   e.stopPropagation();
@@ -850,10 +850,10 @@ previewArea.addEventListener('wheel', e => {
   zoomAt(pan.zoom + delta, e.clientX, e.clientY);
 }, { passive: false });
 
-// Drag pan Ã¢â‚¬â€ prevent default on mousedown to stop browser image/text selection
+// comment
 previewArea.addEventListener('mousedown', e => {
   if (e.button !== 0) return;
-  e.preventDefault();  // Ã¢â€ Â stops browser drag-select hijack
+  e.preventDefault();  // comment
   pan.dragging = true;
   pan.lastX    = e.clientX;
   pan.lastY    = e.clientY;
@@ -875,7 +875,7 @@ window.addEventListener('mouseup', e => {
   previewArea.style.cursor = 'grab';
 });
 
-// Ã¢â€â‚¬Ã¢â€â‚¬ COLLAPSIBLE PANEL Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// comment
 const aside       = document.getElementById('aside-scenes');
 const panelScenes = document.getElementById('panel-scenes-content');
 const panelTB     = document.getElementById('panel-tb-content');
@@ -924,7 +924,7 @@ function setPanelOpen(open) {
 btnCollapse.addEventListener('click', () => setPanelOpen(false));
 btnExpand  .addEventListener('click', () => setPanelOpen(true));
 
-// Ã¢â€â‚¬Ã¢â€â‚¬ TOAST Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// comment
 function showToast(title, msg, err=false) {
   const t = document.getElementById('toast');
   document.getElementById('toast-title').textContent = title;
@@ -938,7 +938,7 @@ function showToast(title, msg, err=false) {
   setTimeout(() => t.classList.add('opacity-0','translate-y-10','pointer-events-none'), 3500);
 }
 
-// Ã¢â€â‚¬Ã¢â€â‚¬ EVENTS Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// comment
 document.getElementById('scene-search').addEventListener('input', e => renderSceneList(e.target.value));
 document.getElementById('btn-select-all').addEventListener('click', () => { SCENES.forEach(s => state.selected.add(s.name)); renderSceneList(); renderSheets(); });
 document.getElementById('btn-clear-all') .addEventListener('click', () => { state.selected.clear(); renderSceneList(); renderSheets(); });
@@ -977,7 +977,7 @@ document.getElementById('btn-export').addEventListener('click', () => {
   }
 });
 
-// Ã¢â€â‚¬Ã¢â€â‚¬ INIT Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// comment
 renderSceneList();
 renderSheets();
 </script>
