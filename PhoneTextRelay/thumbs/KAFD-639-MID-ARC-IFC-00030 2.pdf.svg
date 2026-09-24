@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <rect width="120" height="120" rx="8" fill="#e53e3e"/>
+  <text x="60" y="68" text-anchor="middle" dominant-baseline="middle"
+    font-family="ui-monospace,monospace" font-size="28" font-weight="700" fill="#fff">PDF</text>
+</svg>

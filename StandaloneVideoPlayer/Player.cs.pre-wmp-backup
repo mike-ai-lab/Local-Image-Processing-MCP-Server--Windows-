@@ -1,0 +1,273 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Runtime.Serialization.Json;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using System.Windows.Data;
+using Microsoft.Win32;
+
+public class VideoItem
+{
+    public string Path { get; set; }
+    public double Position { get; set; }
+    public string DisplayName { get { return System.IO.Path.GetFileNameWithoutExtension(Path); } }
+    public string Extension { get { return System.IO.Path.GetExtension(Path).TrimStart('.').ToUpperInvariant(); } }
+}
+
+public class PlayerWindow : Window
+{
+    private readonly MediaElement video = new MediaElement();
+    private readonly ListBox library = new ListBox();
+    private readonly TextBlock title = new TextBlock();
+    private readonly TextBlock elapsed = new TextBlock();
+    private readonly TextBlock duration = new TextBlock();
+    private readonly Slider progress = new Slider();
+    private readonly Slider volume = new Slider();
+    private readonly TextBlock audioIcon = new TextBlock();
+    private readonly TextBlock audioTitle = new TextBlock();
+    private readonly TextBlock audioSub = new TextBlock();
+    private readonly Border libraryPanel = new Border();
+    private readonly Border propertiesPanel = new Border();
+    private readonly TextBox searchBox = new TextBox();
+    private readonly Button listViewBtn = new Button();
+    private readonly Button tileViewBtn = new Button();
+    private readonly TextBlock repeatText = new TextBlock();
+    private readonly Button muteBtn = new Button();
+    private readonly System.Windows.Shapes.Path muteIcon = new System.Windows.Shapes.Path();
+    private readonly System.Windows.Shapes.Path playIcon = new System.Windows.Shapes.Path();
+    private readonly Grid root = new Grid();
+    private readonly Grid libraryGrid = new Grid();
+    private readonly Grid propertiesGrid = new Grid();
+    private readonly Grid overlayControls = new Grid();
+
+    private List<VideoItem> items = new List<VideoItem>();
+    private readonly string db;
+    private ICollectionView libraryView;
+    private bool playing;
+    private bool muted;
+    private double savedVolume = 1.0;
+    private bool dragging;
+    private bool libraryTiles;
+    private bool libraryExpanded;
+    private bool propertiesOpen;
+    private int repeatMode;
+    private Point dragStart;
+    private readonly DispatcherTimer timer = new DispatcherTimer();
+
+    public PlayerWindow()
+    {
+        Title = "Modern Media Player";
+        Width = 1120;
+        Height = 680;
+        MinWidth = 780;
+        MinHeight = 500;
+        Background = Brushes.Black;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        UseLayoutRounding = true;
+        SnapsToDevicePixels = true;
+        db = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StandaloneVideoPlayer.json");
+        LoadDB();
+
+        BuildUI();
+        SetupEvents();
+        RefreshLibrary();
+        if (items.Count > 0) library.SelectedIndex = 0;
+        timer.Interval = TimeSpan.FromMilliseconds(200);
+        timer.Tick += (s, e) => UpdateUI();
+        timer.Start();
+        Closing += (s, e) => SaveDB();
+    }
+
+    private void BuildUI()
+    {
+        Content = root;
+        root.Background = Brushes.Black;
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(48) });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(92) });
+
+        Border top = new Border { Background = new SolidColorBrush(Color.FromRgb(20,20,20)), BorderBrush = new SolidColorBrush(Color.FromRgb(45,45,45)), BorderThickness = new Thickness(0,0,0,1) };
+        Grid.SetRow(top, 0); root.Children.Add(top);
+        DockPanel td = new DockPanel { Margin = new Thickness(12,6,12,6) }; top.Child = td;
+        Button open = MakeTextButton("Open", 66); open.Click += (s,e) => OpenFiles(); DockPanel.SetDock(open, Dock.Left); td.Children.Add(open);
+        Button lib = MakeTextButton("Library", 76); lib.Click += (s,e) => ToggleLibrary(); DockPanel.SetDock(lib, Dock.Left); td.Children.Add(lib);
+        title.Text = "No media loaded"; title.Foreground = Brushes.White; title.FontSize = 13; title.VerticalAlignment = VerticalAlignment.Center; title.Margin = new Thickness(12,0,0,0); td.Children.Add(title);
+
+        Grid body = new Grid(); Grid.SetRow(body,1); root.Children.Add(body);
+        video.Stretch = Stretch.Uniform;
+        video.LoadedBehavior = MediaState.Manual;
+        video.UnloadedBehavior = MediaState.Manual;
+        video.Volume = 1.0;
+        video.IsMuted = false;
+        RenderOptions.SetBitmapScalingMode(video, BitmapScalingMode.HighQuality);
+        body.Children.Add(video);
+
+        audioIcon.Text = "\u266B"; audioIcon.FontSize = 58; audioIcon.Foreground = Brushes.White; audioIcon.HorizontalAlignment = HorizontalAlignment.Center; audioIcon.VerticalAlignment = VerticalAlignment.Center; audioIcon.Margin = new Thickness(0,0,0,70); audioIcon.Visibility = Visibility.Collapsed; body.Children.Add(audioIcon);
+        audioTitle.Foreground = Brushes.White; audioTitle.FontSize = 18; audioTitle.HorizontalAlignment = HorizontalAlignment.Center; audioTitle.VerticalAlignment = VerticalAlignment.Center; audioTitle.Margin = new Thickness(0,80,0,0); audioTitle.Visibility = Visibility.Collapsed; body.Children.Add(audioTitle);
+        audioSub.Foreground = Brushes.Gray; audioSub.FontSize = 11; audioSub.HorizontalAlignment = HorizontalAlignment.Center; audioSub.VerticalAlignment = VerticalAlignment.Center; audioSub.Margin = new Thickness(0,130,0,0); audioSub.Visibility = Visibility.Collapsed; body.Children.Add(audioSub);
+
+        Border libBg = new Border { Width = 340, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Stretch, Background = new SolidColorBrush(Color.FromArgb(245,22,22,22)), BorderBrush = new SolidColorBrush(Color.FromRgb(55,55,55)), BorderThickness = new Thickness(0,0,1,0), Visibility = Visibility.Visible };
+        libraryPanel.Child = libBg; libraryPanel.Width = 340; libraryPanel.HorizontalAlignment = HorizontalAlignment.Left; libraryPanel.Visibility = Visibility.Visible; body.Children.Add(libraryPanel);
+        BuildLibrary(libBg);
+
+        Border props = new Border { Width = 350, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Stretch, Background = new SolidColorBrush(Color.FromArgb(248,24,24,24)), BorderBrush = new SolidColorBrush(Color.FromRgb(65,65,65)), BorderThickness = new Thickness(1,0,0,0), Visibility = Visibility.Collapsed };
+        propertiesPanel.Child = props; propertiesPanel.Width = 350; propertiesPanel.HorizontalAlignment = HorizontalAlignment.Right; propertiesPanel.Visibility = Visibility.Collapsed; body.Children.Add(propertiesPanel);
+        BuildProperties(props);
+
+        BuildControls();
+    }
+
+    private void BuildLibrary(Border host)
+    {
+        libraryGrid.Margin = new Thickness(12);
+        libraryGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(38) });
+        libraryGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(34) });
+        libraryGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        libraryGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(38) });
+        host.Child = libraryGrid;
+
+        DockPanel head = new DockPanel(); Grid.SetRow(head,0); libraryGrid.Children.Add(head);
+        TextBlock h = new TextBlock { Text = "LIBRARY", Foreground = Brushes.White, FontSize = 12, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(h,Dock.Left); head.Children.Add(h);
+        Button close = MakeSmallButton("X", 28); close.Click += (s,e)=>ToggleLibrary(); DockPanel.SetDock(close,Dock.Right); head.Children.Add(close);
+        Button expand = MakeSmallButton("Expand", 62); expand.Click += (s,e)=>ToggleLibrarySize(); DockPanel.SetDock(expand,Dock.Right); head.Children.Add(expand);
+
+        searchBox.Text = "Search library..."; searchBox.Foreground = Brushes.Gray; searchBox.Background = new SolidColorBrush(Color.FromRgb(34,34,34)); searchBox.BorderBrush = new SolidColorBrush(Color.FromRgb(60,60,60)); searchBox.BorderThickness = new Thickness(1); searchBox.Padding = new Thickness(8,5,8,5); Grid.SetRow(searchBox,1); libraryGrid.Children.Add(searchBox);
+
+        library.Background = Brushes.Transparent; library.Foreground = Brushes.White; library.BorderThickness = new Thickness(0); library.AllowDrop = true; library.Margin = new Thickness(0,6,0,0); Grid.SetRow(library,2); libraryGrid.Children.Add(library);
+        library.MouseDoubleClick += (s,e)=>{ VideoItem x=library.SelectedItem as VideoItem; if(x!=null) LoadItem(x); };
+        library.PreviewMouseLeftButtonDown += (s,e)=>dragStart=e.GetPosition(library);
+        library.PreviewMouseMove += LibraryDragMove;
+        library.Drop += LibraryDrop;
+
+        StackPanel foot = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetRow(foot,3); libraryGrid.Children.Add(foot);
+        listViewBtn.Content="List"; tileViewBtn.Content="Tiles";
+        StyleViewButton(listViewBtn); StyleViewButton(tileViewBtn);
+        listViewBtn.Click += (s,e)=>SetLibraryView(false); tileViewBtn.Click += (s,e)=>SetLibraryView(true);
+        foot.Children.Add(listViewBtn); foot.Children.Add(tileViewBtn);
+        Button remove = MakeSmallButton("Remove", 70); remove.Click += (s,e)=>RemoveSelected(); foot.Children.Add(remove);
+    }
+
+    private void BuildProperties(Border host)
+    {
+        Grid g = propertiesGrid; g.Margin = new Thickness(20); g.RowDefinitions.Add(new RowDefinition{Height=new GridLength(42)}); g.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)}); host.Child=g;
+        DockPanel hd=new DockPanel(); Grid.SetRow(hd,0); g.Children.Add(hd);
+        TextBlock t=new TextBlock{Text="PROPERTIES",Foreground=Brushes.White,FontSize=13,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center}; hd.Children.Add(t);
+        Button x=MakeSmallButton("X",28); x.Click+=(s,e)=>CloseProperties(); DockPanel.SetDock(x,Dock.Right); hd.Children.Add(x);
+        ScrollViewer sv=new ScrollViewer{VerticalScrollBarVisibility=ScrollBarVisibility.Auto}; Grid.SetRow(sv,1); g.Children.Add(sv);
+        TextBlock info=new TextBlock{Foreground=Brushes.LightGray,FontSize=12,TextWrapping=TextWrapping.Wrap,LineHeight=24}; info.Name="PropertyInfo"; sv.Content=info;
+    }
+
+    private void BuildControls()
+    {
+        Border bar = new Border { Background = new SolidColorBrush(Color.FromRgb(18,18,18)), BorderBrush = new SolidColorBrush(Color.FromRgb(45,45,45)), BorderThickness = new Thickness(0,1,0,0) }; Grid.SetRow(bar,2); root.Children.Add(bar);
+        Grid g = new Grid { Margin = new Thickness(14,7,14,7) }; bar.Child=g; g.RowDefinitions.Add(new RowDefinition{Height=new GridLength(25)}); g.RowDefinitions.Add(new RowDefinition{Height=new GridLength(1,GridUnitType.Star)});
+        Grid timeline = new Grid(); timeline.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto}); timeline.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(1,GridUnitType.Star)}); timeline.ColumnDefinitions.Add(new ColumnDefinition{Width=GridLength.Auto}); Grid.SetRow(timeline,0); g.Children.Add(timeline);
+        elapsed.Text="0:00"; elapsed.Foreground=Brushes.Gray; elapsed.FontSize=11; elapsed.VerticalAlignment=VerticalAlignment.Center; elapsed.Margin=new Thickness(0,0,10,0); Grid.SetColumn(elapsed,0); timeline.Children.Add(elapsed);
+        progress.Minimum=0; progress.Maximum=1; progress.Value=0; progress.VerticalAlignment=VerticalAlignment.Center; progress.Cursor=Cursors.Hand; Grid.SetColumn(progress,1); timeline.Children.Add(progress);
+        duration.Text="0:00"; duration.Foreground=Brushes.Gray; duration.FontSize=11; duration.VerticalAlignment=VerticalAlignment.Center; duration.Margin=new Thickness(10,0,0,0); Grid.SetColumn(duration,2); timeline.Children.Add(duration);
+        progress.PreviewMouseDown+=(s,e)=>dragging=true; progress.PreviewMouseUp+=(s,e)=>{SeekFromProgress();dragging=false;};
+
+        Grid controls = new Grid(); Grid.SetRow(controls,1); g.Children.Add(controls);
+        StackPanel left=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Center}; controls.Children.Add(left);
+        Button prev=MakeIconButton(GetPrevIcon(),"Previous"); prev.Click+=(s,e)=>Previous(); left.Children.Add(prev);
+        Button restart=MakeIconButton(GetRestartIcon(),"Restart"); restart.Click+=(s,e)=>Restart(); left.Children.Add(restart);
+        Button back=MakeIconButton(GetSkipIcon(-5),"Back 5 seconds"); back.Click+=(s,e)=>Seek(-5); left.Children.Add(back);
+
+        StackPanel center=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center}; controls.Children.Add(center);
+        Button play=new Button{Width=46,Height=40,Background=Brushes.White,BorderThickness=new Thickness(0),Margin=new Thickness(5),Cursor=Cursors.Hand}; playIcon.Fill=Brushes.Black; playIcon.Data=Geometry.Parse("M8 5v14l11-7z"); play.Content=playIcon; play.Click+=(s,e)=>Toggle(); center.Children.Add(play);
+        Button fwd=MakeIconButton(GetSkipIcon(5),"Forward 5 seconds"); fwd.Click+=(s,e)=>Seek(5); center.Children.Add(fwd);
+        Button next=MakeIconButton(GetNextIcon(),"Next"); next.Click+=(s,e)=>Next(); center.Children.Add(next);
+        Button repeat=MakeTextButton("Repeat",72); repeatText.Text="Off"; repeat.Content=repeatText; repeat.Click+=(s,e)=>CycleRepeat(); center.Children.Add(repeat);
+
+        StackPanel right=new StackPanel{Orientation=Orientation.Horizontal,HorizontalAlignment=HorizontalAlignment.Right,VerticalAlignment=VerticalAlignment.Center}; controls.Children.Add(right);
+        muteBtn.Width=36; muteBtn.Height=34; muteBtn.Background=Brushes.Transparent; muteBtn.BorderThickness=new Thickness(0); muteBtn.Cursor=Cursors.Hand; muteBtn.Content=muteIcon; muteBtn.ToolTip="Mute"; muteBtn.Click+=(s,e)=>ToggleMute(); right.Children.Add(muteBtn); UpdateMuteIcon();
+        volume.Width=90; volume.Minimum=0; volume.Maximum=1; volume.Value=1; volume.VerticalAlignment=VerticalAlignment.Center; volume.Margin=new Thickness(0,0,12,0); volume.ValueChanged+=(s,e)=>{if(!muted){savedVolume=volume.Value;video.Volume=volume.Value;}}; right.Children.Add(volume);
+        Button prop=MakeCircleButton("!","Properties"); prop.Click+=(s,e)=>OpenProperties(); right.Children.Add(prop);
+        Button fs=MakeIconButton(GetFullscreenIcon(),"Fullscreen"); fs.Click+=(s,e)=>ToggleFullscreen(); right.Children.Add(fs);
+    }
+
+    private void SetupEvents()
+    {
+        searchBox.GotFocus+=(s,e)=>{if(searchBox.Text=="Search library..."){searchBox.Text="";searchBox.Foreground=Brushes.White;}};
+        searchBox.LostFocus+=(s,e)=>{if(string.IsNullOrWhiteSpace(searchBox.Text)){searchBox.Text="Search library...";searchBox.Foreground=Brushes.Gray;}};
+        searchBox.TextChanged+=(s,e)=>ApplySearch();
+        video.MediaOpened+=(s,e)=>OnMediaOpened(); video.MediaEnded+=(s,e)=>OnMediaEnded(); video.MediaFailed+=(s,e)=>{playing=false;MessageBox.Show("This media could not be decoded by the Windows media engine. Try the same file in Windows Media Player or convert it to H.264/AAC MP4.","Playback error");};
+        KeyDown+=HandleKeys;
+        root.PreviewMouseDown+=(s,e)=>{if(propertiesOpen && !IsInside(e.OriginalSource as DependencyObject,propertiesPanel)) CloseProperties();};
+        video.MouseLeftButtonDown+=(s,e)=>{if(e.ClickCount==2)ToggleFullscreen();};
+    }
+
+    private bool IsInside(DependencyObject source, DependencyObject parent){DependencyObject x=source;while(x!=null){if(x==parent)return true;x=VisualTreeHelper.GetParent(x);}return false;}
+    private Button MakeTextButton(string text,double width){return new Button{Content=text,Width=width,Height=34,Background=Brushes.Transparent,Foreground=Brushes.White,BorderThickness=new Thickness(0),Margin=new Thickness(2),Cursor=Cursors.Hand};}
+    private Button MakeSmallButton(string text,double width){return new Button{Content=text,Width=width,Height=28,Background=new SolidColorBrush(Color.FromRgb(38,38,38)),Foreground=Brushes.LightGray,BorderBrush=new SolidColorBrush(Color.FromRgb(65,65,65)),BorderThickness=new Thickness(1),Margin=new Thickness(3),Cursor=Cursors.Hand};}
+    private void StyleViewButton(Button b){b.Width=55;b.Height=28;b.Margin=new Thickness(2);b.Background=Brushes.Transparent;b.Foreground=Brushes.LightGray;b.BorderThickness=new Thickness(0);b.Cursor=Cursors.Hand;}
+    private Button MakeIconButton(Geometry geo,string tip){System.Windows.Shapes.Path p=new System.Windows.Shapes.Path{Data=geo,Fill=Brushes.White,Stretch=Stretch.Uniform,Width=17,Height=17};return new Button{Content=p,ToolTip=tip,Width=38,Height=34,Background=Brushes.Transparent,BorderThickness=new Thickness(0),Margin=new Thickness(2),Cursor=Cursors.Hand};}
+    private Button MakeCircleButton(string text,string tip){return new Button{Content=text,ToolTip=tip,Width=30,Height=30,Background=new SolidColorBrush(Color.FromRgb(42,42,42)),Foreground=Brushes.White,BorderBrush=new SolidColorBrush(Color.FromRgb(90,90,90)),BorderThickness=new Thickness(1),Margin=new Thickness(5,0,5,0),Cursor=Cursors.Hand};}
+
+    private Geometry GetSkipIcon(int sec){return sec<0?Geometry.Parse("M11 18V6l-8.5 6 8.5 6zm.5-6l8.5 6V6l-8.5 6z"):Geometry.Parse("M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z");}
+    private Geometry GetPrevIcon(){return Geometry.Parse("M18 6v12l-8-6 8-6zM6 6h2v12H6z");}
+    private Geometry GetNextIcon(){return Geometry.Parse("M6 6l8 6-8 6V6zm10 0h2v12h-2z");}
+    private Geometry GetRestartIcon(){return Geometry.Parse("M12 5V2L8 6l4 4V7c3.3 0 6 2.7 6 6s-2.7 6-6 6c-2.6 0-4.9-1.7-5.7-4H4.2c.9 3.4 4 6 7.8 6 4.4 0 8-3.6 8-8s-3.6-8-8-8z");}
+    private Geometry GetFullscreenIcon(){return Geometry.Parse("M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z");}
+    private Geometry GetVolumeIcon(){return Geometry.Parse("M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02z");}
+    private Geometry GetMuteIcon(){return Geometry.Parse("M3 9v6h4l5 5V4L7 9H3zm13 3l4-4-1.4-1.4-4 4-4-4L9.2 8l4 4-4 4 1.4 1.4 4-4 4 4L20 16l-4-4z");}
+
+    private void OpenFiles(){OpenFileDialog d=new OpenFileDialog{Filter="Media Files|*.mp4;*.m4v;*.wmv;*.avi;*.mov;*.mkv;*.mp3;*.wav;*.m4a;*.wma;*.aac;*.flac|All Files|*.*",Multiselect=true};if(d.ShowDialog()!=true)return;foreach(string p in d.FileNames){if(items.FirstOrDefault(a=>string.Equals(a.Path,p,StringComparison.OrdinalIgnoreCase))==null)items.Insert(0,new VideoItem{Path=p,Position=0});}SaveDB();RefreshLibrary();if(items.Count>0){library.SelectedIndex=0;LoadItem((VideoItem)library.SelectedItem);}}
+    private void RefreshLibrary(){library.ItemsSource=null;libraryView=null;libraryView=new ListCollectionView(items);libraryView.Filter=LibraryFilter;library.ItemsSource=libraryView;SetLibraryView(libraryTiles);}
+    private bool LibraryFilter(object o){VideoItem x=o as VideoItem;if(x==null)return false;string q=searchBox.Text;if(string.IsNullOrWhiteSpace(q)||q=="Search library...")return true;return x.DisplayName.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0||x.Extension.IndexOf(q,StringComparison.OrdinalIgnoreCase)>=0;}
+    private void ApplySearch(){if(libraryView!=null)libraryView.Refresh();}
+    private void SetLibraryView(bool tiles){libraryTiles=tiles;listViewBtn.Background=tiles?new SolidColorBrush(Color.FromRgb(48,48,48)):Brushes.Transparent;tileViewBtn.Background=tiles?new SolidColorBrush(Color.FromRgb(48,48,48)):Brushes.Transparent;library.ItemTemplate=BuildItemTemplate(tiles);if(tiles){ItemsPanelTemplate ip=new ItemsPanelTemplate();FrameworkElementFactory w=new FrameworkElementFactory(typeof(WrapPanel));w.SetValue(WrapPanel.OrientationProperty,Orientation.Horizontal);ip.VisualTree=w;library.ItemsPanel=ip;}else{ItemsPanelTemplate ip=new ItemsPanelTemplate();FrameworkElementFactory s=new FrameworkElementFactory(typeof(StackPanel));ip.VisualTree=s;library.ItemsPanel=ip;}library.Items.Refresh();}
+    private DataTemplate BuildItemTemplate(bool tiles){DataTemplate dt=new DataTemplate(typeof(VideoItem));FrameworkElementFactory rootF=new FrameworkElementFactory(typeof(Border));rootF.SetValue(Border.BackgroundProperty,new SolidColorBrush(Color.FromRgb(30,30,30)));rootF.SetValue(Border.BorderBrushProperty,new SolidColorBrush(Color.FromRgb(48,48,48)));rootF.SetValue(Border.BorderThicknessProperty,new Thickness(1));rootF.SetValue(Border.MarginProperty,tiles?new Thickness(4):new Thickness(0,1,0,1));rootF.SetValue(Border.PaddingProperty,tiles?new Thickness(8):new Thickness(8,6,8,6));if(tiles){rootF.SetValue(Border.WidthProperty,145.0);rootF.SetValue(Border.HeightProperty,105.0);}FrameworkElementFactory sp=new FrameworkElementFactory(typeof(StackPanel));sp.SetValue(StackPanel.OrientationProperty,Orientation.Vertical);FrameworkElementFactory icon=new FrameworkElementFactory(typeof(TextBlock));icon.SetValue(TextBlock.TextProperty,"\u25B6");icon.SetValue(TextBlock.FontSizeProperty,tiles?30.0:14.0);icon.SetValue(TextBlock.ForegroundProperty,Brushes.Gray);icon.SetValue(TextBlock.HorizontalAlignmentProperty,HorizontalAlignment.Center);if(!tiles)icon.SetValue(TextBlock.VisibilityProperty,Visibility.Collapsed);sp.AppendChild(icon);FrameworkElementFactory txt=new FrameworkElementFactory(typeof(TextBlock));txt.SetBinding(TextBlock.TextProperty,new Binding("DisplayName"));txt.SetValue(TextBlock.ForegroundProperty,Brushes.White);txt.SetValue(TextBlock.FontSizeProperty,11.0);txt.SetValue(TextBlock.TextTrimmingProperty,TextTrimming.CharacterEllipsis);txt.SetValue(TextBlock.HorizontalAlignmentProperty,tiles?HorizontalAlignment.Center:HorizontalAlignment.Left);sp.AppendChild(txt);FrameworkElementFactory ext=new FrameworkElementFactory(typeof(TextBlock));ext.SetBinding(TextBlock.TextProperty,new Binding("Extension"));ext.SetValue(TextBlock.ForegroundProperty,Brushes.Gray);ext.SetValue(TextBlock.FontSizeProperty,9.0);ext.SetValue(TextBlock.HorizontalAlignmentProperty,tiles?HorizontalAlignment.Center:HorizontalAlignment.Left);sp.AppendChild(ext);rootF.AppendChild(sp);dt.VisualTree=rootF;return dt;}
+    private void LibraryDragMove(object sender,MouseEventArgs e){if(e.LeftButton!=MouseButtonState.Pressed)return;if((e.GetPosition(library)-dragStart).Length<8)return;VideoItem x=library.SelectedItem as VideoItem;if(x==null)return;DragDrop.DoDragDrop(library,x,DragDropEffects.Move);}
+    private void LibraryDrop(object sender,DragEventArgs e){VideoItem dragged=e.Data.GetData(typeof(VideoItem)) as VideoItem;if(dragged==null)return;DependencyObject o=library.InputHitTest(e.GetPosition(library)) as DependencyObject;ListBoxItem target=FindParent<ListBoxItem>(o);VideoItem targetItem=target==null?null:target.Content as VideoItem;if(targetItem==null||targetItem==dragged)return;int a=items.IndexOf(dragged),b=items.IndexOf(targetItem);if(a<0||b<0)return;items.RemoveAt(a);if(a<b)b--;items.Insert(b,dragged);SaveDB();RefreshLibrary();library.SelectedItem=dragged;}
+    private T FindParent<T>(DependencyObject x) where T:DependencyObject{while(x!=null){T t=x as T;if(t!=null)return t;x=VisualTreeHelper.GetParent(x);}return null;}
+    private void RemoveSelected(){VideoItem x=library.SelectedItem as VideoItem;if(x==null)return;items.Remove(x);SaveDB();RefreshLibrary();if(items.Count>0)library.SelectedIndex=0;else{video.Stop();video.Source=null;title.Text="No media loaded";playing=false;}}
+    private void ToggleLibrary(){libraryPanel.Visibility=libraryPanel.Visibility==Visibility.Visible?Visibility.Collapsed:Visibility.Visible;}
+    private void ToggleLibrarySize(){libraryExpanded=!libraryExpanded;libraryPanel.Width=libraryExpanded?560:340;}
+
+    private void LoadItem(VideoItem x){if(x==null)return;if(!File.Exists(x.Path)){MessageBox.Show("File not found:\n"+x.Path,"Media Player");return;}video.Stop();playing=false;title.Text=x.DisplayName;bool audio=IsAudio(x.Path);audioIcon.Visibility=audio?Visibility.Visible:Visibility.Collapsed;audioTitle.Visibility=audio?Visibility.Visible:Visibility.Collapsed;audioSub.Visibility=audio?Visibility.Visible:Visibility.Collapsed;if(audio){audioTitle.Text=x.DisplayName;audioSub.Text=x.Extension+" audio";}video.Source=new Uri(x.Path);}
+    private bool IsAudio(string p){string e=System.IO.Path.GetExtension(p).ToLowerInvariant();return e==".mp3"||e==".wav"||e==".m4a"||e==".wma"||e==".aac"||e==".flac";}
+    private void OnMediaOpened(){VideoItem x=library.SelectedItem as VideoItem;if(x!=null&&x.Position>0)video.Position=TimeSpan.FromSeconds(Math.Max(0,x.Position));video.Volume=muted?0:volume.Value;video.Play();playing=true;playIcon.Data=Geometry.Parse("M6 19h4V5H6v14zm8-14v14h4V5h-4z");}
+    private void OnMediaEnded(){VideoItem x=library.SelectedItem as VideoItem;if(repeatMode==1){if(x!=null)x.Position=0;video.Position=TimeSpan.Zero;video.Play();playing=true;return;}if(repeatMode==2&&items.Count>1){Next();return;}playing=false;playIcon.Data=Geometry.Parse("M8 5v14l11-7z");if(x!=null)x.Position=0;}
+    private void Toggle(){if(video.Source==null)return;if(playing){video.Pause();playing=false;playIcon.Data=Geometry.Parse("M8 5v14l11-7z");}else{video.Play();playing=true;playIcon.Data=Geometry.Parse("M6 19h4V5H6v14zm8-14v14h4V5h-4z");}}
+    private void Seek(double sec){if(video.Source==null)return;double p=Math.Max(0,video.Position.TotalSeconds+sec);if(video.NaturalDuration.HasTimeSpan)p=Math.Min(p,video.NaturalDuration.TimeSpan.TotalSeconds);video.Position=TimeSpan.FromSeconds(p);VideoItem x=library.SelectedItem as VideoItem;if(x!=null)x.Position=p;}
+    private void SeekFromProgress(){if(video.Source==null||!video.NaturalDuration.HasTimeSpan)return;double p=progress.Value;video.Position=TimeSpan.FromSeconds(p);VideoItem x=library.SelectedItem as VideoItem;if(x!=null)x.Position=p;}
+    private void Restart(){if(video.Source==null)return;video.Position=TimeSpan.Zero;VideoItem x=library.SelectedItem as VideoItem;if(x!=null)x.Position=0;if(playing)video.Play();}
+    private void Next(){if(items.Count==0)return;VideoItem cur=library.SelectedItem as VideoItem;int i=cur==null?0:items.IndexOf(cur);if(i<items.Count-1){VideoItem n=items[i+1];library.SelectedItem=n;LoadItem(n);}else if(repeatMode==2){VideoItem n=items[0];library.SelectedItem=n;LoadItem(n);}}
+    private void Previous(){if(items.Count==0)return;VideoItem cur=library.SelectedItem as VideoItem;int i=cur==null?0:items.IndexOf(cur);if(i>0){VideoItem p=items[i-1];library.SelectedItem=p;LoadItem(p);}else{VideoItem p=items[0];library.SelectedItem=p;LoadItem(p);}}
+    private void CycleRepeat(){repeatMode=(repeatMode+1)%3;repeatText.Text=repeatMode==0?"Off":repeatMode==1?"One":"All";}
+    private void ToggleMute(){muted=!muted;if(muted){savedVolume=volume.Value;video.Volume=0;}else{video.Volume=savedVolume;volume.Value=savedVolume;}UpdateMuteIcon();}
+    private void UpdateMuteIcon(){muteIcon.Data=muted?GetMuteIcon():GetVolumeIcon();muteIcon.Fill=Brushes.White;muteIcon.Stretch=Stretch.Uniform;muteIcon.Width=17;muteIcon.Height=17;}
+
+    private void UpdateUI(){if(video.Source==null)return;TimeSpan p=video.Position;elapsed.Text=FormatTime(p);if(video.NaturalDuration.HasTimeSpan){TimeSpan d=video.NaturalDuration.TimeSpan;duration.Text=FormatTime(d);if(!dragging)progress.Value=p.TotalSeconds;}else duration.Text="0:00";VideoItem x=library.SelectedItem as VideoItem;if(x!=null&&!dragging)x.Position=p.TotalSeconds;}
+    private string FormatTime(TimeSpan t){return t.Hours>0?t.ToString(@"h\:mm\:ss"):t.ToString(@"m\:ss");}
+
+    private void OpenProperties(){propertiesOpen=true;propertiesPanel.Visibility=Visibility.Visible;TextBlock info=FindNamedTextBlock(propertiesPanel,"PropertyInfo");VideoItem x=library.SelectedItem as VideoItem;if(info==null)return;if(x==null){info.Text="No media selected.";return;}try{FileInfo f=new FileInfo(x.Path);string dur=video.NaturalDuration.HasTimeSpan?FormatTime(video.NaturalDuration.TimeSpan):"Unknown";info.Text="Name\n"+x.DisplayName+"\n\nType\n"+x.Extension+"\n\nDuration\n"+dur+"\n\nCurrent position\n"+FormatTime(video.Position)+"\n\nSize\n"+(f.Length/1048576.0).ToString("0.0")+" MB\n\nModified\n"+f.LastWriteTime.ToString()+"\n\nLocation\n"+x.Path;}catch{info.Text=x.Path;}}
+    private TextBlock FindNamedTextBlock(DependencyObject rootObj,string name){if(rootObj==null)return null;foreach(object c in LogicalTreeHelper.GetChildren(rootObj)){FrameworkElement fe=c as FrameworkElement;if(fe!=null&&fe.Name==name)return fe as TextBlock;TextBlock nested=FindNamedTextBlock(fe,name);if(nested!=null)return nested;}return null;}
+    private void CloseProperties(){propertiesOpen=false;propertiesPanel.Visibility=Visibility.Collapsed;}
+
+    private void HandleKeys(object sender,KeyEventArgs e){if(e.Key==Key.Space){Toggle();e.Handled=true;}else if(e.Key==Key.Left){Seek(-5);e.Handled=true;}else if(e.Key==Key.Right){Seek(5);e.Handled=true;}else if(e.Key==Key.Up){volume.Value=Math.Min(1,volume.Value+0.05);e.Handled=true;}else if(e.Key==Key.Down){volume.Value=Math.Max(0,volume.Value-0.05);e.Handled=true;}else if(e.Key==Key.M){ToggleMute();e.Handled=true;}else if(e.Key==Key.R){CycleRepeat();e.Handled=true;}else if(e.Key==Key.N){Next();e.Handled=true;}else if(e.Key==Key.P){Previous();e.Handled=true;}else if(e.Key==Key.Home){Restart();e.Handled=true;}else if(e.Key==Key.L){ToggleLibrary();e.Handled=true;}else if(e.Key==Key.F){ToggleFullscreen();e.Handled=true;}else if(e.Key==Key.Escape&&WindowStyle==WindowStyle.None){ExitFullscreen();e.Handled=true;}}
+    private WindowState savedState; private WindowStyle savedStyle; private WindowState savedWindowState;
+    private void ToggleFullscreen(){if(WindowStyle==WindowStyle.None){ExitFullscreen();return;}savedStyle=WindowStyle;savedState=WindowState;savedWindowState=WindowState;WindowStyle=WindowStyle.None;WindowState=WindowState.Maximized;Topmost=false;}
+    private void ExitFullscreen(){WindowStyle=savedStyle;WindowState=WindowState.Normal;}
+
+    private void LoadDB(){try{if(!File.Exists(db))return;using(FileStream f=File.OpenRead(db)){List<VideoItem> a=new DataContractJsonSerializer(typeof(List<VideoItem>)).ReadObject(f) as List<VideoItem>;if(a!=null)items=a.Where(x=>x!=null&&!string.IsNullOrWhiteSpace(x.Path)).ToList();}}catch{items=new List<VideoItem>();}}
+    private void SaveDB(){try{using(MemoryStream m=new MemoryStream()){new DataContractJsonSerializer(typeof(List<VideoItem>)).WriteObject(m,items);File.WriteAllText(db,Encoding.UTF8.GetString(m.ToArray()));}}catch{}}
+}
+
+public class Program
+{
+    [STAThread]
+    public static void Main(){new Application().Run(new PlayerWindow());}
+}

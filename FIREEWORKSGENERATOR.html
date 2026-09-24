@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Starlight Fireworks Generator</title>
+    <style>
+        /* Custom CSS for Game Aesthetics */
+        body, html {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background-color: #00000a; /* Deep dark sky color */
+            font-family: 'Inter', sans-serif;
+            color: #fff;
+            height: 100%;
+            width: 100%;
+            touch-action: none; /* Prevents default mobile actions like pull-to-refresh */
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100vh;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="fireworksCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('fireworksCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // Global variables
+        let rockets = [];
+        let particles = [];
+        const gravity = 0.1;
+        const colors = [
+            '#FF004D', // Red
+            '#FF8000', // Orange
+            '#FFFF00', // Yellow
+            '#00FF80', // Spring Green
+            '#0080FF', // Blue
+            '#8000FF', // Violet
+            '#FFFFFF'  // White
+        ];
+
+        // --- Utility Functions ---
+
+        /** Sets canvas dimensions to match the window size. */
+        function setCanvasSize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+
+        /** Returns a random number between min and max (exclusive). */
+        function randomRange(min, max) {
+            return Math.random() * (max - min) + min;
+        }
+
+        /** Returns a random color from the predefined array. */
+        function getRandomColor() {
+            return colors[Math.floor(Math.random() * colors.length)];
+        }
+
+        // --- Particle Class (The Explosion Sparks) ---
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.velocity = {
+                    x: randomRange(-3, 3),
+                    y: randomRange(-3, 3)
+                };
+                this.friction = 0.99;
+                this.alpha = 1;
+                this.decay = randomRange(0.015, 0.03);
+                this.color = color;
+                this.radius = randomRange(1.5, 3.5);
+            }
+
+            update() {
+                // Apply friction
+                this.velocity.x *= this.friction;
+                this.velocity.y *= this.friction;
+
+                // Apply gravity
+                this.velocity.y += gravity;
+
+                // Update position
+                this.x += this.velocity.x;
+                this.y += this.velocity.y;
+
+                // Fade out
+                this.alpha -= this.decay;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.globalAlpha = this.alpha;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2, false);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        // --- Rocket Class (The Ascending Shell) ---
+
+        class Rocket {
+            constructor(startX, startY, targetX, targetY) {
+                this.x = startX;
+                this.y = startY;
+                this.targetX = targetX;
+                this.targetY = targetY;
+
+                // Calculate velocity to reach the target
+                const dx = targetX - startX;
+                const dy = targetY - startY;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+                const speed = 6; // Base speed of the rocket
+                this.velocity = {
+                    x: (dx / distance) * speed,
+                    y: (dy / distance) * speed
+                };
+
+                this.distanceTraveled = 0;
+                this.distanceToTarget = distance;
+                this.color = getRandomColor();
+                this.exploded = false;
+            }
+
+            update() {
+                if (this.exploded) return;
+
+                // Calculate previous position
+                const prevX = this.x;
+                const prevY = this.y;
+
+                // Update position
+                this.x += this.velocity.x;
+                this.y += this.velocity.y;
+
+                // Apply gravity (slows the vertical motion)
+                this.velocity.y += gravity / 5;
+
+                // Check distance travelled
+                this.distanceTraveled += Math.sqrt(
+                    (this.x - prevX) * (this.x - prevX) +
+                    (this.y - prevY) * (this.y - prevY)
+                );
+
+                // Explode if target is reached or passed
+                if (this.distanceTraveled >= this.distanceToTarget || this.y >= canvas.height) {
+                    this.explode();
+                    this.exploded = true;
+                }
+            }
+
+            draw() {
+                if (this.exploded) return;
+
+                ctx.save();
+                ctx.beginPath();
+                // Draw a small circle for the rocket head
+                ctx.arc(this.x, this.y, 2, 0, Math.PI * 2, false);
+                ctx.fillStyle = this.color;
+                ctx.fill();
+
+                // Draw a small trail (optional: more complex trail can be added)
+                ctx.globalAlpha = 0.5;
+                ctx.fillRect(this.x - 1, this.y, 2, 4);
+                ctx.restore();
+            }
+
+            explode() {
+                // Determine explosion particle count (more distant rockets have bigger explosions)
+                const particleCount = Math.floor(randomRange(50, 100));
+
+                for (let i = 0; i < particleCount; i++) {
+                    particles.push(new Particle(this.x, this.y, this.color));
+                }
+            }
+        }
+
+        // --- Main Animation Loop ---
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Redraw background with low opacity to create fading trails
+            ctx.fillStyle = 'rgba(0, 0, 10, 0.1)'; // Slight red/blue tint to black
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // --- Rocket Logic ---
+            for (let i = rockets.length - 1; i >= 0; i--) {
+                const rocket = rockets[i];
+                rocket.update();
+                rocket.draw();
+
+                if (rocket.exploded) {
+                    rockets.splice(i, 1);
+                }
+            }
+
+            // --- Particle Logic ---
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const particle = particles[i];
+                particle.update();
+                particle.draw();
+
+                // Remove particles that have faded out
+                if (particle.alpha <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+        }
+
+        // --- Event Listeners and Initial Setup ---
+
+        /** Launches a rocket from the bottom center to the specified coordinates. */
+        function launchRocket(targetX, targetY) {
+            // Launch from bottom center of the screen
+            const startX = canvas.width / 2;
+            const startY = canvas.height;
+            rockets.push(new Rocket(startX, startY, targetX, targetY));
+        }
+
+        /** Handles mouse and touch input to launch fireworks. */
+        function handleInput(e) {
+            let x, y;
+
+            if (e.touches && e.touches.length > 0) {
+                // Touch event
+                x = e.touches[0].clientX;
+                y = e.touches[0].clientY;
+            } else {
+                // Mouse event
+                x = e.clientX;
+                y = e.clientY;
+            }
+
+            // Ensure the target is above the launch point (otherwise it won't fly up)
+            if (y < canvas.height - 50) {
+                launchRocket(x, y);
+            }
+        }
+
+        // Initialize on window load
+        window.onload = function() {
+            setCanvasSize();
+            animate();
+
+            // Set up event listeners
+            window.addEventListener('resize', setCanvasSize);
+            canvas.addEventListener('click', handleInput);
+            canvas.addEventListener('touchstart', handleInput, { passive: false });
+
+            // Launch an initial firework for display
+            setTimeout(() => launchRocket(canvas.width * 0.4, canvas.height * 0.3), 1000);
+            setTimeout(() => launchRocket(canvas.width * 0.6, canvas.height * 0.2), 2000);
+            setTimeout(() => launchRocket(canvas.width * 0.5, canvas.height * 0.1), 3000);
+        };
+
+    </script>
+</body>
+</html>

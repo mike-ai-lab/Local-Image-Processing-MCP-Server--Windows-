@@ -1,0 +1,25 @@
+{
+  "project": "TEST PROJECT",
+  "drawing_number": "DR-001",
+  "scale": "1:100",
+  "sheet_size": "A3",
+  "orientation": "landscape",
+  "date": "22 Sep 2026",
+  "views": [
+    {
+      "scene": "DOC_FLOOR_PLAN",
+      "file": "C:\\Users\\Administrator\\Local Image Processing MCP Server (Windows)\\DrawingExporter\\test_output\\DOC_FLOOR_PLAN.png",
+      "description": "Ground floor plan showing all spaces"
+    },
+    {
+      "scene": "DOC_NORTH_ELEV",
+      "file": "C:\\Users\\Administrator\\Local Image Processing MCP Server (Windows)\\DrawingExporter\\test_output\\DOC_NORTH_ELEV.png",
+      "description": "North elevation \u2014 street facing"
+    },
+    {
+      "scene": "DOC_SECTION_AA",
+      "file": "C:\\Users\\Administrator\\Local Image Processing MCP Server (Windows)\\DrawingExporter\\test_output\\DOC_SECTION_AA.png",
+      "description": "Longitudinal section through living areas"
+    }
+  ]
+}

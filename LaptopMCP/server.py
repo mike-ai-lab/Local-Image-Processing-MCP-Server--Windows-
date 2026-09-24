@@ -522,12 +522,19 @@ def find_files(
 
 
 @mcp.tool()
-def read_image_for_vision(path: str, size: int = 800, quality: int = 85) -> dict:
-  """Read an image and return it as base64 JPEG thumbnail for vision analysis."""
+def read_image_for_vision(path: str, size: int = 800, quality: int = 85) -> Any:
+  """
+  Read an image and return it as a proper MCP ImageContent block for vision analysis.
+  The model sees this as an actual image, not base64 text — enabling real visual inspection.
+  """
   from vision_tools import ReadImageForVisionInput
   from vision_tools import read_image_for_vision as _fn
+  from mcp.types import ImageContent
 
-  return _fn(ReadImageForVisionInput(path=path, size=size, quality=quality))
+  result = _fn(ReadImageForVisionInput(path=path, size=size, quality=quality))
+  # Return as proper MCP ImageContent so the model receives it as a vision input,
+  # not as a text string containing base64
+  return ImageContent(type="image", data=result["base64"], mimeType="image/jpeg")
 
 
 @mcp.tool()
@@ -1061,6 +1068,193 @@ def git_publish_file(repo: str, file: str, message: str, remote: str = "origin",
 
 
 # ---------------------------------------------------------------------------
+# AutoCAD tools
+# ---------------------------------------------------------------------------
+
+def _autocad_not_running_msg():
+    return (
+        "AutoCAD is not running or COM connection failed. "
+        "Make sure AutoCAD Architecture 2027 is open with a drawing loaded."
+    )
+
+
+@mcp.tool()
+def autocad_is_running() -> dict:
+    """Check if AutoCAD is reachable via COM automation."""
+    from autocad_bridge import is_running
+    running = is_running()
+    return {
+        "running": running,
+        "status":  "online" if running else "offline",
+        "note":    "" if running else _autocad_not_running_msg(),
+    }
+
+
+@mcp.tool()
+def autocad_get_drawing_info(max_entities: int = 500) -> dict:
+    """
+    Get a complete snapshot of the active AutoCAD drawing:
+    layers, blocks, xrefs, layouts, entity type counts, drawing units, limits,
+    and up to max_entities entities with full geometry details.
+    Call this first to orient yourself before making any changes.
+    """
+    from autocad_tools import GetDrawingInfoInput, get_drawing_info
+    return get_drawing_info(GetDrawingInfoInput(max_entities=max_entities))
+
+
+@mcp.tool()
+def autocad_get_layer_info(layer_name: str | None = None) -> dict:
+    """Get properties of one layer or all layers: color, linetype, on/off, frozen, locked."""
+    from autocad_tools import GetLayerInfoInput, get_layer_info
+    return get_layer_info(GetLayerInfoInput(layer_name=layer_name))
+
+
+@mcp.tool()
+def autocad_create_layer(name: str, color: int = 7, linetype: str = "Continuous") -> dict:
+    """Create a new layer in the active drawing."""
+    from autocad_tools import CreateLayerInput, create_layer
+    return create_layer(CreateLayerInput(name=name, color=color, linetype=linetype))
+
+
+@mcp.tool()
+def autocad_set_current_layer(name: str) -> dict:
+    """Set the active drawing layer."""
+    from autocad_tools import SetCurrentLayerInput, set_current_layer
+    return set_current_layer(SetCurrentLayerInput(name=name))
+
+
+@mcp.tool()
+def autocad_add_line(
+    x1: float, y1: float, z1: float = 0.0,
+    x2: float = 0.0, y2: float = 0.0, z2: float = 0.0,
+    layer: str | None = None,
+) -> dict:
+    """Draw a line in the active drawing's modelspace."""
+    from autocad_tools import AddLineInput, add_line
+    return add_line(AddLineInput(x1=x1, y1=y1, z1=z1, x2=x2, y2=y2, z2=z2, layer=layer))
+
+
+@mcp.tool()
+def autocad_add_circle(
+    cx: float, cy: float, cz: float = 0.0,
+    radius: float = 1.0,
+    layer: str | None = None,
+) -> dict:
+    """Draw a circle in modelspace."""
+    from autocad_tools import AddCircleInput, add_circle
+    return add_circle(AddCircleInput(cx=cx, cy=cy, cz=cz, radius=radius, layer=layer))
+
+
+@mcp.tool()
+def autocad_add_text(
+    text: str,
+    x: float, y: float, z: float = 0.0,
+    height: float = 2.5,
+    layer: str | None = None,
+) -> dict:
+    """Add a single-line text entity to modelspace."""
+    from autocad_tools import AddTextInput, add_text
+    return add_text(AddTextInput(text=text, x=x, y=y, z=z, height=height, layer=layer))
+
+
+@mcp.tool()
+def autocad_move_entity(handle: str, dx: float, dy: float, dz: float = 0.0) -> dict:
+    """Move an entity by a relative delta vector. Use the handle from autocad_get_drawing_info."""
+    from autocad_tools import MoveEntityInput, move_entity
+    return move_entity(MoveEntityInput(handle=handle, dx=dx, dy=dy, dz=dz))
+
+
+@mcp.tool()
+def autocad_change_entity_layer(handle: str, layer_name: str) -> dict:
+    """Move an entity to a different layer."""
+    from autocad_tools import ChangeEntityLayerInput, change_entity_layer
+    return change_entity_layer(ChangeEntityLayerInput(handle=handle, layer_name=layer_name))
+
+
+@mcp.tool()
+def autocad_get_sysvar(varname: str) -> dict:
+    """Read an AutoCAD system variable (e.g. 'CLAYER', 'INSUNITS', 'DIMSCALE')."""
+    from autocad_tools import GetSysvarInput, get_sysvar
+    return get_sysvar(GetSysvarInput(varname=varname))
+
+
+@mcp.tool()
+def autocad_set_sysvar(varname: str, value: Any) -> dict:
+    """Set an AutoCAD system variable."""
+    from autocad_tools import SetSysvarInput, set_sysvar
+    return set_sysvar(SetSysvarInput(varname=varname, value=value))
+
+
+@mcp.tool()
+def autocad_zoom_extents() -> dict:
+    """Zoom to extents so all drawing geometry is visible."""
+    from autocad_tools import ZoomExtentsInput, zoom_extents
+    return zoom_extents(ZoomExtentsInput())
+
+
+@mcp.tool()
+def autocad_save_drawing(path: str | None = None) -> dict:
+    """Save the active drawing. Pass a path to SaveAs, or leave empty to save in place."""
+    from autocad_tools import SaveDrawingInput, save_drawing
+    return save_drawing(SaveDrawingInput(path=path))
+
+
+@mcp.tool()
+def autocad_purge_drawing() -> dict:
+    """Purge unused layers, blocks, linetypes and other named objects from the drawing."""
+    from autocad_tools import PurgeDrawingInput, purge_drawing
+    return purge_drawing(PurgeDrawingInput())
+
+
+@mcp.tool()
+def autocad_run_lisp(expression: str) -> dict:
+    """
+    Execute any AutoLISP expression in the active AutoCAD session.
+    This is the escape hatch for operations not covered by other tools.
+    Examples:
+      '(getvar \"CLAYER\")'         — read current layer
+      '(command \"._ZOOM\" \"E\")'  — zoom extents via command
+      '(vl-load-com)'               — load Visual LISP COM support
+    """
+    from autocad_tools import RunLispInput, run_lisp
+    return run_lisp(RunLispInput(expression=expression))
+
+
+@mcp.tool()
+def autocad_delete_entity(handle: str) -> dict:
+    """Delete an entity from modelspace by its handle (from autocad_get_drawing_info)."""
+    from autocad_tools import DeleteEntityInput, delete_entity
+    return delete_entity(DeleteEntityInput(handle=handle))
+
+
+@mcp.tool()
+def autocad_add_polyline(
+    points: list[list[float]],
+    closed: bool = False,
+    layer: str | None = None,
+) -> dict:
+    """Add a lightweight polyline to modelspace. points is a list of [x, y] pairs."""
+    from autocad_tools import AddPolylineInput, add_polyline
+    return add_polyline(AddPolylineInput(points=points, closed=closed, layer=layer))
+
+
+@mcp.tool()
+def autocad_capture_viewport(output_path: str) -> dict:
+    """
+    Capture the AutoCAD window to a PNG file on disk and return the file path.
+    Returns path only — NO base64 in the response.
+    After calling this, pass the returned path to read_image_for_vision
+    to visually inspect the drawing as a proper image (not base64 text).
+
+    Workflow:
+      1. autocad_capture_viewport → gets path
+      2. read_image_for_vision(path) → agent sees the drawing visually
+    """
+    from autocad_tools import CaptureViewportInput, capture_viewport
+    return capture_viewport(CaptureViewportInput(output_path=output_path))
+
+
+# ---------------------------------------------------------------------------
 # 3ds Max tools
 # ---------------------------------------------------------------------------
 
@@ -1345,12 +1539,88 @@ def sketchup_generate_scene_report() -> dict:
 
 
 # ---------------------------------------------------------------------------
+# Google Drive tools
+# ---------------------------------------------------------------------------
+
+
+@mcp.tool()
+def gdrive_list_files(
+    folder_id: str | None = None,
+    query: str | None = None,
+    page_size: int = 50,
+    include_trashed: bool = False,
+    order_by: str = "modifiedTime desc",
+) -> dict:
+    """List files/folders in a Google Drive folder.
+
+    folder_id: Drive folder ID (default: root).
+    query: Extra Drive query string e.g. \"mimeType='image/jpeg'\".
+    """
+    from gdrive_tools import GDriveListFilesInput, gdrive_list_files as _fn
+    return _fn(GDriveListFilesInput(
+        folder_id=folder_id, query=query, page_size=page_size,
+        include_trashed=include_trashed, order_by=order_by,
+    ))
+
+
+@mcp.tool()
+def gdrive_search(
+    query: str,
+    full_text: bool = False,
+    mime_type: str | None = None,
+    page_size: int = 50,
+    include_trashed: bool = False,
+) -> dict:
+    """Search Google Drive by file name (or content with full_text=True).
+
+    query: search term.
+    mime_type: filter e.g. 'application/pdf', 'image/jpeg'.
+    full_text: search inside file content (slower).
+    """
+    from gdrive_tools import GDriveSearchInput, gdrive_search as _fn
+    return _fn(GDriveSearchInput(
+        query=query, full_text=full_text, mime_type=mime_type,
+        page_size=page_size, include_trashed=include_trashed,
+    ))
+
+
+@mcp.tool()
+def gdrive_get_file_info(file_id: str) -> dict:
+    """Get detailed metadata for a specific Google Drive file by its ID."""
+    from gdrive_tools import GDriveGetFileInfoInput, gdrive_get_file_info as _fn
+    return _fn(GDriveGetFileInfoInput(file_id=file_id))
+
+
+@mcp.tool()
+def gdrive_download_file(file_id: str, output_path: str) -> dict:
+    """Download a file from Google Drive to a local path.
+
+    Google Docs/Sheets/Slides are automatically exported to Office formats.
+    """
+    from gdrive_tools import GDriveDownloadFileInput, gdrive_download_file as _fn
+    return _fn(GDriveDownloadFileInput(file_id=file_id, output_path=output_path))
+
+
+@mcp.tool()
+def gdrive_list_shared_drives() -> dict:
+    """List all shared drives (Team Drives) the account has access to."""
+    from gdrive_tools import gdrive_list_shared_drives as _fn
+    return _fn()
+
+
+@mcp.tool()
+def gdrive_quota_status() -> dict:
+    """Return current Drive API quota usage for today (no API call made — free to check anytime)."""
+    from gdrive_tools import gdrive_quota_status as _fn
+    return _fn()
+
+
+# ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
 if __name__ == "__main__":
   try:
     logger.info("LaptopMCP starting on http://127.0.0.1:8766")
-    # Using 'sse' transport on host 127.0.0.1 and port 8766 (or 'stdio' if running via stdin/stdout)
     mcp.run(transport="sse", host="127.0.0.1", port=8766, path="/mcp")
   except Exception as err:
     logger.error("Error launching LaptopMCP server: %s", err)

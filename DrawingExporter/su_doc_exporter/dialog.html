@@ -1,0 +1,985 @@
+<!DOCTYPE html>
+<html lang="en" id="root" class="dark h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Architectural Document Exporter</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: { 500: '#3b82f6', 600: '#2563eb' },
+            cad:   { dark: '#0b0f19', panel: '#151c2c', border: '#26334d', accent: '#38bdf8' }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    .dark ::-webkit-scrollbar-track  { background: #0b0f19; }
+    .dark ::-webkit-scrollbar-thumb  { background: #26334d; border-radius: 4px; }
+    .dark ::-webkit-scrollbar-thumb:hover { background: #3b82f6; }
+    .light ::-webkit-scrollbar-track { background: #f1f5f9; }
+    .light ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+    .sheet-paper { box-shadow: 0 25px 50px -12px rgba(0,0,0,.6), 0 0 1px 1px rgba(255,255,255,.08); }
+    .light .sheet-paper { box-shadow: 0 8px 32px rgba(0,0,0,.18); }
+
+    /* Theme transition */
+    body, .th-bg, .th-panel, .th-border, .th-text { transition: background-color .2s, border-color .2s, color .2s; }
+
+    /* Toggle knob */
+    #theme-toggle { position:relative; display:inline-flex; align-items:center; cursor:pointer; }
+    #theme-toggle input { opacity:0; width:0; height:0; position:absolute; }
+    #toggle-track {
+      width:36px; height:20px; border-radius:999px;
+      background:#334155; transition:background .2s;
+      display:flex; align-items:center; padding:2px;
+    }
+    #toggle-knob {
+      width:16px; height:16px; border-radius:50%;
+      background:#fff; transition:transform .2s;
+      display:flex; align-items:center; justify-content:center; font-size:9px;
+    }
+    .light #toggle-track { background:#3b82f6; }
+    .light #toggle-knob  { transform:translateX(16px); }
+  </style>
+</head>
+<body class="h-full flex flex-col overflow-hidden antialiased
+             dark:bg-slate-950 dark:text-slate-200
+             light:bg-slate-100 light:text-slate-800">
+
+<!-- Ã¢â€â‚¬Ã¢â€â‚¬ Header Ã¢â€â‚¬Ã¢â€â‚¬ -->
+<header class="h-12 border-b flex items-center justify-between px-4 shrink-0 z-20
+               dark:bg-slate-900/90 dark:border-slate-800 backdrop-blur-md
+               light:bg-white light:border-slate-200 light:shadow-sm">
+  <div class="flex items-center space-x-3">
+    <div class="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center text-white shadow-lg shadow-blue-600/30">
+      <i class="fa-solid fa-drafting-compass text-sm"></i>
+    </div>
+    <span class="font-semibold tracking-wide text-sm flex items-center gap-2">
+      CAD Studio Exporter
+      <span class="text-xs px-2 py-0.5 rounded-full font-mono border
+                   dark:bg-slate-800 dark:border-slate-700 dark:text-blue-400
+                   light:bg-blue-50 light:border-blue-200 light:text-blue-600">v2.5 PRO</span>
+    </span>
+  </div>
+  <div class="flex items-center space-x-4 text-xs">
+    <span class="flex items-center gap-1.5 dark:text-slate-400 light:text-slate-500">
+      <i class="fa-solid fa-circle text-[8px] text-emerald-400"></i> Engine Ready
+    </span>
+    <span class="h-4 w-px dark:bg-slate-800 light:bg-slate-300"></span>
+    <span class="font-mono dark:text-slate-400 light:text-slate-500">
+      <i class="fa-regular fa-clock mr-1"></i><span id="current-time">--:--</span>
+    </span>
+    <span class="h-4 w-px dark:bg-slate-800 light:bg-slate-300"></span>
+    <!-- Theme toggle -->
+    <label id="theme-toggle" title="Toggle light / dark">
+      <input type="checkbox" id="theme-check">
+      <div id="toggle-track">
+        <div id="toggle-knob">
+          <i id="toggle-icon" class="fa-solid fa-moon dark:text-slate-400 light:text-yellow-400"></i>
+        </div>
+      </div>
+    </label>
+  </div>
+</header>
+
+<!-- Ã¢â€â‚¬Ã¢â€â‚¬ Main Ã¢â€â‚¬Ã¢â€â‚¬ -->
+<div class="flex flex-1 overflow-hidden">
+
+  <!-- Left Panel: Scenes + Title Block tabs -->
+  <aside id="aside-scenes" class="w-64 border-r flex flex-col shrink-0 select-none overflow-hidden
+                transition-all duration-300 ease-in-out
+                dark:border-slate-800/80 dark:bg-slate-900/50
+                light:border-slate-200 light:bg-white">
+
+    <!-- Tab header -->
+    <div class="flex border-b shrink-0 dark:border-slate-800 light:border-slate-200">
+      <button id="tab-scenes" onclick="switchTab('scenes')"
+        class="flex-1 py-2.5 text-[11px] font-semibold tracking-wider uppercase transition border-b-2
+               dark:text-blue-400 dark:border-blue-500 light:text-blue-600 light:border-blue-500">
+        <i class="fa-solid fa-layer-group mr-1 text-[10px]"></i>Scenes
+      </button>
+      <button id="tab-tb" onclick="switchTab('tb')"
+        class="flex-1 py-2.5 text-[11px] font-semibold tracking-wider uppercase transition border-b-2
+               dark:text-slate-500 dark:border-transparent dark:hover:text-slate-300
+               light:text-slate-400 light:border-transparent light:hover:text-slate-600">
+        <i class="fa-solid fa-table-cells mr-1 text-[10px]"></i>Title Block
+      </button>
+      <button id="btn-collapse-panel" title="Collapse panel"
+        class="px-2.5 text-[11px] transition dark:text-slate-600 dark:hover:text-slate-300 light:text-slate-400 light:hover:text-slate-600">
+        <i id="collapse-icon" class="fa-solid fa-angles-left text-xs"></i>
+      </button>
+    </div>
+
+    <!-- SCENES tab content -->
+    <div id="panel-scenes-content" class="flex flex-col flex-1 overflow-hidden">
+      <div class="flex items-center justify-between px-3 py-1.5 border-b shrink-0
+                  dark:border-slate-800/80 light:border-slate-200">
+        <div class="relative flex-1 mr-2">
+          <i class="fa-solid fa-magnifying-glass absolute left-2 top-2 text-[10px] dark:text-slate-500 light:text-slate-400"></i>
+          <input type="text" id="scene-search" placeholder="Filter..."
+            class="w-full pl-6 pr-2 py-1 rounded text-[11px] placeholder-slate-500 focus:outline-none transition
+                   dark:bg-slate-950 dark:border dark:border-slate-800 dark:text-slate-200
+                   light:bg-white light:border light:border-slate-300 light:text-slate-800">
+        </div>
+        <button id="btn-select-all" class="text-[10px] px-1.5 py-1 rounded transition
+          dark:text-slate-400 dark:hover:text-blue-400 dark:hover:bg-slate-800
+          light:text-slate-500 light:hover:text-blue-600">All</button>
+        <button id="btn-clear-all" class="text-[10px] px-1.5 py-1 rounded transition
+          dark:text-slate-400 dark:hover:text-rose-400 dark:hover:bg-slate-800
+          light:text-slate-500 light:hover:text-rose-500">None</button>
+      </div>
+      <div id="scene-list" class="flex-1 overflow-y-auto p-1.5 space-y-1"></div>
+    </div>
+
+    <!-- TITLE BLOCK tab content -->
+    <div id="panel-tb-content" class="hidden flex-col flex-1 overflow-y-auto p-3 space-y-2.5">
+
+      <style>
+        .tb-field { display:flex; flex-direction:column; gap:3px; }
+        .tb-label { font-size:9px; font-weight:600; letter-spacing:.07em; text-transform:uppercase; }
+        .dark .tb-label  { color:#64748b; }
+        .light .tb-label { color:#94a3b8; }
+        .tb-input {
+          width:100%; padding:4px 7px; border-radius:3px; font-size:11px;
+          outline:none; transition:border-color .15s;
+          user-select:text; pointer-events:auto;
+        }
+        .dark  .tb-input { background:#020617; border:1px solid #1e293b; color:#e2e8f0; }
+        .dark  .tb-input:focus { border-color:#3b82f6; }
+        .light .tb-input { background:#fff; border:1px solid #cbd5e1; color:#1e293b; }
+        .light .tb-input:focus { border-color:#60a5fa; }
+        .tb-textarea { resize:vertical; min-height:52px; }
+        .tb-divider { height:1px; margin:4px 0; }
+        .dark  .tb-divider { background:#1e293b; }
+        .light .tb-divider { background:#e2e8f0; }
+        .tb-section-label { font-size:9px; font-weight:700; letter-spacing:.1em; text-transform:uppercase; padding:2px 0; }
+        .dark  .tb-section-label { color:#3b82f6; }
+        .light .tb-section-label { color:#2563eb; }
+      </style>
+
+      <div class="tb-section-label">Sheet Setup</div>
+      <div class="tb-field">
+        <span class="tb-label">Sheet Size</span>
+        <select id="sel-sheet" class="tb-input cursor-pointer">
+          <option value="A3">A3 (420 x 297)</option>
+          <option value="A2">A2 (594 x 420)</option>
+          <option value="A1">A1 (841 x 594)</option>
+          <option value="A4">A4 (297 x 210)</option>
+        </select>
+      </div>
+      <div class="tb-field">
+        <span class="tb-label">Orientation</span>
+        <select id="sel-orient" class="tb-input cursor-pointer">
+          <option value="landscape">Landscape</option>
+          <option value="portrait">Portrait</option>
+        </select>
+      </div>
+      <div class="tb-field">
+        <span class="tb-label">Visual Style</span>
+        <select id="sel-style" class="tb-input cursor-pointer"></select>
+      </div>
+
+      <div class="tb-divider"></div>
+      <div class="tb-section-label">Title Block Fields</div>
+
+      <div class="tb-field">
+        <span class="tb-label">Firm Name</span>
+        <input id="inp-firm" type="text" class="tb-input" value="YOUR FIRM NAME">
+      </div>
+      <div class="tb-field">
+        <span class="tb-label">Firm Subtitle</span>
+        <input id="inp-subtitle" type="text" class="tb-input" value="Architecture &amp; Interior Design">
+      </div>
+      <div class="tb-field">
+        <span class="tb-label">Project Title</span>
+        <input id="inp-project" type="text" class="tb-input" value="PROJECT">
+      </div>
+      <div class="tb-field">
+        <span class="tb-label">Client</span>
+        <input id="inp-client" type="text" class="tb-input" value="VALUED CLIENT">
+      </div>
+      <div class="tb-field">
+        <span class="tb-label">Drawing Title</span>
+        <input id="inp-drawing-title" type="text" class="tb-input" value="">
+      </div>
+      <div class="tb-field">
+        <span class="tb-label">Drawing No.</span>
+        <input id="inp-drnum" type="text" class="tb-input font-mono" value="DR-001">
+      </div>
+      <div class="tb-field">
+        <span class="tb-label">Scale</span>
+        <input id="inp-scale" type="text" class="tb-input font-mono" value="1:100">
+      </div>
+      <div class="tb-field">
+        <span class="tb-label">Drawn By</span>
+        <input id="inp-drawn" type="text" class="tb-input" value="">
+      </div>
+      <div class="tb-field">
+        <span class="tb-label">Checked By</span>
+        <input id="inp-checked" type="text" class="tb-input" value="">
+      </div>
+      <div class="tb-field">
+        <span class="tb-label">Contractor</span>
+        <input id="inp-contractor" type="text" class="tb-input" value="">
+      </div>
+
+      <div class="tb-divider"></div>
+      <div class="tb-field">
+        <span class="tb-label">Notes</span>
+        <textarea id="inp-notes" class="tb-input tb-textarea">- All dimensions in mm unless noted
+- Do not scale from drawing
+- Verify all dims on site
+- Coordinate with structural drawings</textarea>
+      </div>
+
+    </div><!-- /panel-tb-content -->
+  </aside>
+  <!-- Right: settings + preview -->
+  <main class="flex-1 flex flex-col overflow-hidden dark:bg-slate-950 light:bg-slate-100 relative">
+
+    <!-- Panel-collapsed expand tab -->
+    <button id="btn-expand-panel" title="Expand scenes panel"
+      class="hidden absolute left-0 top-1/2 -translate-y-1/2 z-30
+             w-5 h-12 rounded-r-md border-r border-t border-b
+             flex items-center justify-center
+             dark:bg-slate-800 dark:border-slate-700 dark:text-slate-400 dark:hover:text-blue-400
+             light:bg-white light:border-slate-300 light:text-slate-400 light:hover:text-blue-500
+             transition">
+      <i class="fa-solid fa-angles-right text-xs"></i>
+    </button>
+
+    <!-- Settings bar Ã¢â‚¬â€ sheet setup + zoom only (project/TB fields are in the left panel) -->
+    <div id="settings-bar" class="border-b px-3 py-2 flex items-center gap-2 flex-wrap shrink-0 z-10
+                                   dark:bg-slate-900/90 dark:border-slate-800/80
+                                   light:bg-white light:border-slate-200 light:shadow-sm">
+
+      <div class="flex flex-col gap-0.5">
+        <label class="text-[9px] font-bold tracking-wider uppercase dark:text-slate-500 light:text-slate-400">Sheet</label>
+        <select id="sel-sheet-hdr" class="field-input cursor-pointer" style="width:110px"
+          onchange="document.getElementById('sel-sheet').value=this.value;renderSheets()">
+          <option value="A3">A3 (420 x 297)</option>
+          <option value="A2">A2 (594 x 420)</option>
+          <option value="A1">A1 (841 x 594)</option>
+          <option value="A4">A4 (297 x 210)</option>
+        </select>
+      </div>
+
+      <div class="flex flex-col gap-0.5">
+        <label class="text-[9px] font-bold tracking-wider uppercase dark:text-slate-500 light:text-slate-400">Orientation</label>
+        <select id="sel-orient-hdr" class="field-input cursor-pointer" style="width:100px"
+          onchange="document.getElementById('sel-orient').value=this.value;renderSheets()">
+          <option value="landscape">Landscape</option>
+          <option value="portrait">Portrait</option>
+        </select>
+      </div>
+
+      <div class="flex flex-col gap-0.5">
+        <label class="text-[9px] font-bold tracking-wider uppercase dark:text-slate-500 light:text-slate-400">Style</label>
+        <select id="sel-style-hdr" class="field-input cursor-pointer" style="width:140px"
+          onchange="document.getElementById('sel-style').value=this.value;renderSheets()">
+        </select>
+      </div>
+
+      <!-- Zoom + Display Mode -->
+      <div class="ml-auto flex items-center gap-1 border-l pl-3 dark:border-slate-800 light:border-slate-200">
+        <button id="btn-zoom-out" class="zoom-btn"><i class="fa-solid fa-minus text-xs"></i></button>
+        <span id="zoom-level" class="text-xs font-mono w-12 text-center dark:text-slate-400 light:text-slate-500">100%</span>
+        <button id="btn-zoom-in"    class="zoom-btn"><i class="fa-solid fa-plus text-xs"></i></button>
+        <button id="btn-zoom-reset" class="zoom-btn"><i class="fa-solid fa-expand text-xs"></i></button>
+        <div class="w-px h-5 dark:bg-slate-700 light:bg-slate-300 mx-1"></div>
+        <!-- Prev / Next (single mode only) -->
+        <button id="btn-prev" class="zoom-btn hidden" title="Previous sheet"><i class="fa-solid fa-chevron-left text-xs"></i></button>
+        <span id="nav-indicator" class="hidden text-xs font-mono w-14 text-center dark:text-slate-400 light:text-slate-500">1 / 1</span>
+        <button id="btn-next" class="zoom-btn hidden" title="Next sheet"><i class="fa-solid fa-chevron-right text-xs"></i></button>
+        <div id="nav-sep" class="hidden w-px h-5 dark:bg-slate-700 light:bg-slate-300 mx-1"></div>
+        <!-- Mode toggle -->
+        <button id="btn-mode-series" class="zoom-btn" title="Series view - all sheets">
+          <i class="fa-solid fa-bars text-xs"></i>
+        </button>
+        <button id="btn-mode-single" class="zoom-btn" title="Single sheet view">
+          <i class="fa-regular fa-square text-xs"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Preview viewport Ã¢â‚¬â€ pan with middle-click/drag, zoom with buttons -->
+    <div id="preview-area" class="flex-1 overflow-hidden p-0 flex flex-col items-center gap-8 relative select-none cursor-grab active:cursor-grabbing"
+         id-data-theme="preview">
+      <!-- Inner panning surface -->
+      <div id="pan-surface" class="absolute inset-0 flex flex-col items-center gap-8 p-8"
+           style="transform-origin:0 0;will-change:transform;user-select:none;">
+      <div id="preview-empty" class="my-auto flex flex-col items-center justify-center text-center p-8 border border-dashed rounded-2xl backdrop-blur-md max-w-sm
+                                      dark:border-slate-800 dark:bg-slate-900/60
+                                      light:border-slate-300 light:bg-white/70">
+        <div class="w-16 h-16 rounded-full flex items-center justify-center text-2xl mb-4 border
+                    dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-500
+                    light:bg-slate-100 light:border-slate-300 light:text-slate-400">
+          <i class="fa-solid fa-layer-group"></i>
+        </div>
+        <h3 class="text-base font-semibold mb-1 dark:text-slate-200 light:text-slate-700">No Scenes Selected</h3>
+        <p class="text-xs leading-relaxed dark:text-slate-400 light:text-slate-500">Choose one or more views from the left sidebar.</p>
+      </div>
+      <div id="sheets-container" class="flex flex-col items-center gap-10"></div>
+      </div><!-- /pan-surface -->
+    </div><!-- /preview-area -->
+
+    <!-- Action bar -->
+    <div class="border-t px-6 py-3 flex items-center justify-between shrink-0 z-10 backdrop-blur-md
+                dark:bg-slate-900/95 dark:border-slate-800
+                light:bg-white light:border-slate-200 light:shadow-sm">
+      <div class="flex items-center space-x-3">
+        <div class="px-3 py-1 rounded-full border text-xs flex items-center gap-2
+                    dark:bg-blue-500/10 dark:border-blue-500/20 dark:text-slate-300
+                    light:bg-blue-50 light:border-blue-200 light:text-blue-700">
+          <span class="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
+          Selection: <b id="sel-count" class="font-mono dark:text-blue-400 light:text-blue-600">0</b> scene(s)
+        </div>
+      </div>
+      <div class="flex items-center space-x-3">
+        <button id="btn-cancel" class="px-4 py-2 rounded-lg text-xs font-semibold transition border flex items-center gap-1.5
+          dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 dark:border-slate-700 dark:hover:text-white
+          light:bg-slate-100 light:hover:bg-slate-200 light:text-slate-600 light:border-slate-300">
+          <i class="fa-solid fa-xmark"></i> Cancel
+        </button>
+        <button id="btn-export" disabled class="px-6 py-2 rounded-lg text-xs font-semibold transition shadow-lg flex items-center gap-2
+          bg-blue-600 hover:bg-blue-500 text-white shadow-blue-600/20
+          disabled:bg-slate-700 disabled:text-slate-500 disabled:shadow-none disabled:cursor-default">
+          <i class="fa-solid fa-file-pdf"></i>
+          <span>Export PDF</span>
+        </button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="fixed bottom-16 right-6 translate-y-10 opacity-0 pointer-events-none transition-all duration-300 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 z-50
+                        dark:bg-slate-800 dark:border dark:border-slate-700 dark:text-slate-100
+                        light:bg-white light:border light:border-slate-200 light:text-slate-800 light:shadow-xl">
+  <div id="toast-icon" class="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-blue-500/20 border border-blue-500/30 text-blue-400">
+    <i class="fa-solid fa-circle-check"></i>
+  </div>
+  <div>
+    <h4 id="toast-title" class="text-xs font-bold">Done</h4>
+    <p id="toast-msg" class="text-[11px] dark:text-slate-400 light:text-slate-500"></p>
+  </div>
+</div>
+
+<style>
+  /* field-input Ã¢â‚¬â€ plain CSS, no @apply (Tailwind CDN doesn't support @apply in <style>) */
+  .field-input {
+    border-radius:4px; padding:4px 10px; font-size:12px;
+    outline:none; transition:border-color .15s; width:100%;
+  }
+  .dark .field-input {
+    background:#020617; border:1px solid #1e293b;
+    color:#e2e8f0;
+  }
+  .dark .field-input:focus { border-color:#3b82f6; }
+  .light .field-input {
+    background:#fff; border:1px solid #cbd5e1; color:#1e293b;
+  }
+  .light .field-input:focus { border-color:#60a5fa; }
+
+  .zoom-btn {
+    padding:6px; border-radius:4px; border-width:1px;
+    transition:background .15s, color .15s; cursor:pointer;
+  }
+  .dark .zoom-btn  { background:#020617; border-color:#1e293b; color:#94a3b8; }
+  .dark .zoom-btn:hover  { background:#1e293b; color:#fff; }
+  .light .zoom-btn { background:#fff; border-color:#cbd5e1; color:#64748b; }
+  .light .zoom-btn:hover { background:#f1f5f9; color:#1e293b; }
+
+  .dark  #preview-area { background-color: #2a2a2a; }
+  .light #preview-area { background-color: #c8cdd6; }
+
+  /* Prevent child elements from intercepting drag */
+  #pan-surface, #pan-surface * {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  #pan-surface img { pointer-events: none; }
+  #pan-surface img[draggable="false"] { user-select: none; }
+</style>
+
+<script>
+// Ã¢â€â‚¬Ã¢â€â‚¬ DATA INJECTION Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+// Ruby replaces the string tokens below with real JSON before serving via set_html().
+// When opened directly in a browser, the sentinel strings remain and demo data is used.
+
+const _raw_scenes = '__SCENES_JSON__';
+const _raw_styles = '__STYLES_JSON__';
+const _raw_thumbs = '__THUMBS_JSON__';
+
+function parseInjected(raw) {
+  if (!raw || raw.startsWith('__')) return null;  // token not replaced = browser mode
+  try { return JSON.parse(raw); } catch(e) { return null; }
+}
+
+const INJECTED_SCENES = parseInjected(_raw_scenes);
+const INJECTED_STYLES = parseInjected(_raw_styles);
+const INJECTED_THUMBS = parseInjected(_raw_thumbs);
+
+const IS_SKETCHUP = (typeof sketchup !== 'undefined');
+
+// Demo fallback data (used when opened directly in browser)
+const DEMO_SCENES = [
+  { name:'DOC_First_Floor_Plan',    description:'Main living area layout',           selected:true,  type:'Plan'      },
+  { name:'DOC_North_Elevation',     description:'North facade technical projection',  selected:true,  type:'Elevation' },
+  { name:'DOC_Section_A_A',         description:'Transversal cut through staircase',  selected:false, type:'Section'   },
+  { name:'DOC_Detail_Joinery_01',   description:'Window frame section (Scale 1:10)',  selected:false, type:'Detail'    },
+  { name:'DOC_Roof_Framing_Plan',   description:'Truss structural layout',            selected:false, type:'Plan'      },
+  { name:'DOC_Site_Master_Plan',    description:'Property bounds & drainage',         selected:false, type:'Site'      },
+];
+const DEMO_STYLES = ['DOC_Standard','DOC_Blueprint','DOC_HighContrast','DOC_DarkTechnical'];
+const DEMO_THUMBS = {};
+
+const SCENES = (Array.isArray(INJECTED_SCENES) && INJECTED_SCENES.length) ? INJECTED_SCENES : DEMO_SCENES;
+const STYLES = (Array.isArray(INJECTED_STYLES) && INJECTED_STYLES.length) ? INJECTED_STYLES : DEMO_STYLES;
+const THUMBS = (INJECTED_THUMBS && typeof INJECTED_THUMBS === 'object')    ? INJECTED_THUMBS : DEMO_THUMBS;
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ SVG DEMO GENERATORS (used when no real thumbnail) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+const DRAWING_GENERATORS = {
+  Plan: c => `<svg viewBox="0 0 600 400" class="w-full h-full"><g stroke="${c}" stroke-width="1.5" fill="none"><rect x="40" y="40" width="520" height="320" stroke-width="3"/><rect x="50" y="50" width="240" height="150"/><rect x="310" y="50" width="240" height="150"/><rect x="50" y="220" width="500" height="130"/><line x1="120" y1="40" x2="200" y2="40" stroke-width="5"/><line x1="380" y1="40" x2="460" y2="40" stroke-width="5"/><g stroke-dasharray="4 4" opacity="0.5"><line x1="20" y1="125" x2="580" y2="125"/><line x1="20" y1="285" x2="580" y2="285"/><line x1="170" y1="20" x2="170" y2="380"/><line x1="430" y1="20" x2="430" y2="380"/></g><rect x="70" y="70" width="80" height="40" rx="3" stroke-width="1"/><circle cx="430" cy="110" r="30" stroke-width="1"/></g></svg>`,
+  Elevation: c => `<svg viewBox="0 0 600 400" class="w-full h-full"><g stroke="${c}" stroke-width="1.5" fill="none"><line x1="20" y1="340" x2="580" y2="340" stroke-width="3"/><path d="M 60,340 L 60,160 L 300,80 L 540,160 L 540,340 Z" stroke-width="2.5"/><rect x="100" y="200" width="70" height="90"/><rect x="220" y="200" width="70" height="90"/><rect x="340" y="200" width="70" height="90"/><rect x="440" y="200" width="60" height="140"/><g opacity="0.4"><line x1="60" y1="220" x2="540" y2="220"/><line x1="60" y1="260" x2="540" y2="260"/><line x1="60" y1="300" x2="540" y2="300"/></g></g></svg>`,
+  Section:   c => `<svg viewBox="0 0 600 400" class="w-full h-full"><g stroke="${c}" stroke-width="1.5" fill="none"><path d="M 30,350 L 570,350 L 570,330 L 30,330 Z" fill="${c}" fill-opacity="0.15" stroke-width="2"/><rect x="70" y="315" width="460" height="15" fill="${c}" fill-opacity="0.1" stroke-width="2"/><rect x="70" y="210" width="460" height="12" fill="${c}" fill-opacity="0.1" stroke-width="2"/><rect x="70" y="100" width="460" height="12" fill="${c}" fill-opacity="0.1" stroke-width="2"/><rect x="70" y="100" width="18" height="230" fill="${c}" fill-opacity="0.4"/><rect x="290" y="100" width="18" height="230" fill="${c}" fill-opacity="0.4"/><rect x="512" y="100" width="18" height="230" fill="${c}" fill-opacity="0.4"/><path d="M 120,315 L 160,315 L 160,290 L 190,290 L 190,265 L 220,265 L 220,240 L 250,240 L 250,210" stroke-width="2"/></g></svg>`,
+  Detail:    c => `<svg viewBox="0 0 600 400" class="w-full h-full"><g stroke="${c}" stroke-width="1.5" fill="none"><circle cx="300" cy="200" r="140" stroke-dasharray="6 4"/><rect x="220" y="120" width="160" height="160" stroke-width="2"/><rect x="240" y="140" width="120" height="120" fill="${c}" fill-opacity="0.08"/><line x1="350" y1="150" x2="460" y2="100"/><text x="465" y="103" font-size="10" fill="${c}">Glazing Profile</text><line x1="330" y1="250" x2="460" y2="290"/><text x="465" y="293" font-size="10" fill="${c}">Thermal Break</text></g></svg>`,
+  Site:      c => `<svg viewBox="0 0 600 400" class="w-full h-full"><g stroke="${c}" stroke-width="1.5" fill="none"><rect x="40" y="40" width="520" height="320" stroke-width="2.5" stroke-dasharray="8 4"/><rect x="120" y="100" width="220" height="170" stroke-width="2"/><g opacity="0.4"><line x1="40" y1="200" x2="560" y2="200"/><line x1="300" y1="40" x2="300" y2="360"/></g><circle cx="450" cy="280" r="50" stroke-dasharray="4 3"/><path d="M 40,360 L 80,320 L 120,340 L 160,300 L 560,300" stroke-width="1"/></g></svg>`,
+};
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ STATE Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+const state = {
+  selected: new Set(SCENES.filter(s => s.selected).map(s => s.name)),
+  aspect: { A4:297/210, A3:420/297, A2:594/420, A1:841/594 },
+  displayMode: 'series',
+  currentSheet: 0
+};
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ THEME Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+const root = document.getElementById('root');
+const themeCheck = document.getElementById('theme-check');
+const toggleIcon = document.getElementById('toggle-icon');
+
+function applyTheme(isLight) {
+  root.classList.toggle('dark',  !isLight);
+  root.classList.toggle('light',  isLight);
+  toggleIcon.className = isLight
+    ? 'fa-solid fa-sun text-yellow-400'
+    : 'fa-solid fa-moon text-slate-400';
+  localStorage.setItem('doc_exporter_theme', isLight ? 'light' : 'dark');
+}
+
+themeCheck.addEventListener('change', () => applyTheme(themeCheck.checked));
+const saved = localStorage.getItem('doc_exporter_theme');
+const startLight = saved === 'light';
+themeCheck.checked = startLight;
+applyTheme(startLight);
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ CLOCK Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+function tick() { document.getElementById('current-time').textContent = new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}); }
+setInterval(tick,1000); tick();
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ STYLE DROPDOWN Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+const selStyle = document.getElementById('sel-style');
+// Real SketchUp styles
+STYLES.forEach(s => {
+  const o = new Option(s, s);
+  if (s === 'DOC_Standard') o.selected = true;
+  selStyle.add(o);
+});
+// Always offer demo/blueprint modes as extra options
+['DOC_Blueprint','DOC_HighContrast','DOC_DarkTechnical'].forEach(s => {
+  if (!STYLES.includes(s)) selStyle.add(new Option('Demo: ' + s.replace('DOC_',''), s));
+});
+if (selStyle.options.length === 0) selStyle.add(new Option('(current style)', ''));
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ SCENE LIST Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+function renderSceneList(filter = '') {
+  const container = document.getElementById('scene-list');
+  container.innerHTML = '';
+  const f = filter.toLowerCase();
+  const filtered = SCENES.filter(s =>
+    s.name.toLowerCase().includes(f) || (s.description||'').toLowerCase().includes(f));
+
+  filtered.forEach(scene => {
+    const sel = state.selected.has(scene.name);
+    const type = scene.type || (scene.name.match(/ELEV/i)?'Elevation':scene.name.match(/SECT/i)?'Section':scene.name.match(/DETAIL/i)?'Detail':'Plan');
+    const badgeCol = type==='Plan'?'emerald':type==='Elevation'?'amber':'purple';
+
+    const item = document.createElement('div');
+    item.className = `flex items-center gap-3 p-2.5 rounded-lg border transition cursor-pointer ${
+      sel ? 'dark:bg-blue-950/40 dark:border-blue-500/40 light:bg-blue-50 light:border-blue-300'
+          : 'dark:bg-slate-900/40 dark:border-slate-800/80 dark:hover:bg-slate-800/50 light:bg-white light:border-slate-200 light:hover:bg-slate-50'
+    }`;
+
+    // Thumbnail or SVG fallback
+    const thumb = THUMBS[scene.name]
+      ? `<img src="${THUMBS[scene.name]}" class="w-12 h-9 object-cover rounded border dark:border-slate-700 light:border-slate-300">`
+      : `<div class="w-12 h-9 rounded overflow-hidden dark:bg-slate-950 light:bg-slate-100 border dark:border-slate-800 light:border-slate-300 flex items-center justify-center">${(DRAWING_GENERATORS[type]||DRAWING_GENERATORS.Plan)(sel?'#38bdf8':'#64748b')}</div>`;
+
+    item.innerHTML = `
+      <div class="w-4 h-4 rounded border flex items-center justify-center shrink-0 transition
+                  ${sel ? 'bg-blue-600 border-blue-600' : 'dark:border-slate-600 light:border-slate-400'}">
+        ${sel ? '<i class="fa-solid fa-check text-[9px] text-white"></i>' : ''}
+      </div>
+      ${thumb}
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-xs font-medium truncate dark:text-slate-200 light:text-slate-700">${scene.name}</span>
+          <span class="text-[9px] px-1.5 rounded font-mono shrink-0 border
+            dark:bg-${badgeCol}-500/10 dark:text-${badgeCol}-400 dark:border-${badgeCol}-500/20
+            light:bg-${badgeCol}-50 light:text-${badgeCol}-600 light:border-${badgeCol}-200">${type}</span>
+        </div>
+        <p class="text-[10px] truncate mt-0.5 dark:text-slate-500 light:text-slate-400">${scene.description||'-'}</p>
+      </div>`;
+
+    item.addEventListener('click', () => {
+      state.selected.has(scene.name) ? state.selected.delete(scene.name) : state.selected.add(scene.name);
+      renderSceneList(filter);
+      renderSheets();
+    });
+    container.appendChild(item);
+  });
+}
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ SHEET PREVIEW Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+function drIncrement(base, i) {
+  const m = base.match(/^(.*?)(\d+)$/);
+  if (m) return m[1] + String(+m[2]+i).padStart(m[2].length,'0');
+  return base+'-'+String(i+1).padStart(3,'0');
+}
+
+function renderSheets() {
+  const list = SCENES.filter(s => state.selected.has(s.name));
+  const n = list.length;
+
+  if (n === 0) state.currentSheet = 0;
+  else state.currentSheet = Math.max(0, Math.min(state.currentSheet, n - 1));
+
+  const displayList = state.displayMode === 'single'
+    ? (n ? [list[state.currentSheet]] : [])
+    : list;
+
+  document.getElementById('sel-count').textContent = n;
+  document.getElementById('btn-export').disabled = n === 0;
+
+  const empty     = document.getElementById('preview-empty');
+  const container = document.getElementById('sheets-container');
+  container.innerHTML = '';
+
+  const prev = document.getElementById('btn-prev');
+  const next = document.getElementById('btn-next');
+  const indicator = document.getElementById('nav-indicator');
+  const navSep = document.getElementById('nav-sep');
+  const singleMode = state.displayMode === 'single';
+
+  prev.classList.toggle('hidden', !singleMode);
+  next.classList.toggle('hidden', !singleMode);
+  indicator.classList.toggle('hidden', !singleMode);
+  navSep.classList.toggle('hidden', !singleMode);
+  indicator.textContent = n ? `${state.currentSheet + 1} / ${n}` : '0 / 0';
+  prev.disabled = !n || state.currentSheet === 0;
+  next.disabled = !n || state.currentSheet === n - 1;
+
+  if (n === 0) { empty.style.display = 'flex'; return; }
+  empty.style.display = 'none';
+
+  const sheet  = document.getElementById('sel-sheet').value;
+  const orient = document.getElementById('sel-orient').value;
+  const style  = document.getElementById('sel-style').value;
+  const today  = new Date().toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});
+
+  // Sheet dimensions Ã¢â‚¬â€ always base on mm, then scale to preview px
+  const MM = { A4:[297,210], A3:[420,297], A2:[594,420], A1:[841,594] };
+  const [longMM, shortMM] = MM[sheet] || MM.A3;
+  const [wMM, hMM] = orient === 'landscape' ? [longMM, shortMM] : [shortMM, longMM];
+
+  // Scale to fit ~760px wide max
+  const MAX_W = 760;
+  const W = MAX_W;
+  const H = Math.round(W * hMM / wMM);
+
+  // Layout constants
+  const TB_RIGHT_PCT = 18;   // narrower title block Ã¢â‚¬â€ more professional
+  const MARGIN_PX    = 14;
+
+  const tbRightW = Math.round(W * TB_RIGHT_PCT / 100);
+
+  // Read all title block fields from the panel
+  const firm       = (document.getElementById('inp-firm')?.value       || 'YOUR FIRM NAME').toUpperCase();
+  const subtitle   =  document.getElementById('inp-subtitle')?.value   || 'Architecture & Interior Design';
+  const proj       = document.getElementById('inp-project')?.value || 'PROJECT';
+  const client     = document.getElementById('inp-client')?.value || 'VALUED CLIENT';
+  const drBase     = document.getElementById('inp-drnum')?.value || 'DR-001';
+  const scale      = document.getElementById('inp-scale')?.value || '1:100';
+  const drawnBy    =  document.getElementById('inp-drawn')?.value      || '-';
+  const checkedBy  =  document.getElementById('inp-checked')?.value    || '-';
+  const contractor =  document.getElementById('inp-contractor')?.value || '-' ;
+  const notes      = document.getElementById('inp-notes')?.value      || '';
+  const drawingTitleInput = document.getElementById('inp-drawing-title')?.value || '';
+
+  const stroke = style==='DOC_Blueprint'?'#0284c7':style==='DOC_DarkTechnical'?'#38bdf8':'#0f172a';
+  const bg     = style==='DOC_Blueprint'?'#f0f9ff':style==='DOC_DarkTechnical'?'#0f172a':'#ffffff';
+  const tx     = style==='DOC_DarkTechnical'?'#e2e8f0':'#0f172a';
+  const txMid  = style==='DOC_DarkTechnical'?'rgba(226,232,240,0.55)':'rgba(15,23,42,0.5)';
+  const cellBg = style==='DOC_DarkTechnical'?'rgba(255,255,255,0.04)':'#f8fafc';
+  const drColor= style==='DOC_Blueprint'?'#0284c7':style==='DOC_DarkTechnical'?'#38bdf8':'#1e3a8a';
+
+  displayList.forEach((scene) => {
+    const i = list.indexOf(scene);
+    const dr    = drIncrement(drBase, i);
+    const type  = scene.type||(scene.name.match(/ELEV/i)?'Elevation':scene.name.match(/SECT/i)?'Section':scene.name.match(/DETAIL/i)?'Detail':'Plan');
+    const title = drawingTitleInput || scene.name.replace(/^DOC_/,'').replace(/_/g,' ').toUpperCase();
+
+    const vpContent = THUMBS[scene.name]
+      ? `<img src="${THUMBS[scene.name]}" draggable="false" style="width:100%;height:100%;object-fit:contain;image-rendering:high-quality;pointer-events:none;">`
+      : `<div style="width:100%;height:100%;padding:16px;display:flex;align-items:center;justify-content:center;pointer-events:none;">${(DRAWING_GENERATORS[type]||DRAWING_GENERATORS.Plan)(stroke)}</div>`;
+
+    const card = document.createElement('div');
+    card.className = 'sheet-paper rounded-sm relative overflow-hidden';
+    card.style.cssText = `width:${W}px;height:${H}px;background:${bg};flex-shrink:0;font-family:'Helvetica Neue',Arial,sans-serif;`;
+
+    // All zones sit inside the margin frame Ã¢â‚¬â€ title block never overflows it
+    card.innerHTML = `
+      <!-- Outer sheet margin frame Ã¢â‚¬â€ darker for visibility -->
+      <div style="position:absolute;top:${MARGIN_PX}px;left:${MARGIN_PX}px;right:${MARGIN_PX}px;bottom:${MARGIN_PX}px;
+                  border:1.5px solid ${stroke === '#0f172a' ? '#0f172a' : stroke};pointer-events:none;z-index:2;"></div>
+
+      <!-- Viewport Ã¢â‚¬â€ fills the area left of title block, inside margin -->
+      <div style="position:absolute;
+                  top:${MARGIN_PX + 1}px;
+                  left:${MARGIN_PX + 1}px;
+                  right:${tbRightW + MARGIN_PX + 1}px;
+                  bottom:${MARGIN_PX + 1}px;
+                  background:${bg === '#0f172a' ? '#111827' : '#f7f8fa'};
+                  overflow:hidden;display:flex;align-items:center;justify-content:center;">
+        ${vpContent}
+        <div style="position:absolute;bottom:6px;left:8px;background:${bg};border:1px solid ${stroke}40;
+                    padding:1px 7px;font-size:7px;font-family:monospace;color:${txMid};">
+          SCALE ${scale}
+        </div>
+      </div>
+
+      <!-- RIGHT vertical title block Ã¢â‚¬â€ contained fully inside margin frame -->
+      <div style="position:absolute;
+                  top:${MARGIN_PX + 1}px;
+                  right:${MARGIN_PX + 1}px;
+                  bottom:${MARGIN_PX + 1}px;
+                  width:${tbRightW - 2}px;
+                  border-left:1.5px solid ${stroke};
+                  display:flex;flex-direction:column;
+                  background:${bg};overflow:hidden;
+                  font-family:'Helvetica Neue',Arial,sans-serif;">
+
+        <!-- Accent bar -->
+        <div style="height:3px;background:${stroke};flex-shrink:0;"></div>
+
+        <!-- NOTES section -->
+        <div style="padding:5px 7px;border-bottom:1px solid ${stroke}20;flex:1.2;overflow:hidden;min-height:0;">
+          <div style="font-size:7px;color:${txMid};text-transform:uppercase;letter-spacing:.08em;margin-bottom:3px;font-weight:600;">Notes</div>
+          <div style="font-size:7px;color:${txMid};line-height:1.45;white-space:pre-line;overflow:hidden;">${notes.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;') || '-'}</div>
+        </div>
+
+        <!-- REVISIONS section -->
+        <div style="border-bottom:1px solid ${stroke}20;flex-shrink:0;">
+          <div style="padding:3px 7px;background:${cellBg};border-bottom:1px solid ${stroke}15;">
+            <div style="font-size:7px;color:${txMid};text-transform:uppercase;letter-spacing:.08em;font-weight:600;">Revisions</div>
+          </div>
+          <div style="display:grid;grid-template-columns:2fr 1fr 1fr;border-bottom:1px solid ${stroke}10;">
+            <div style="padding:2px 5px;font-size:7px;color:${txMid};border-right:1px solid ${stroke}10;">DESCRIPTION</div>
+            <div style="padding:2px 5px;font-size:7px;color:${txMid};border-right:1px solid ${stroke}10;">DATE</div>
+            <div style="padding:2px 5px;font-size:7px;color:${txMid};">BY</div>
+          </div>
+          ${[0,1,2].map(()=>`<div style="display:grid;grid-template-columns:2fr 1fr 1fr;border-bottom:1px solid ${stroke}08;min-height:10px;">
+            <div style="border-right:1px solid ${stroke}08;"></div>
+            <div style="border-right:1px solid ${stroke}08;"></div>
+            <div></div>
+          </div>`).join('')}
+        </div>
+
+        <!-- PROJECT TITLE -->
+        <div style="padding:5px 7px;border-bottom:1px solid ${stroke}20;flex-shrink:0;">
+          <div style="font-size:7px;color:${txMid};text-transform:uppercase;letter-spacing:.07em;margin-bottom:2px;font-weight:600;">Project Title</div>
+          <div style="font-size:7px;font-weight:700;color:${tx};line-height:1.2;word-break:break-word;">${proj}</div>
+        </div>
+
+        <!-- CLIENT -->
+        <div style="padding:5px 7px;border-bottom:1px solid ${stroke}20;flex-shrink:0;">
+          <div style="font-size:7px;color:${txMid};text-transform:uppercase;letter-spacing:.07em;margin-bottom:2px;font-weight:600;">Client</div>
+          <div style="font-size:7px;color:${tx};line-height:1.2;">${client}</div>
+        </div>
+
+        <!-- DRAWING TITLE -->
+        <div style="padding:5px 7px;border-bottom:1px solid ${stroke}20;flex-shrink:0;">
+          <div style="font-size:7px;color:${txMid};text-transform:uppercase;letter-spacing:.07em;margin-bottom:2px;font-weight:600;">Drawing Title</div>
+          <div style="font-size:7px;font-weight:800;color:${tx};line-height:1.2;">${title}</div>
+          <div style="font-size:7px;color:${txMid};margin-top:2px;line-height:1.3;">${scene.description || ''}</div>
+        </div>
+
+        <!-- METADATA GRID: scale / date / drawn / checked -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid ${stroke}20;flex-shrink:0;">
+          <div style="padding:4px 7px;border-right:1px solid ${stroke}15;border-bottom:1px solid ${stroke}15;">
+            <div style="font-size:7px;color:${txMid};text-transform:uppercase;letter-spacing:.06em;">Scale</div>
+            <div style="font-size:7px;font-weight:700;color:${tx};margin-top:1px;">${scale}</div>
+          </div>
+          <div style="padding:4px 7px;border-bottom:1px solid ${stroke}15;">
+            <div style="font-size:7px;color:${txMid};text-transform:uppercase;letter-spacing:.06em;">Date</div>
+            <div style="font-size:7px;font-weight:600;color:${tx};margin-top:1px;">${today}</div>
+          </div>
+          <div style="padding:4px 7px;border-right:1px solid ${stroke}15;">
+            <div style="font-size:7px;color:${txMid};text-transform:uppercase;letter-spacing:.06em;">Drawn by</div>
+            <div style="font-size:7px;color:${tx};margin-top:1px;">${drawnBy}</div>
+          </div>
+          <div style="padding:4px 7px;">
+            <div style="font-size:7px;color:${txMid};text-transform:uppercase;letter-spacing:.06em;">Checked</div>
+            <div style="font-size:7px;color:${tx};margin-top:1px;">${checkedBy}</div>
+          </div>
+        </div>
+
+        <!-- CONTRACTOR -->
+        <div style="padding:4px 7px;border-bottom:1px solid ${stroke}20;flex-shrink:0;">
+          <div style="font-size:7px;color:${txMid};text-transform:uppercase;letter-spacing:.06em;">Contractor</div>
+          <div style="font-size:7px;color:${tx};margin-top:1px;word-break:break-word;">${contractor}</div>
+        </div>
+
+        <!-- SHEET NUMBER Ã¢â‚¬â€ prominent at bottom -->
+        <div style="padding:6px 8px;background:${cellBg};flex-shrink:0;">
+          <div style="font-size:7px;color:${txMid};text-transform:uppercase;letter-spacing:.08em;margin-bottom:3px;font-weight:600;">Sheet No.</div>
+          <div style="font-size:7px;font-weight:900;color:${drColor};line-height:1;">${dr}</div>
+        </div>
+
+        <!-- Firm name at very bottom -->
+        <div style="padding:4px 7px;border-top:1px solid ${stroke}20;flex-shrink:0;background:${stroke === '#0f172a' ? '#f0f2f5' : cellBg};">
+          <div style="font-size:7px;font-weight:800;color:${tx};line-height:1.1;">${firm}</div>
+          <div style="font-size:7px;color:${txMid};margin-top:1px;">${subtitle}</div>
+        </div>
+      </div>`;
+
+    const label = document.createElement('div');
+    label.className = 'text-xs text-center dark:text-slate-500 light:text-slate-400';
+    label.style.marginTop = '6px';
+    label.textContent = `Sheet ${i+1} of ${n} - ${sheet} ${orient} - ${scene.name}`;
+
+    container.appendChild(card);
+    container.appendChild(label);
+  });
+}
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ PAN + ZOOM (pan-surface based) Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+const panSurface  = document.getElementById('pan-surface');
+const previewArea = document.getElementById('preview-area');
+
+const pan = { x:0, y:0, zoom:1, dragging:false, lastX:0, lastY:0 };
+
+// pan-surface always uses transform-origin:0 0 Ã¢â‚¬â€ we handle offset math ourselves
+panSurface.style.transformOrigin = '0 0';
+
+function applyTransform() {
+  panSurface.style.transform = `translate(${pan.x}px,${pan.y}px) scale(${pan.zoom})`;
+  document.getElementById('zoom-level').textContent = Math.round(pan.zoom*100)+'%';
+}
+
+// Zoom toward a given viewport point (cx, cy are client coords relative to previewArea)
+function zoomAt(newZoom, cx, cy) {
+  const rect   = previewArea.getBoundingClientRect();
+  const px     = cx - rect.left;  // point in previewArea space
+  const py     = cy - rect.top;
+  const clamped = Math.max(0.2, Math.min(3.0, newZoom));
+  // Adjust translate so the point under cursor stays fixed
+  pan.x = px - (px - pan.x) * (clamped / pan.zoom);
+  pan.y = py - (py - pan.y) * (clamped / pan.zoom);
+  pan.zoom = clamped;
+  applyTransform();
+}
+
+// Zoom buttons Ã¢â‚¬â€ zoom toward viewport center
+function zoomCenter(delta) {
+  const rect = previewArea.getBoundingClientRect();
+  zoomAt(pan.zoom + delta, rect.left + rect.width/2, rect.top + rect.height/2);
+}
+
+document.getElementById('btn-zoom-in')   .addEventListener('click', () => zoomCenter(+0.15));
+document.getElementById('btn-zoom-out')  .addEventListener('click', () => zoomCenter(-0.15));
+document.getElementById('btn-zoom-reset').addEventListener('click', () => {
+  pan.x = 0; pan.y = 0; pan.zoom = 1; applyTransform();
+});
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ DISPLAY MODE + SHEET NAVIGATION Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+function setDisplayMode(mode) {
+  state.displayMode = mode;
+  const seriesBtn = document.getElementById('btn-mode-series');
+  const singleBtn = document.getElementById('btn-mode-single');
+  seriesBtn.classList.toggle('dark:bg-blue-600', mode === 'series');
+  seriesBtn.classList.toggle('dark:text-white', mode === 'series');
+  singleBtn.classList.toggle('dark:bg-blue-600', mode === 'single');
+  singleBtn.classList.toggle('dark:text-white', mode === 'single');
+  renderSheets();
+}
+
+document.getElementById('btn-mode-series').addEventListener('click', () => setDisplayMode('series'));
+document.getElementById('btn-mode-single').addEventListener('click', () => setDisplayMode('single'));
+
+document.getElementById('btn-prev').addEventListener('click', () => {
+  if (state.currentSheet > 0) {
+    state.currentSheet--;
+    renderSheets();
+  }
+});
+
+document.getElementById('btn-next').addEventListener('click', () => {
+  const n = SCENES.filter(s => state.selected.has(s.name)).length;
+  if (state.currentSheet < n - 1) {
+    state.currentSheet++;
+    renderSheets();
+  }
+});
+
+// Mouse wheel Ã¢â‚¬â€ zoom toward cursor, no scroll conflict
+previewArea.addEventListener('wheel', e => {
+  e.preventDefault();
+  e.stopPropagation();
+  const delta = e.deltaY < 0 ? 0.1 : -0.1;
+  zoomAt(pan.zoom + delta, e.clientX, e.clientY);
+}, { passive: false });
+
+// Drag pan Ã¢â‚¬â€ prevent default on mousedown to stop browser image/text selection
+previewArea.addEventListener('mousedown', e => {
+  if (e.button !== 0) return;
+  e.preventDefault();  // Ã¢â€ Â stops browser drag-select hijack
+  pan.dragging = true;
+  pan.lastX    = e.clientX;
+  pan.lastY    = e.clientY;
+  previewArea.style.cursor = 'grabbing';
+});
+
+window.addEventListener('mousemove', e => {
+  if (!pan.dragging) return;
+  pan.x += e.clientX - pan.lastX;
+  pan.y += e.clientY - pan.lastY;
+  pan.lastX = e.clientX;
+  pan.lastY = e.clientY;
+  applyTransform();
+});
+
+window.addEventListener('mouseup', e => {
+  if (!pan.dragging) return;
+  pan.dragging = false;
+  previewArea.style.cursor = 'grab';
+});
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ COLLAPSIBLE PANEL Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+const aside       = document.getElementById('aside-scenes');
+const panelScenes = document.getElementById('panel-scenes-content');
+const panelTB     = document.getElementById('panel-tb-content');
+const tabScenes   = document.getElementById('tab-scenes');
+const tabTB       = document.getElementById('tab-tb');
+
+function switchTab(tab) {
+  const isTB = tab === 'tb';
+  panelScenes.classList.toggle('hidden', isTB);
+  panelTB.classList.toggle('hidden', !isTB);
+  panelTB.classList.toggle('flex', isTB);
+  tabScenes.classList.toggle('dark:text-blue-400', !isTB);
+  tabScenes.classList.toggle('dark:border-blue-500', !isTB);
+  tabScenes.classList.toggle('dark:text-slate-500', isTB);
+  tabScenes.classList.toggle('dark:border-transparent', isTB);
+  tabTB.classList.toggle('dark:text-blue-400', isTB);
+  tabTB.classList.toggle('dark:border-blue-500', isTB);
+  tabTB.classList.toggle('dark:text-slate-500', !isTB);
+  tabTB.classList.toggle('dark:border-transparent', !isTB);
+  renderSheets();
+}
+const btnCollapse = document.getElementById('btn-collapse-panel');
+const btnExpand   = document.getElementById('btn-expand-panel');
+const collapseIcon= document.getElementById('collapse-icon');
+let panelOpen = true;
+
+function setPanelOpen(open) {
+  panelOpen = open;
+  if (open) {
+    aside.style.width = '288px';
+    aside.style.minWidth = '288px';
+    aside.style.opacity = '1';
+    aside.style.pointerEvents = '';
+    btnExpand.classList.add('hidden');
+    collapseIcon.className = 'fa-solid fa-angles-left text-xs';
+  } else {
+    aside.style.width = '0';
+    aside.style.minWidth = '0';
+    aside.style.opacity = '0';
+    aside.style.pointerEvents = 'none';
+    btnExpand.classList.remove('hidden');
+    btnExpand.style.display = 'flex';
+  }
+}
+
+btnCollapse.addEventListener('click', () => setPanelOpen(false));
+btnExpand  .addEventListener('click', () => setPanelOpen(true));
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ TOAST Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+function showToast(title, msg, err=false) {
+  const t = document.getElementById('toast');
+  document.getElementById('toast-title').textContent = title;
+  document.getElementById('toast-msg').textContent   = msg;
+  const icon = document.getElementById('toast-icon');
+  icon.className = err
+    ? 'w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-rose-500/20 border border-rose-500/30 text-rose-400'
+    : 'w-8 h-8 rounded-lg flex items-center justify-center shrink-0 bg-blue-500/20 border border-blue-500/30 text-blue-400';
+  icon.innerHTML = err ? '<i class="fa-solid fa-triangle-exclamation"></i>' : '<i class="fa-solid fa-circle-check"></i>';
+  t.classList.remove('opacity-0','translate-y-10','pointer-events-none');
+  setTimeout(() => t.classList.add('opacity-0','translate-y-10','pointer-events-none'), 3500);
+}
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ EVENTS Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+document.getElementById('scene-search').addEventListener('input', e => renderSceneList(e.target.value));
+document.getElementById('btn-select-all').addEventListener('click', () => { SCENES.forEach(s => state.selected.add(s.name)); renderSceneList(); renderSheets(); });
+document.getElementById('btn-clear-all') .addEventListener('click', () => { state.selected.clear(); renderSceneList(); renderSheets(); });
+
+['inp-firm','inp-subtitle','inp-project','inp-client','inp-drawing-title','inp-drnum','inp-scale','inp-drawn','inp-checked','inp-contractor','inp-notes'].forEach(id =>
+  document.getElementById(id).addEventListener('input', renderSheets));
+['sel-sheet','sel-orient','sel-style'].forEach(id =>
+  document.getElementById(id).addEventListener('change', renderSheets));
+
+document.getElementById('btn-cancel').addEventListener('click', () => {
+  if (IS_SKETCHUP) { sketchup.cancel(); }
+  else { showToast('Cancelled','Form reset.'); }
+});
+
+document.getElementById('btn-export').addEventListener('click', () => {
+  if (IS_SKETCHUP) {
+    sketchup.run_export(JSON.stringify({
+      project:        document.getElementById('inp-project').value,
+      drawing_number: document.getElementById('inp-drnum').value,
+      scale:          document.getElementById('inp-scale').value,
+      sheet_size:     document.getElementById('sel-sheet').value,
+      orientation:    document.getElementById('sel-orient').value,
+      style:          document.getElementById('sel-style').value,
+      scenes:         [...state.selected]
+    }));
+  } else {
+    // Demo mode: simulate export
+    const btn = document.getElementById('btn-export');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner animate-spin"></i><span>Generating PDF...</span>';
+    setTimeout(() => {
+      btn.disabled = false;
+      btn.innerHTML = '<i class="fa-solid fa-file-pdf"></i><span>Export PDF</span>';
+      showToast('Export Complete', `Generated ${state.selected.size} sheet PDF.`);
+    }, 2000);
+  }
+});
+
+// Ã¢â€â‚¬Ã¢â€â‚¬ INIT Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬Ã¢â€â‚¬
+renderSceneList();
+renderSheets();
+</script>
+</body>
+</html>

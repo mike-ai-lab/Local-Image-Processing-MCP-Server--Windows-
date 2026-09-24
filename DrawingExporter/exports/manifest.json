@@ -1,0 +1,45 @@
+{
+  "project": "PROJECT",
+  "drawing_number": "DR-001",
+  "scale": "1:100",
+  "sheet_size": "A3",
+  "orientation": "landscape",
+  "date": "24 Sep 2026",
+  "views": [
+    {
+      "scene": "DOC_ first_1",
+      "file": "C:/Users/Administrator/Local Image Processing MCP Server (Windows)/DrawingExporter/exports/DOC__first_1.png",
+      "description": ""
+    },
+    {
+      "scene": "Scene 2",
+      "file": "C:/Users/Administrator/Local Image Processing MCP Server (Windows)/DrawingExporter/exports/Scene_2.png",
+      "description": ""
+    },
+    {
+      "scene": "Scene 7",
+      "file": "C:/Users/Administrator/Local Image Processing MCP Server (Windows)/DrawingExporter/exports/Scene_7.png",
+      "description": ""
+    },
+    {
+      "scene": "Scene 5",
+      "file": "C:/Users/Administrator/Local Image Processing MCP Server (Windows)/DrawingExporter/exports/Scene_5.png",
+      "description": ""
+    },
+    {
+      "scene": "Scene 6",
+      "file": "C:/Users/Administrator/Local Image Processing MCP Server (Windows)/DrawingExporter/exports/Scene_6.png",
+      "description": ""
+    },
+    {
+      "scene": "Scene 3",
+      "file": "C:/Users/Administrator/Local Image Processing MCP Server (Windows)/DrawingExporter/exports/Scene_3.png",
+      "description": ""
+    },
+    {
+      "scene": "Scene 4",
+      "file": "C:/Users/Administrator/Local Image Processing MCP Server (Windows)/DrawingExporter/exports/Scene_4.png",
+      "description": ""
+    }
+  ]
+}

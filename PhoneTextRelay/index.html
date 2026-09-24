@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Phone Text Relay</title>
+  <style>
+    :root {
+      --bg: #0a0a0a; --surface: #121212; --surface-elevated: #1a1a1a;
+      --border: #262626; --border-focus: #404040;
+      --text-main: #f4f4f5; --text-muted: #71717a;
+      --accent: #27272a; --accent-hover: #3f3f46;
+      --status-connected: #22c55e; --status-connecting: #eab308; --status-disconnected: #ef4444;
+      --progress-fill: #22c55e;
+      --font: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{background:var(--bg);color:var(--text-main);font-family:var(--font);
+      height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden;
+      -webkit-font-smoothing:antialiased;
+      padding-bottom:env(safe-area-inset-bottom);
+      padding-top:env(safe-area-inset-top);
+    }
+
+    /* Header */
+    header{padding:12px 20px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0}
+    .title{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+    .status-badge{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text-muted);background:var(--surface-elevated);padding:4px 10px;border-radius:9999px;border:1px solid var(--border)}
+    .status-dot{width:6px;height:6px;border-radius:50%;background:var(--status-connecting);transition:background .3s}
+    .status-badge.connected .status-dot{background:var(--status-connected)}
+    .status-badge.reconnecting .status-dot{background:var(--status-disconnected)}
+
+    /* Editor */
+    .editor-wrap{flex:1;display:flex;flex-direction:column;min-height:0}
+    textarea{flex:1;width:100%;background:var(--bg);color:var(--text-main);border:0;outline:0;padding:20px 24px;font-family:var(--font);font-size:15px;line-height:1.65;resize:none}
+    textarea::placeholder{color:#3f3f46}
+
+    /* Drop overlay */
+    #drop-overlay{position:fixed;inset:0;background:rgba(0,0,0,.78);display:flex;align-items:center;justify-content:center;z-index:100;opacity:0;pointer-events:none;transition:opacity .15s;padding-bottom:env(safe-area-inset-bottom)}
+    #drop-overlay.active{opacity:1;pointer-events:all}
+    .drop-inner{border:2px dashed #404040;border-radius:12px;padding:48px 64px;text-align:center;color:var(--text-muted);font-size:14px}
+    .drop-inner span{display:block;font-size:42px;margin-bottom:12px}
+
+    /* Upload queue */
+    #queue{background:var(--surface);border-top:1px solid var(--border);flex-shrink:0}
+    #queue:empty{display:none}
+    .q-item{display:flex;align-items:center;gap:12px;padding:9px 20px;border-bottom:1px solid var(--border);font-size:12px}
+    .q-item:last-child{border-bottom:0}
+    .q-name{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-main)}
+    .q-status{font-size:11px;white-space:nowrap}
+    .q-status.uploading{color:var(--status-connecting)}.q-status.done{color:var(--status-connected)}.q-status.fail{color:var(--status-disconnected)}
+    .q-bar-wrap{width:80px;height:4px;background:#1f1f1f;border-radius:2px;overflow:hidden}
+    .q-bar{height:100%;width:0%;background:var(--progress-fill);border-radius:2px;transition:width .1s}
+
+    /* Files panel */
+    #files-panel{display:flex;flex-direction:column;background:var(--surface);flex-shrink:0;min-height:0;transition:max-height .25s ease}
+    #files-panel.empty{display:none}
+    #files-panel.collapsed{max-height:38px!important;overflow:hidden}
+    #files-panel:not(.collapsed){max-height:42vh}
+
+    /* Collapsible header bar */
+    .files-header{display:flex;align-items:center;gap:8px;padding:0 14px;height:38px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);flex-shrink:0;cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;background:var(--surface)}
+    .files-header:hover{background:var(--surface-elevated)}
+    .files-header-label{font-size:12px;color:var(--text-muted);flex:1}
+    .files-header-count{font-size:11px;color:var(--text-muted);margin-right:4px}
+    .files-chevron{font-size:10px;color:var(--text-muted);transition:transform .22s;display:inline-block}
+    #files-panel.collapsed .files-chevron{transform:rotate(-90deg)}
+
+    /* Toolbar */
+    .files-toolbar{display:flex;align-items:center;gap:8px;padding:8px 14px;border-bottom:1px solid var(--border);flex-shrink:0;flex-wrap:wrap}
+    .files-toolbar input[type=text]{flex:1;min-width:90px;background:var(--surface-elevated);border:1px solid var(--border);color:var(--text-main);font-family:var(--font);font-size:12px;padding:5px 10px;border-radius:4px;outline:none}
+    .files-toolbar input[type=text]:focus{border-color:var(--border-focus)}
+    .files-toolbar input[type=text]::placeholder{color:var(--text-muted)}
+    .tb-group{display:flex;gap:4px;align-items:center}
+    .tb-label{font-size:11px;color:var(--text-muted);margin-right:2px}
+    select.tb-select{background:var(--surface-elevated);border:1px solid var(--border);color:var(--text-main);font-family:var(--font);font-size:12px;padding:4px 8px;border-radius:4px;cursor:pointer;outline:none}
+    select.tb-select:focus{border-color:var(--border-focus)}
+    .tb-btn{display:inline-flex;align-items:center;padding:4px 10px;background:var(--accent);color:var(--text-muted);border:1px solid var(--border);border-radius:4px;font-family:var(--font);font-size:11px;cursor:pointer;transition:all .15s;user-select:none}
+    .tb-btn:hover{background:var(--accent-hover);color:var(--text-main);border-color:var(--border-focus)}
+
+    /* File list */
+    .files-list{overflow-y:auto;flex:1}
+    .file{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border);font-size:12px;transition:background .12s;cursor:pointer;-webkit-tap-highlight-color:transparent}
+    .file:last-child{border-bottom:0}
+    .file:hover{background:var(--surface-elevated)}
+    .file-icon{flex-shrink:0;width:48px;height:48px;border-radius:6px;overflow:hidden;background:var(--surface-elevated);display:flex;align-items:center;justify-content:center}
+    .file-icon img{width:48px;height:48px;object-fit:cover;border-radius:6px;display:block}
+    .file-info{flex:1;min-width:0}
+    .file-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-main)}
+    .file-meta{color:var(--text-muted);font-size:11px;margin-top:2px}
+    .file-actions{display:flex;gap:6px;flex-shrink:0}
+    .file-dl,.file-del{padding:3px 9px;border-radius:3px;font-family:var(--font);font-size:11px;cursor:pointer;border:1px solid var(--border);background:var(--accent);color:var(--text-muted);transition:all .12s;text-decoration:none;display:inline-flex;align-items:center}
+    .file-dl:hover{background:var(--accent-hover);color:var(--text-main)}
+    .file-del:hover{background:#2a1215;color:#f87171;border-color:#7f1d1d}
+    .files-empty{padding:20px;text-align:center;color:var(--text-muted);font-size:12px}
+
+    /* Footer */
+    footer{padding:12px 20px;background:var(--surface);border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0}
+    .action-group{display:flex;gap:8px}
+    button,.filebtn{display:inline-flex;align-items:center;justify-content:center;padding:7px 14px;background:var(--accent);color:var(--text-main);border:1px solid var(--border);border-radius:4px;font-family:var(--font);font-size:13px;font-weight:500;cursor:pointer;transition:all .15s;user-select:none}
+    button:hover,.filebtn:hover{background:var(--accent-hover);border-color:var(--border-focus)}
+    button:active,.filebtn:active{transform:translateY(1px)}
+    .btn-ghost{background:transparent;color:var(--text-muted);border-color:transparent}
+    .btn-ghost:hover{color:var(--text-main);background:var(--accent);border-color:var(--border)}
+
+    /* Preview modal */
+    #modal{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;
+      background:rgba(0,0,0,.93);opacity:0;pointer-events:none;
+      transition:opacity .18s, transform .22s;
+      padding-bottom:env(safe-area-inset-bottom);
+      padding-top:env(safe-area-inset-top);
+      touch-action:none;
+    }
+    #modal.open{opacity:1;pointer-events:all}
+    /* swipe-down animation */
+    #modal.swipe-closing{opacity:0;transform:translateY(60px)}
+
+    .modal-header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0}
+    .modal-nav{display:flex;gap:4px}
+    .modal-nav-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;background:var(--accent);color:var(--text-muted);border:1px solid var(--border);border-radius:4px;font-size:14px;cursor:pointer;transition:all .15s;user-select:none}
+    .modal-nav-btn:hover{background:var(--accent-hover);color:var(--text-main)}
+    .modal-nav-btn:disabled{opacity:.25;cursor:default}
+    .modal-title{flex:1;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-main);margin:0 8px}
+    .modal-actions{display:flex;gap:8px;flex-shrink:0}
+    .modal-btn{display:inline-flex;align-items:center;justify-content:center;padding:6px 14px;background:var(--accent);color:var(--text-main);border:1px solid var(--border);border-radius:4px;font-family:var(--font);font-size:12px;cursor:pointer;text-decoration:none;transition:all .15s;white-space:nowrap}
+    .modal-btn:hover{background:var(--accent-hover);border-color:var(--border-focus)}
+    .modal-close{background:transparent;border-color:transparent;color:var(--text-muted);font-size:18px;padding:4px 10px}
+    .modal-close:hover{color:var(--text-main);background:var(--accent);border-color:var(--border)}
+
+    .modal-body{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:16px;position:relative}
+    .modal-body img{max-width:100%;max-height:100%;object-fit:contain;border-radius:4px;display:block;pointer-events:none}
+    .modal-body video{max-width:100%;max-height:100%;outline:none;border-radius:4px}
+    .modal-body audio{width:min(420px,100%)}
+    .modal-body iframe{width:100%;height:100%;border:none;border-radius:4px;background:#fff}
+    .modal-body pre{width:100%;height:100%;overflow:auto;font-family:var(--font);font-size:13px;line-height:1.6;color:var(--text-main);white-space:pre-wrap;word-break:break-word;background:var(--surface-elevated);padding:20px;border-radius:6px;border:1px solid var(--border)}
+    .modal-unsupported{text-align:center;color:var(--text-muted);font-size:14px;padding:40px}
+    .modal-unsupported p{margin-top:8px;font-size:12px}
+
+    /* slide transition */
+    .modal-body.slide-left{animation:slideLeft .18s ease forwards}
+    .modal-body.slide-right{animation:slideRight .18s ease forwards}
+    @keyframes slideLeft{from{transform:translateX(40px);opacity:0}to{transform:translateX(0);opacity:1}}
+    @keyframes slideRight{from{transform:translateX(-40px);opacity:0}to{transform:translateX(0);opacity:1}}
+
+    @media(max-width:600px){
+      .files-toolbar{gap:6px}
+      .tb-label{display:none}
+      .modal-body{padding:8px}
+      .modal-header{padding:10px 12px}
+    }
+  </style>
+</head>
+<body>
+
+<div id="drop-overlay">
+  <div class="drop-inner"><span>📂</span>Drop files to upload</div>
+</div>
+
+<!-- Preview modal -->
+<div id="modal">
+  <div class="modal-header">
+    <div class="modal-nav">
+      <button class="modal-nav-btn" id="modal-prev" title="Previous">&#8592;</button>
+      <button class="modal-nav-btn" id="modal-next" title="Next">&#8594;</button>
+    </div>
+    <div class="modal-title" id="modal-title"></div>
+    <div class="modal-actions">
+      <a class="modal-btn" id="modal-dl" href="#" download>&#8595; Download</a>
+      <button class="modal-btn modal-close" id="modal-close">&#x2715;</button>
+    </div>
+  </div>
+  <div class="modal-body" id="modal-body"></div>
+</div>
+
+<header>
+  <div class="title">Phone Text Relay</div>
+  <div class="status-badge" id="badge">
+    <span class="status-dot"></span>
+    <span id="s">Connecting...</span>
+  </div>
+</header>
+
+<div class="editor-wrap">
+  <textarea id="t" autofocus placeholder="Type or paste content here..."></textarea>
+</div>
+
+<div id="queue"></div>
+
+<div id="files-panel" class="empty">
+  <!-- Collapse toggle bar -->
+  <div class="files-header" id="files-toggle">
+    <span class="files-chevron">&#9660;</span>
+    <span class="files-header-label">Files</span>
+    <span class="files-header-count" id="files-count"></span>
+  </div>
+  <div class="files-toolbar">
+    <input type="text" id="search" placeholder="Search files…">
+    <div class="tb-group">
+      <span class="tb-label">Type</span>
+      <select class="tb-select" id="filter-type">
+        <option value="">All</option>
+        <option value="image">Images</option>
+        <option value="pdf">PDF</option>
+        <option value="audio">Audio</option>
+        <option value="video">Video</option>
+        <option value="text">Text</option>
+        <option value="other">Other</option>
+      </select>
+    </div>
+    <div class="tb-group">
+      <span class="tb-label">Sort</span>
+      <select class="tb-select" id="sort-by">
+        <option value="date-desc">Newest</option>
+        <option value="date-asc">Oldest</option>
+        <option value="name-asc">Name A–Z</option>
+        <option value="name-desc">Name Z–A</option>
+        <option value="size-desc">Largest</option>
+        <option value="size-asc">Smallest</option>
+      </select>
+    </div>
+    <button class="tb-btn" id="clear-all-files">Clear All</button>
+  </div>
+  <div class="files-list" id="files"></div>
+</div>
+
+<footer>
+  <label class="filebtn">
+    &#8593; Upload
+    <input id="file-picker" type="file" multiple hidden>
+  </label>
+  <div class="action-group">
+    <button id="clear" class="btn-ghost">Clear text</button>
+    <button id="copy">Copy</button>
+  </div>
+</footer>
+
+<script>
+  const qs = id => document.getElementById(id);
+  const t = qs('t'), s = qs('s'), badge = qs('badge');
+  const filesEl = qs('files'), panel = qs('files-panel');
+  const queue = qs('queue'), picker = qs('file-picker');
+  const searchEl = qs('search'), filterType = qs('filter-type'), sortBy = qs('sort-by');
+  const filesCount = qs('files-count');
+
+  let ws, fileMap = {};
+
+  const fmt = n => n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':n<1073741824?(n/1048576).toFixed(1)+' MB':(n/1073741824).toFixed(2)+' GB';
+  const fmtDate = ts => new Date(ts*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+  const esc = x => x.replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+
+  function fileCategory(name) {
+    const e = name.split('.').pop().toLowerCase();
+    if (['jpg','jpeg','png','gif','webp','svg','bmp'].includes(e)) return 'image';
+    if (e==='pdf') return 'pdf';
+    if (['mp3','wav','ogg','flac','aac','m4a'].includes(e)) return 'audio';
+    if (['mp4','mov','avi','mkv','webm'].includes(e)) return 'video';
+    if (['txt','md','log','csv','json','js','ts','py','html','css'].includes(e)) return 'text';
+    return 'other';
+  }
+
+  // ── Collapsible panel ─────────────────────────────────────────
+  let panelCollapsed = false;
+  qs('files-toggle').addEventListener('click', () => {
+    panelCollapsed = !panelCollapsed;
+    panel.classList.toggle('collapsed', panelCollapsed);
+  });
+
+  function renderFiles() {
+    const q = searchEl.value.trim().toLowerCase();
+    const ft = filterType.value;
+    const sb = sortBy.value;
+    let list = Object.values(fileMap);
+    if (q) list = list.filter(f => f.name.toLowerCase().includes(q));
+    if (ft) list = list.filter(f => fileCategory(f.name) === ft);
+    list.sort((a,b) => {
+      switch(sb){
+        case 'date-desc': return b.mtime-a.mtime;
+        case 'date-asc':  return a.mtime-b.mtime;
+        case 'name-asc':  return a.name.localeCompare(b.name);
+        case 'name-desc': return b.name.localeCompare(a.name);
+        case 'size-desc': return b.size-a.size;
+        case 'size-asc':  return a.size-b.size;
+        default: return 0;
+      }
+    });
+
+    const total = Object.keys(fileMap).length;
+    if (total === 0) { panel.classList.add('empty'); filesCount.textContent=''; return; }
+    panel.classList.remove('empty');
+    filesCount.textContent = total + ' file' + (total===1?'':'s');
+
+    if (list.length === 0) { filesEl.innerHTML='<div class="files-empty">No files match</div>'; return; }
+
+    filesEl.innerHTML = list.map(f => `
+      <div class="file" data-fname="${esc(f.name)}">
+        <div class="file-icon"><img src="${esc(f.thumb)}" alt="" loading="lazy" onerror="this.style.opacity='.3'"></div>
+        <div class="file-info">
+          <div class="file-name" title="${esc(f.name)}">${esc(f.name)}</div>
+          <div class="file-meta">${fmt(f.size)} &middot; ${fmtDate(f.mtime)}</div>
+        </div>
+        <div class="file-actions">
+          <a class="file-dl" href="${esc(f.url)}" download="${esc(f.name)}">&#8595;</a>
+          <button class="file-del" data-name="${esc(f.name)}">&#x2715;</button>
+        </div>
+      </div>`).join('');
+
+    filesEl.querySelectorAll('.file-del').forEach(btn => btn.onclick = () => deleteFile(btn.dataset.name));
+  }
+
+  function addFileData(f) { fileMap[f.name]=f; renderFiles(); }
+  function removeFileData(name) { delete fileMap[name]; renderFiles(); }
+
+  async function deleteFile(name) {
+    try { await fetch('/delete/'+encodeURIComponent(name),{method:'DELETE'}); }
+    catch { alert('Delete failed: '+name); }
+  }
+
+  qs('clear-all-files').onclick = async () => {
+    if (!confirm('Delete all uploaded files?')) return;
+    for (const name of Object.keys(fileMap)) await deleteFile(name);
+  };
+
+  // ── WebSocket ─────────────────────────────────────────────────
+  function connect() {
+    ws = new WebSocket('ws://'+location.hostname+':8765');
+    ws.onopen = () => { s.textContent='Connected'; badge.className='status-badge connected'; };
+    ws.onclose = () => { s.textContent='Reconnecting…'; badge.className='status-badge reconnecting'; setTimeout(connect,800); };
+    ws.onmessage = e => {
+      const o = JSON.parse(e.data);
+      if (o.text!==undefined && o.text!==t.value) t.value=o.text;
+      if (o.file) addFileData(o.file);
+      if (o.files) { fileMap={}; o.files.forEach(f=>{fileMap[f.name]=f;}); renderFiles(); }
+      if (o.deleted) removeFileData(o.deleted);
+    };
+    t.oninput = () => { if(ws&&ws.readyState===1) ws.send(JSON.stringify({text:t.value})); };
+  }
+
+  // ── Upload ────────────────────────────────────────────────────
+  function uploadFile(file) {
+    return new Promise(resolve => {
+      const item = document.createElement('div');
+      item.className='q-item';
+      item.innerHTML=`<div class="q-name">${esc(file.name)}</div><div class="q-bar-wrap"><div class="q-bar"></div></div><div class="q-status uploading">0%</div>`;
+      queue.appendChild(item);
+      const bar=item.querySelector('.q-bar'), stat=item.querySelector('.q-status');
+      const fd=new FormData(); fd.append('file',file);
+      const xhr=new XMLHttpRequest(); xhr.open('POST','/upload');
+      xhr.upload.onprogress=e=>{if(!e.lengthComputable)return;const p=Math.round(e.loaded/e.total*100);bar.style.width=p+'%';stat.textContent=p+'%';};
+      xhr.onload=()=>{
+        if(xhr.status===200){bar.style.width='100%';stat.textContent='Done';stat.className='q-status done';}
+        else{stat.textContent='Failed';stat.className='q-status fail';}
+        setTimeout(()=>item.remove(),1800); resolve();
+      };
+      xhr.onerror=()=>{stat.textContent='Error';stat.className='q-status fail';setTimeout(()=>item.remove(),2500);resolve();};
+      xhr.send(fd);
+    });
+  }
+  async function uploadFiles(files){for(const f of files) await uploadFile(f);}
+
+  // Drag & drop
+  let dragCounter=0;
+  const overlay=qs('drop-overlay');
+  document.addEventListener('dragenter',e=>{if([...e.dataTransfer.types].includes('Files')){dragCounter++;overlay.classList.add('active');}});
+  document.addEventListener('dragleave',()=>{if(--dragCounter<=0){dragCounter=0;overlay.classList.remove('active');}});
+  document.addEventListener('dragover',e=>e.preventDefault());
+  document.addEventListener('drop',e=>{e.preventDefault();dragCounter=0;overlay.classList.remove('active');const f=[...e.dataTransfer.files];if(f.length)uploadFiles(f);});
+
+  // Paste images
+  document.addEventListener('paste',e=>{
+    const imgs=[...(e.clipboardData?.items||[])].filter(i=>i.kind==='file'&&i.type.startsWith('image/'));
+    if(!imgs.length)return; e.preventDefault();
+    uploadFiles(imgs.map(i=>{const f=i.getAsFile();return new File([f],'paste-'+Date.now()+'.'+(f.type.split('/')[1]||'png'),{type:f.type});}));
+  });
+
+  picker.onchange=()=>{uploadFiles([...picker.files]);picker.value='';};
+  qs('clear').onclick=()=>{t.value='';if(ws&&ws.readyState===1)ws.send(JSON.stringify({text:''}));t.focus();};
+  qs('copy').onclick=async()=>{
+    try{await navigator.clipboard.writeText(t.value);}catch{t.select();document.execCommand('copy');}
+    const b=qs('copy');b.textContent='Copied!';setTimeout(()=>b.textContent='Copy',900);
+  };
+
+  // ── Preview modal ─────────────────────────────────────────────
+  const modal=qs('modal'), modalTitle=qs('modal-title');
+  const modalBody=qs('modal-body'), modalDl=qs('modal-dl');
+  let modalMedia=null, currentList=[], currentIdx=0;
+
+  function getFilteredList() {
+    // same list as renderFiles but without mutation
+    const q=searchEl.value.trim().toLowerCase(), ft=filterType.value, sb=sortBy.value;
+    let list=Object.values(fileMap);
+    if(q) list=list.filter(f=>f.name.toLowerCase().includes(q));
+    if(ft) list=list.filter(f=>fileCategory(f.name)===ft);
+    list.sort((a,b)=>{
+      switch(sb){case 'date-desc':return b.mtime-a.mtime;case 'date-asc':return a.mtime-b.mtime;
+        case 'name-asc':return a.name.localeCompare(b.name);case 'name-desc':return b.name.localeCompare(a.name);
+        case 'size-desc':return b.size-a.size;case 'size-asc':return a.size-b.size;default:return 0;}
+    });
+    return list;
+  }
+
+  function loadIntoModal(f, slideDir) {
+    modalTitle.textContent=f.name;
+    modalDl.href=f.url; modalDl.download=f.name;
+    if(modalMedia){try{modalMedia.pause();}catch{}modalMedia=null;}
+
+    const cat=fileCategory(f.name);
+    let el;
+
+    if(cat==='image'){
+      el=document.createElement('img'); el.src=f.preview; el.alt=f.name;
+    } else if(cat==='video'){
+      el=document.createElement('video'); el.src=f.preview; el.controls=true;
+      modalMedia=el;
+    } else if(cat==='audio'){
+      el=document.createElement('audio'); el.src=f.preview; el.controls=true;
+      modalMedia=el;
+    } else if(cat==='pdf'){
+      el=document.createElement('iframe'); el.src=f.preview; el.title=f.name;
+    } else if(cat==='text'){
+      el=document.createElement('pre'); el.textContent='Loading…';
+      fetch(f.preview).then(r=>r.text()).then(txt=>{el.textContent=txt;}).catch(()=>{el.textContent='(Failed to load)';});
+    } else {
+      modalBody.innerHTML='<div class="modal-unsupported">No preview available<p>Download to open this file</p></div>';
+      updateNavBtns(); return;
+    }
+
+    modalBody.innerHTML='';
+    modalBody.appendChild(el);
+    if(slideDir){
+      modalBody.classList.remove('slide-left','slide-right');
+      void modalBody.offsetWidth; // reflow
+      modalBody.classList.add(slideDir==='next'?'slide-left':'slide-right');
+    }
+    updateNavBtns();
+  }
+
+  function updateNavBtns() {
+    qs('modal-prev').disabled = currentIdx <= 0;
+    qs('modal-next').disabled = currentIdx >= currentList.length - 1;
+  }
+
+  function openPreview(f) {
+    currentList = getFilteredList();
+    currentIdx = currentList.findIndex(x=>x.name===f.name);
+    if(currentIdx===-1){currentList=[f];currentIdx=0;}
+    loadIntoModal(f, null);
+    modal.classList.add('open');
+  }
+
+  function closePreview() {
+    modal.classList.add('swipe-closing');
+    setTimeout(()=>{
+      modal.classList.remove('open','swipe-closing');
+      modal.style.transform='';
+      if(modalMedia){try{modalMedia.pause();}catch{}modalMedia=null;}
+      setTimeout(()=>{modalBody.innerHTML='';},50);
+    },220);
+  }
+
+  function navTo(dir) {
+    const next = currentIdx + (dir==='next'?1:-1);
+    if(next<0||next>=currentList.length) return;
+    currentIdx=next;
+    loadIntoModal(currentList[currentIdx], dir);
+  }
+
+  qs('modal-prev').onclick = e => { e.stopPropagation(); navTo('prev'); };
+  qs('modal-next').onclick = e => { e.stopPropagation(); navTo('next'); };
+  qs('modal-close').onclick = closePreview;
+  document.addEventListener('keydown', e => {
+    if(!modal.classList.contains('open')) return;
+    if(e.key==='Escape') closePreview();
+    if(e.key==='ArrowRight') navTo('next');
+    if(e.key==='ArrowLeft') navTo('prev');
+  });
+
+  // Click backdrop to close (but not header or content elements)
+  modal.addEventListener('click', e => {
+    if(e.target===modal || e.target===modalBody) closePreview();
+  });
+
+  // ── Touch gestures on modal ───────────────────────────────────
+  let touchStartX=0, touchStartY=0, touchStartTime=0;
+
+  modal.addEventListener('touchstart', e => {
+    touchStartX=e.touches[0].clientX;
+    touchStartY=e.touches[0].clientY;
+    touchStartTime=Date.now();
+  }, {passive:true});
+
+  modal.addEventListener('touchmove', e => {
+    // allow vertical scroll inside pre/iframe
+    const dy=e.touches[0].clientY-touchStartY;
+    const dx=e.touches[0].clientX-touchStartX;
+    if(Math.abs(dy)>Math.abs(dx) && dy>0) {
+      // swipe-down: animate the modal following the finger
+      const pct=Math.min(dy,200);
+      modal.style.transform=`translateY(${pct}px)`;
+      modal.style.opacity=String(1-pct/300);
+    }
+  }, {passive:true});
+
+  modal.addEventListener('touchend', e => {
+    const dx=e.changedTouches[0].clientX-touchStartX;
+    const dy=e.changedTouches[0].clientY-touchStartY;
+    const dt=Date.now()-touchStartTime;
+    modal.style.transform=''; modal.style.opacity='';
+
+    // swipe down to close — fast flick or dragged far enough
+    if(dy>90 && Math.abs(dx)<80) { closePreview(); return; }
+    // swipe left/right to navigate — only if mostly horizontal
+    if(Math.abs(dx)>60 && Math.abs(dy)<50 && dt<400) {
+      if(dx<0) navTo('next');
+      else navTo('prev');
+    }
+  }, {passive:true});
+
+  // File row click → preview
+  filesEl.addEventListener('click', e => {
+    const row=e.target.closest('.file');
+    if(!row) return;
+    if(e.target.closest('.file-dl')||e.target.closest('.file-del')) return;
+    const name=row.dataset.fname;
+    if(name&&fileMap[name]) openPreview(fileMap[name]);
+  });
+
+  searchEl.addEventListener('input', renderFiles);
+  filterType.addEventListener('change', renderFiles);
+  sortBy.addEventListener('change', renderFiles);
+
+  connect();
+</script>
+</body>
+</html>
