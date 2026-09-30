@@ -29,7 +29,7 @@ except ImportError:
 BASE        = Path(__file__).parent
 PYTHON      = BASE / ".venv" / "Scripts" / "python.exe"
 SERVER_PY   = BASE / "server.py"
-NGROK_EXE   = BASE / "ngrok" / "ngrok.exe"
+NGROK_EXE   = BASE / "ngrok" / "ngrok.exe"  # resolves to correct path relative to tray_app.py
 NGROK_TOKEN = "3HkdvaWKWXmNyh9KTEC18C5cViA_68HjRPvsBj9cY4YUX5hKG"
 NGROK_DOMAIN= "earful-sandal-reoccupy.ngrok-free.dev"
 PORT        = 8766
@@ -127,7 +127,8 @@ def start_server():
     # Start ngrok
     try:
         ngrok_proc = subprocess.Popen(
-            [str(NGROK_EXE), "http", str(PORT), f"--domain={NGROK_DOMAIN}"],
+            [str(NGROK_EXE), "http", str(PORT), f"--domain={NGROK_DOMAIN}",
+             "--request-header-add=ngrok-skip-browser-warning:true"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             creationflags=subprocess.CREATE_NO_WINDOW,
         )

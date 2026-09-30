@@ -41,6 +41,6 @@ if (-not $ready) {
 Write-Host "Port $port ready"
 
 # Start ngrok as detached hidden process
-$ngrokProc = Start-Process -FilePath $ngrok -ArgumentList "http $port --domain=$domain" -PassThru -WindowStyle Hidden
+$ngrokProc = Start-Process -FilePath $ngrok -ArgumentList "http $port --domain=$domain --request-header-add=ngrok-skip-browser-warning:true" -PassThru -WindowStyle Hidden
 Write-Host "ngrok started (PID $($ngrokProc.Id))"
 Write-Host "MCP URL: https://$domain/mcp"
