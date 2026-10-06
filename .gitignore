@@ -43,3 +43,22 @@ __pycache__/
 # Misc user content
 .user-conents/
 IMAGES/
+
+# .NET build artifacts
+bin/
+obj/
+*.exe
+*.dll
+*.pdb
+
+# Upload/generated runtime folders
+PhoneTextRelay/uploads/
+PhoneTextRelay/thumbs/
+ImageMagickStudio/uploads/
+ImageMagickStudio/output/
+
+# node_modules (all nested locations)
+**/node_modules/
+
+# Dist/build output
+**/dist/
