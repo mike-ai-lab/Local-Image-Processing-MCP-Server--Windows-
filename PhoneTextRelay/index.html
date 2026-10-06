@@ -6,12 +6,12 @@
   <title>Phone Text Relay</title>
   <style>
     :root {
-      --bg: #0a0a0a; --surface: #121212; --surface-elevated: #1a1a1a;
-      --border: #262626; --border-focus: #404040;
-      --text-main: #f4f4f5; --text-muted: #71717a;
-      --accent: #27272a; --accent-hover: #3f3f46;
-      --status-connected: #22c55e; --status-connecting: #eab308; --status-disconnected: #ef4444;
-      --progress-fill: #22c55e;
+      --bg: #0f0f0f; --surface: #171717; --surface-elevated: #222222;
+      --border: #2a2a2a; --border-focus: #fb8b25;
+      --text-main: #f7f7f7; --text-muted: #888888;
+      --accent: #fb8b25; --accent-hover: #e07820; --accent-dim: #2a1800;
+      --status-connected: #fb8b25; --status-connecting: #eab308; --status-disconnected: #ef4444;
+      --progress-fill: #fb8b25;
       --font: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
     *{box-sizing:border-box;margin:0;padding:0}
@@ -75,33 +75,42 @@
     .tb-label{font-size:11px;color:var(--text-muted);margin-right:2px}
     select.tb-select{background:var(--surface-elevated);border:1px solid var(--border);color:var(--text-main);font-family:var(--font);font-size:12px;padding:4px 8px;border-radius:4px;cursor:pointer;outline:none}
     select.tb-select:focus{border-color:var(--border-focus)}
-    .tb-btn{display:inline-flex;align-items:center;padding:4px 10px;background:var(--accent);color:var(--text-muted);border:1px solid var(--border);border-radius:4px;font-family:var(--font);font-size:11px;cursor:pointer;transition:all .15s;user-select:none}
-    .tb-btn:hover{background:var(--accent-hover);color:var(--text-main);border-color:var(--border-focus)}
+    .tb-btn{display:inline-flex;align-items:center;padding:4px 10px;background:var(--surface-elevated);color:var(--text-muted);border:1px solid var(--border);border-radius:4px;font-family:var(--font);font-size:11px;cursor:pointer;transition:all .15s;user-select:none}
+    .tb-btn:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
+    .tb-btn.danger:hover{background:#2a0a0a;color:#f87171;border-color:#7f1d1d}
+
+    /* Selection bar */
+    .sel-bar{display:none;align-items:center;gap:8px;padding:7px 14px;background:var(--accent-dim);border-bottom:1px solid var(--border);font-size:12px;flex-shrink:0}
+    .sel-bar.visible{display:flex}
+    .sel-count{flex:1;color:var(--text-muted)}
+    .sel-count span{color:var(--accent);font-weight:600}
 
     /* File list */
     .files-list{overflow-y:auto;flex:1}
     .file{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border);font-size:12px;transition:background .12s;cursor:pointer;-webkit-tap-highlight-color:transparent}
     .file:last-child{border-bottom:0}
     .file:hover{background:var(--surface-elevated)}
+    .file.selected{background:var(--accent-dim)}
+    .file-check{flex-shrink:0;width:18px;height:18px;accent-color:#f97316;cursor:pointer}
     .file-icon{flex-shrink:0;width:48px;height:48px;border-radius:6px;overflow:hidden;background:var(--surface-elevated);display:flex;align-items:center;justify-content:center}
     .file-icon img{width:48px;height:48px;object-fit:cover;border-radius:6px;display:block}
     .file-info{flex:1;min-width:0}
     .file-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-main)}
     .file-meta{color:var(--text-muted);font-size:11px;margin-top:2px}
     .file-actions{display:flex;gap:6px;flex-shrink:0}
-    .file-dl,.file-del{padding:3px 9px;border-radius:3px;font-family:var(--font);font-size:11px;cursor:pointer;border:1px solid var(--border);background:var(--accent);color:var(--text-muted);transition:all .12s;text-decoration:none;display:inline-flex;align-items:center}
-    .file-dl:hover{background:var(--accent-hover);color:var(--text-main)}
+    .file-dl,.file-del{padding:3px 9px;border-radius:3px;font-family:var(--font);font-size:11px;cursor:pointer;border:1px solid var(--border);background:var(--surface-elevated);color:var(--text-muted);transition:all .12s;text-decoration:none;display:inline-flex;align-items:center}
+    .file-dl:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
     .file-del:hover{background:#2a1215;color:#f87171;border-color:#7f1d1d}
     .files-empty{padding:20px;text-align:center;color:var(--text-muted);font-size:12px}
 
     /* Footer */
     footer{padding:12px 20px;background:var(--surface);border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0}
     .action-group{display:flex;gap:8px}
-    button,.filebtn{display:inline-flex;align-items:center;justify-content:center;padding:7px 14px;background:var(--accent);color:var(--text-main);border:1px solid var(--border);border-radius:4px;font-family:var(--font);font-size:13px;font-weight:500;cursor:pointer;transition:all .15s;user-select:none}
-    button:hover,.filebtn:hover{background:var(--accent-hover);border-color:var(--border-focus)}
+    button,.filebtn{display:inline-flex;align-items:center;justify-content:center;padding:7px 14px;background:var(--surface-elevated);color:var(--text-main);border:1px solid var(--border);border-radius:4px;font-family:var(--font);font-size:13px;font-weight:500;cursor:pointer;transition:all .15s;user-select:none}
+    button:hover,.filebtn:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
     button:active,.filebtn:active{transform:translateY(1px)}
     .btn-ghost{background:transparent;color:var(--text-muted);border-color:transparent}
-    .btn-ghost:hover{color:var(--text-main);background:var(--accent);border-color:var(--border)}
+    .btn-ghost:hover{color:var(--text-main);background:var(--surface-elevated);border-color:var(--border)}
 
     /* Preview modal */
     #modal{position:fixed;inset:0;z-index:200;display:flex;flex-direction:column;
@@ -117,15 +126,15 @@
 
     .modal-header{display:flex;align-items:center;gap:12px;padding:12px 16px;background:var(--surface);border-bottom:1px solid var(--border);flex-shrink:0}
     .modal-nav{display:flex;gap:4px}
-    .modal-nav-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;background:var(--accent);color:var(--text-muted);border:1px solid var(--border);border-radius:4px;font-size:14px;cursor:pointer;transition:all .15s;user-select:none}
-    .modal-nav-btn:hover{background:var(--accent-hover);color:var(--text-main)}
+    .modal-nav-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;background:var(--surface-elevated);color:var(--text-muted);border:1px solid var(--border);border-radius:4px;font-size:14px;cursor:pointer;transition:all .15s;user-select:none}
+    .modal-nav-btn:hover{background:var(--accent);color:#fff;border-color:var(--accent)}
     .modal-nav-btn:disabled{opacity:.25;cursor:default}
     .modal-title{flex:1;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-main);margin:0 8px}
     .modal-actions{display:flex;gap:8px;flex-shrink:0}
-    .modal-btn{display:inline-flex;align-items:center;justify-content:center;padding:6px 14px;background:var(--accent);color:var(--text-main);border:1px solid var(--border);border-radius:4px;font-family:var(--font);font-size:12px;cursor:pointer;text-decoration:none;transition:all .15s;white-space:nowrap}
-    .modal-btn:hover{background:var(--accent-hover);border-color:var(--border-focus)}
+    .modal-btn{display:inline-flex;align-items:center;justify-content:center;padding:6px 14px;background:var(--accent);color:#fff;border:1px solid var(--accent);border-radius:4px;font-family:var(--font);font-size:12px;cursor:pointer;text-decoration:none;transition:all .15s;white-space:nowrap}
+    .modal-btn:hover{background:var(--accent-hover);border-color:var(--accent-hover)}
     .modal-close{background:transparent;border-color:transparent;color:var(--text-muted);font-size:18px;padding:4px 10px}
-    .modal-close:hover{color:var(--text-main);background:var(--accent);border-color:var(--border)}
+    .modal-close:hover{color:#fff;background:var(--accent);border-color:var(--accent)}
 
     .modal-body{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:16px;position:relative}
     .modal-body img{max-width:100%;max-height:100%;object-fit:contain;border-radius:4px;display:block;pointer-events:none}
@@ -174,9 +183,12 @@
 
 <header>
   <div class="title">Phone Text Relay</div>
-  <div class="status-badge" id="badge">
-    <span class="status-dot"></span>
-    <span id="s">Connecting...</span>
+  <div style="display:flex;align-items:center;gap:8px">
+    <button id="mic-btn" title="Dictate (hold or click)" style="background:var(--surface-elevated);border:1px solid var(--border);color:var(--text-muted);border-radius:4px;padding:5px 10px;font-size:14px;cursor:pointer;transition:all .15s;display:flex;align-items:center;gap:5px;font-family:var(--font)">🎤 <span id="mic-label" style="font-size:11px">Dictate</span></button>
+    <div class="status-badge" id="badge">
+      <span class="status-dot"></span>
+      <span id="s">Connecting...</span>
+    </div>
   </div>
 </header>
 
@@ -218,7 +230,15 @@
         <option value="size-asc">Smallest</option>
       </select>
     </div>
+    <button class="tb-btn" id="select-all">Select All</button>
     <button class="tb-btn" id="clear-all-files">Clear All</button>
+  </div>
+  <!-- Selection action bar -->
+  <div class="sel-bar" id="sel-bar">
+    <span class="sel-count"><span id="sel-count-num">0</span> selected</span>
+    <button class="tb-btn" id="dl-selected">&#8595; Download</button>
+    <button class="tb-btn danger" id="del-selected">&#x2715; Delete</button>
+    <button class="tb-btn" id="deselect-all">Deselect</button>
   </div>
   <div class="files-list" id="files"></div>
 </div>
@@ -242,7 +262,22 @@
   const searchEl = qs('search'), filterType = qs('filter-type'), sortBy = qs('sort-by');
   const filesCount = qs('files-count');
 
-  let ws, fileMap = {};
+  let ws, fileMap = {}, selectedFiles = new Set();
+
+  function updateSelBar() {
+    const bar = qs('sel-bar'), n = selectedFiles.size;
+    bar.classList.toggle('visible', n > 0);
+    qs('sel-count-num').textContent = n;
+  }
+
+  window.toggleSelect = function(name) {
+    if (selectedFiles.has(name)) selectedFiles.delete(name);
+    else selectedFiles.add(name);
+    // update row highlight without full re-render
+    const row = filesEl.querySelector(`.file[data-fname="${name}"]`);
+    if (row) row.classList.toggle('selected', selectedFiles.has(name));
+    updateSelBar();
+  };
 
   const fmt = n => n<1024?n+' B':n<1048576?(n/1024).toFixed(1)+' KB':n<1073741824?(n/1048576).toFixed(1)+' MB':(n/1073741824).toFixed(2)+' GB';
   const fmtDate = ts => new Date(ts*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -292,7 +327,8 @@
     if (list.length === 0) { filesEl.innerHTML='<div class="files-empty">No files match</div>'; return; }
 
     filesEl.innerHTML = list.map(f => `
-      <div class="file" data-fname="${esc(f.name)}">
+      <div class="file${selectedFiles.has(f.name)?' selected':''}" data-fname="${esc(f.name)}">
+        <input type="checkbox" class="file-check" data-name="${esc(f.name)}" ${selectedFiles.has(f.name)?'checked':''} onclick="event.stopPropagation();toggleSelect('${esc(f.name)}')">
         <div class="file-icon"><img src="${esc(f.thumb)}" alt="" loading="lazy" onerror="this.style.opacity='.3'"></div>
         <div class="file-info">
           <div class="file-name" title="${esc(f.name)}">${esc(f.name)}</div>
@@ -308,7 +344,7 @@
   }
 
   function addFileData(f) { fileMap[f.name]=f; renderFiles(); }
-  function removeFileData(name) { delete fileMap[name]; renderFiles(); }
+  function removeFileData(name) { delete fileMap[name]; selectedFiles.delete(name); renderFiles(); updateSelBar(); }
 
   async function deleteFile(name) {
     try { await fetch('/delete/'+encodeURIComponent(name),{method:'DELETE'}); }
@@ -318,6 +354,32 @@
   qs('clear-all-files').onclick = async () => {
     if (!confirm('Delete all uploaded files?')) return;
     for (const name of Object.keys(fileMap)) await deleteFile(name);
+  };
+
+  qs('select-all').onclick = () => {
+    Object.keys(fileMap).forEach(n => selectedFiles.add(n));
+    renderFiles(); updateSelBar();
+  };
+
+  qs('deselect-all').onclick = () => {
+    selectedFiles.clear(); renderFiles(); updateSelBar();
+  };
+
+  qs('dl-selected').onclick = () => {
+    selectedFiles.forEach(name => {
+      const f = fileMap[name]; if (!f) return;
+      const a = document.createElement('a');
+      a.href = f.url; a.download = name;
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    });
+  };
+
+  qs('del-selected').onclick = async () => {
+    const names = [...selectedFiles];
+    if (!names.length) return;
+    if (!confirm(`Delete ${names.length} selected file${names.length===1?'':'s'}?`)) return;
+    for (const name of names) { await deleteFile(name); selectedFiles.delete(name); }
+    updateSelBar();
   };
 
   // ── WebSocket ─────────────────────────────────────────────────
@@ -529,6 +591,103 @@
   sortBy.addEventListener('change', renderFiles);
 
   connect();
+
+  // ── Dictation (Web Speech API) ────────────────────────────────
+  const micBtn = qs('mic-btn');
+  const micLabel = qs('mic-label');
+  let recognition = null;
+  let dictating = false;
+  let interimStart = 0; // caret position before interim text
+
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  if (!SpeechRec) {
+    micBtn.title = 'Speech recognition not supported in this browser (use Chrome/Edge)';
+    micBtn.style.opacity = '0.4';
+    micBtn.style.cursor = 'not-allowed';
+  } else if (location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+    micBtn.title = 'Mic requires HTTPS or localhost. Use the widget on the laptop instead.';
+    micBtn.style.opacity = '0.4';
+    micBtn.style.cursor = 'not-allowed';
+    micLabel.textContent = 'N/A';
+  } else {
+    function buildRecognition() {
+      const r = new SpeechRec();
+      r.continuous = true;
+      r.interimResults = true;
+      r.lang = 'en-US';
+
+      r.onstart = () => {
+        dictating = true;
+        interimStart = t.value.length;
+        micBtn.style.background = '#2a0a00';
+        micBtn.style.borderColor = 'var(--accent)';
+        micBtn.style.color = 'var(--accent)';
+        micLabel.textContent = 'Stop';
+      };
+
+      r.onend = () => {
+        // If still dictating (e.g. browser timed out), restart
+        if (dictating) { try { r.start(); } catch(e) {} }
+      };
+
+      r.onerror = e => {
+        if (e.error === 'not-allowed') {
+          micLabel.textContent = 'Blocked';
+          stopDictation();
+        }
+      };
+
+      r.onresult = e => {
+        // Rebuild: committed text (before interim start) + all results
+        let committed = t.value.substring(0, interimStart);
+        let interim = '';
+        let final = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          if (e.results[i].isFinal) {
+            final += e.results[i][0].transcript;
+          } else {
+            interim += e.results[i][0].transcript;
+          }
+        }
+        if (final) {
+          // Commit final — append to base and advance interimStart
+          const sep = committed && !committed.endsWith(' ') ? ' ' : '';
+          committed = committed + sep + final.trim() + ' ';
+          interimStart = committed.length;
+          t.value = committed;
+        } else {
+          // Show interim greyed — but DOM textarea can't style mid-text,
+          // so just show it inline (it will be replaced on next result)
+          t.value = committed + (interim ? interim : '');
+        }
+        // Sync to relay
+        if (ws && ws.readyState === 1) ws.send(JSON.stringify({text: t.value}));
+      };
+
+      return r;
+    }
+
+    function startDictation() {
+      recognition = buildRecognition();
+      try { recognition.start(); }
+      catch(e) { micLabel.textContent = 'Error'; }
+    }
+
+    function stopDictation() {
+      dictating = false;
+      if (recognition) { try { recognition.stop(); } catch(e) {} recognition = null; }
+      micBtn.style.background = '';
+      micBtn.style.borderColor = '';
+      micBtn.style.color = '';
+      micLabel.textContent = 'Dictate';
+    }
+
+    micBtn.addEventListener('click', () => {
+      if (dictating) stopDictation();
+      else startDictation();
+    });
+  }
 </script>
 </body>
 </html>

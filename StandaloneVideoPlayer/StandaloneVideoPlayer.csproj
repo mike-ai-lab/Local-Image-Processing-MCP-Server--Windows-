@@ -8,6 +8,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="MainWindow.cs" />
+    <Compile Remove="ShaderCompiler\**" />
+    <None Remove="ShaderCompiler\**" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="TagLibSharp" Version="2.3.0" />

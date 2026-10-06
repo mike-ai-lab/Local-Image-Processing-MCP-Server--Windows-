@@ -182,10 +182,31 @@ async def w(ws):
         async for raw in ws:
             o=json.loads(raw)
             if 'text' in o: text=o['text']; await broadcast({'text':text})
+    except Exception: pass
     finally: clients.discard(ws)
 
 async def main():
-    global LOOP; LOOP=asyncio.get_running_loop(); http=ThreadingHTTPServer(('0.0.0.0',8764),H); LOOP.run_in_executor(None,http.serve_forever)
-    async with serve(w,'0.0.0.0',8765): await asyncio.Future()
+    global LOOP
+    LOOP = asyncio.get_running_loop()
 
-asyncio.run(main())
+    http = ThreadingHTTPServer(('0.0.0.0', 8764), H)
+    LOOP.run_in_executor(None, http.serve_forever)
+    stop_event = asyncio.Event()
+
+    def _sig(*_):
+        http.shutdown()
+        stop_event.set()
+
+    import signal
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGBREAK):
+        try: LOOP.add_signal_handler(sig, _sig)
+        except (NotImplementedError, OSError, AttributeError): pass
+
+    async with serve(w, '0.0.0.0', 8765):
+        await stop_event.wait()
+
+if __name__ == '__main__':
+    try:
+        asyncio.run(main())
+    except (KeyboardInterrupt, SystemExit):
+        pass

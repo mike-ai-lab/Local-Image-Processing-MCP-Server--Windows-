@@ -5,6 +5,7 @@
 		}
 	],
 	"settings": {
-		"kiroAgent.configureMCP": "Enabled"
+		"kiroAgent.configureMCP": "Enabled",
+		"typescript.autoClosingTags": false
 	}
 }

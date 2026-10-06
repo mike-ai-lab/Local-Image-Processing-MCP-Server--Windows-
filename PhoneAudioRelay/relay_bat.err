@@ -358,3 +358,407 @@
 2026-09-23 11:12:56,842 airpods-bridge INFO Peer connection state: connected
 2026-09-23 11:55:26,218 aioice.ice INFO Connection(2) Consent to send expired
 2026-09-23 11:55:26,240 airpods-bridge INFO Peer connection state: closed
+2026-10-01 09:35:49,815 airpods-bridge INFO New peer (1 active)
+2026-10-01 09:35:50,820 aioice.ice INFO Connection(0) Remote candidate "3191033c-7d61-4620-8f6e-901d36868a1f.local" could not be resolved
+2026-10-01 09:35:50,821 aioice.ice INFO Connection(0) Remote candidate "a0e86801-f969-4487-b1da-d3aeee35b954.local" could not be resolved
+2026-10-01 09:35:50,835 aioice.ice INFO Connection(0) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 09:35:50,836 aioice.ice INFO Connection(0) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 09:35:55,843 airpods-bridge INFO Peer connection state: connecting
+2026-10-01 09:35:55,931 aioice.ice INFO Connection(0) Discovered peer reflexive candidate Candidate(Kl6qXWAOjy 1 udp 1845501695 172.20.10.1 54380 typ prflx)
+2026-10-01 09:35:55,931 aioice.ice INFO Connection(0) Check CandidatePair(('172.20.10.3', 58912) -> ('172.20.10.1', 54380)) State.WAITING -> State.IN_PROGRESS
+2026-10-01 09:35:55,935 aioice.ice INFO Connection(0) Check CandidatePair(('172.20.10.3', 58912) -> ('172.20.10.1', 54380)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-01 09:35:55,935 aioice.ice INFO Connection(0) ICE completed
+2026-10-01 09:35:56,047 airpods-bridge INFO Peer connection state: connected
+2026-10-01 10:29:19,613 aioice.ice INFO Connection(0) Consent to send expired
+2026-10-01 10:29:19,634 airpods-bridge INFO Peer connection state: closed
+2026-10-01 10:59:42,084 airpods-bridge INFO New peer (1 active)
+2026-10-01 10:59:43,093 aioice.ice INFO Connection(1) Remote candidate "7fb9ccc6-7593-401b-ab3c-783f423d88b8.local" could not be resolved
+2026-10-01 10:59:43,094 aioice.ice INFO Connection(1) Remote candidate "d42cf290-d82b-498d-bd85-46c0ada4abac.local" could not be resolved
+2026-10-01 10:59:43,104 aioice.ice INFO Connection(1) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 10:59:43,105 aioice.ice INFO Connection(1) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 10:59:48,115 airpods-bridge INFO Peer connection state: connecting
+2026-10-01 10:59:48,199 aioice.ice INFO Connection(1) Discovered peer reflexive candidate Candidate(8z2kU9MhGh 1 udp 1845501695 172.20.10.1 54275 typ prflx)
+2026-10-01 10:59:48,200 aioice.ice INFO Connection(1) Check CandidatePair(('172.20.10.3', 57435) -> ('172.20.10.1', 54275)) State.WAITING -> State.IN_PROGRESS
+2026-10-01 10:59:48,215 aioice.ice INFO Connection(1) Check CandidatePair(('172.20.10.3', 57435) -> ('172.20.10.1', 54275)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-01 10:59:48,215 aioice.ice INFO Connection(1) ICE completed
+2026-10-01 10:59:48,293 airpods-bridge INFO Peer connection state: connected
+2026-10-01 12:13:02,317 aioice.ice INFO Connection(1) Consent to send expired
+2026-10-01 12:13:02,341 airpods-bridge INFO Peer connection state: closed
+2026-10-01 14:13:03,404 airpods-bridge INFO New peer (1 active)
+2026-10-01 14:13:04,413 aioice.ice INFO Connection(0) Remote candidate "4f4739c9-c20b-4c82-9c92-7564abd85a53.local" could not be resolved
+2026-10-01 14:13:04,414 aioice.ice INFO Connection(0) Remote candidate "5552e826-8805-4473-9062-af26600d5cd1.local" could not be resolved
+2026-10-01 14:13:04,447 aioice.ice INFO Connection(0) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 14:13:04,450 aioice.ice INFO Connection(0) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 14:13:09,456 airpods-bridge INFO Peer connection state: connecting
+2026-10-01 14:13:09,537 aioice.ice INFO Connection(0) Discovered peer reflexive candidate Candidate(6oMmdCaisY 1 udp 1845501695 172.20.10.1 61353 typ prflx)
+2026-10-01 14:13:09,537 aioice.ice INFO Connection(0) Check CandidatePair(('172.20.10.3', 58376) -> ('172.20.10.1', 61353)) State.WAITING -> State.IN_PROGRESS
+2026-10-01 14:13:09,544 aioice.ice INFO Connection(0) Check CandidatePair(('172.20.10.3', 58376) -> ('172.20.10.1', 61353)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-01 14:13:09,545 aioice.ice INFO Connection(0) ICE completed
+2026-10-01 14:13:09,630 airpods-bridge INFO Peer connection state: connected
+2026-10-01 14:16:10,507 aioice.ice INFO Connection(0) Consent to send expired
+2026-10-01 14:16:10,513 airpods-bridge INFO Peer connection state: closed
+2026-10-01 14:24:38,529 airpods-bridge INFO New peer (1 active)
+2026-10-01 14:24:39,537 aioice.ice INFO Connection(1) Remote candidate "f9db59c9-25d0-4b96-83f7-2cf0dd6fcafe.local" could not be resolved
+2026-10-01 14:24:39,538 aioice.ice INFO Connection(1) Remote candidate "45de02ff-7d41-423e-8e47-ffb9d5cde3d6.local" could not be resolved
+2026-10-01 14:24:39,553 aioice.ice INFO Connection(1) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 14:24:39,554 aioice.ice INFO Connection(1) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 14:24:44,562 airpods-bridge INFO Peer connection state: connecting
+2026-10-01 14:24:44,645 aioice.ice INFO Connection(1) Discovered peer reflexive candidate Candidate(qrUFgF2jW5 1 udp 1845501695 172.20.10.1 50842 typ prflx)
+2026-10-01 14:24:44,645 aioice.ice INFO Connection(1) Check CandidatePair(('172.20.10.3', 62074) -> ('172.20.10.1', 50842)) State.WAITING -> State.IN_PROGRESS
+2026-10-01 14:24:44,688 aioice.ice INFO Connection(1) Check CandidatePair(('172.20.10.3', 62074) -> ('172.20.10.1', 50842)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-01 14:24:44,688 aioice.ice INFO Connection(1) ICE completed
+2026-10-01 14:24:44,720 airpods-bridge INFO Peer connection state: connected
+2026-10-01 14:54:25,884 aioice.ice INFO Connection(1) Consent to send expired
+2026-10-01 14:54:25,886 airpods-bridge INFO Peer connection state: closed
+2026-10-01 14:56:21,482 airpods-bridge INFO New peer (1 active)
+2026-10-01 14:56:22,487 aioice.ice INFO Connection(2) Remote candidate "45de02ff-7d41-423e-8e47-ffb9d5cde3d6.local" could not be resolved
+2026-10-01 14:56:22,487 aioice.ice INFO Connection(2) Remote candidate "8e48deea-e7c6-4bc3-b265-303ca53bd39b.local" could not be resolved
+2026-10-01 14:56:22,493 aioice.ice INFO Connection(2) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 14:56:22,494 aioice.ice INFO Connection(2) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 14:56:27,500 airpods-bridge INFO Peer connection state: connecting
+2026-10-01 14:56:27,580 aioice.ice INFO Connection(2) Discovered peer reflexive candidate Candidate(sNagch1SBn 1 udp 1845501695 172.20.10.1 54002 typ prflx)
+2026-10-01 14:56:27,580 aioice.ice INFO Connection(2) Check CandidatePair(('172.20.10.3', 65240) -> ('172.20.10.1', 54002)) State.WAITING -> State.IN_PROGRESS
+2026-10-01 14:56:27,583 aioice.ice INFO Connection(2) Check CandidatePair(('172.20.10.3', 65240) -> ('172.20.10.1', 54002)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-01 14:56:27,584 aioice.ice INFO Connection(2) ICE completed
+2026-10-01 14:56:27,599 airpods-bridge INFO Peer connection state: connected
+2026-10-01 15:14:12,004 aioice.ice INFO Connection(2) Consent to send expired
+2026-10-01 15:14:12,007 airpods-bridge INFO Peer connection state: closed
+2026-10-01 15:20:21,722 airpods-bridge INFO New peer (1 active)
+2026-10-01 15:20:22,727 aioice.ice INFO Connection(3) Remote candidate "4164ac26-2928-443e-9b57-500d60078631.local" could not be resolved
+2026-10-01 15:20:22,727 aioice.ice INFO Connection(3) Remote candidate "622242a7-4696-40b1-888b-d7e5ede7118a.local" could not be resolved
+2026-10-01 15:20:22,735 aioice.ice INFO Connection(3) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 15:20:22,736 aioice.ice INFO Connection(3) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 15:20:27,740 airpods-bridge INFO Peer connection state: connecting
+2026-10-01 15:20:27,828 aioice.ice INFO Connection(3) Discovered peer reflexive candidate Candidate(QTOIUrsArb 1 udp 1845501695 172.20.10.1 54874 typ prflx)
+2026-10-01 15:20:27,828 aioice.ice INFO Connection(3) Check CandidatePair(('172.20.10.3', 49763) -> ('172.20.10.1', 54874)) State.WAITING -> State.IN_PROGRESS
+2026-10-01 15:20:27,833 aioice.ice INFO Connection(3) Check CandidatePair(('172.20.10.3', 49763) -> ('172.20.10.1', 54874)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-01 15:20:27,833 aioice.ice INFO Connection(3) ICE completed
+2026-10-01 15:20:27,862 airpods-bridge INFO Peer connection state: connected
+2026-10-01 17:34:48,925 aioice.ice INFO Connection(3) Consent to send expired
+2026-10-01 17:34:48,937 airpods-bridge INFO Peer connection state: closed
+2026-10-01 18:56:21,686 airpods-bridge INFO New peer (1 active)
+2026-10-01 18:56:22,691 aioice.ice INFO Connection(4) Remote candidate "d3af4df9-c8c9-4ec6-9bd2-b1a0d148b8c8.local" could not be resolved
+2026-10-01 18:56:22,692 aioice.ice INFO Connection(4) Remote candidate "6ce8ac38-e6ae-497b-85a7-88a97e9f2e4d.local" could not be resolved
+2026-10-01 18:56:22,703 aioice.ice INFO Connection(4) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 18:56:22,704 aioice.ice INFO Connection(4) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 18:56:27,709 airpods-bridge INFO Peer connection state: connecting
+2026-10-01 18:56:27,794 aioice.ice INFO Connection(4) Discovered peer reflexive candidate Candidate(0BI3kBldfL 1 udp 1845501695 172.20.10.1 61720 typ prflx)
+2026-10-01 18:56:27,795 aioice.ice INFO Connection(4) Check CandidatePair(('172.20.10.3', 65468) -> ('172.20.10.1', 61720)) State.WAITING -> State.IN_PROGRESS
+2026-10-01 18:56:27,925 aioice.ice INFO Connection(4) Check CandidatePair(('172.20.10.3', 65468) -> ('172.20.10.1', 61720)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-01 18:56:27,926 aioice.ice INFO Connection(4) ICE completed
+2026-10-01 18:56:27,969 airpods-bridge INFO Peer connection state: connected
+2026-10-01 19:02:37,756 aioice.ice INFO Connection(4) Consent to send expired
+2026-10-01 19:02:37,759 airpods-bridge INFO Peer connection state: closed
+2026-10-01 19:02:53,533 airpods-bridge INFO New peer (1 active)
+2026-10-01 19:02:54,538 aioice.ice INFO Connection(5) Remote candidate "59553c23-40ba-4baf-a2d7-c7fc87336ccf.local" could not be resolved
+2026-10-01 19:02:54,539 aioice.ice INFO Connection(5) Remote candidate "5c19b0f8-3716-4d59-9194-76b0ba4a2cac.local" could not be resolved
+2026-10-01 19:02:54,549 aioice.ice INFO Connection(5) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 19:02:54,550 aioice.ice INFO Connection(5) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 19:02:59,555 airpods-bridge INFO Peer connection state: connecting
+2026-10-01 19:02:59,640 aioice.ice INFO Connection(5) Discovered peer reflexive candidate Candidate(oZcg3FogSa 1 udp 1845501695 172.20.10.1 59655 typ prflx)
+2026-10-01 19:02:59,640 aioice.ice INFO Connection(5) Check CandidatePair(('172.20.10.3', 63180) -> ('172.20.10.1', 59655)) State.WAITING -> State.IN_PROGRESS
+2026-10-01 19:02:59,645 aioice.ice INFO Connection(5) Check CandidatePair(('172.20.10.3', 63180) -> ('172.20.10.1', 59655)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-01 19:02:59,646 aioice.ice INFO Connection(5) ICE completed
+2026-10-01 19:02:59,687 airpods-bridge INFO Peer connection state: connected
+2026-10-01 19:16:38,557 aioice.ice INFO Connection(5) Consent to send expired
+2026-10-01 19:16:38,564 airpods-bridge INFO Peer connection state: closed
+2026-10-01 19:34:26,427 airpods-bridge INFO New peer (1 active)
+2026-10-01 19:34:27,434 aioice.ice INFO Connection(6) Remote candidate "129ffdf9-e8b8-445c-b7c4-0916e9370e28.local" could not be resolved
+2026-10-01 19:34:27,434 aioice.ice INFO Connection(6) Remote candidate "eef37441-76bd-44bc-a660-32d062664e9d.local" could not be resolved
+2026-10-01 19:34:27,443 aioice.ice INFO Connection(6) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 19:34:27,444 aioice.ice INFO Connection(6) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 19:34:32,448 airpods-bridge INFO Peer connection state: connecting
+2026-10-01 19:34:32,537 aioice.ice INFO Connection(6) Discovered peer reflexive candidate Candidate(MS3Bvs8JC3 1 udp 1845501695 172.20.10.1 61259 typ prflx)
+2026-10-01 19:34:32,537 aioice.ice INFO Connection(6) Check CandidatePair(('172.20.10.3', 64731) -> ('172.20.10.1', 61259)) State.WAITING -> State.IN_PROGRESS
+2026-10-01 19:34:32,564 aioice.ice INFO Connection(6) Check CandidatePair(('172.20.10.3', 64731) -> ('172.20.10.1', 61259)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-01 19:34:32,564 aioice.ice INFO Connection(6) ICE completed
+2026-10-01 19:34:32,598 airpods-bridge INFO Peer connection state: connected
+2026-10-01 19:58:52,952 airpods-bridge INFO New peer (2 active)
+2026-10-01 19:58:53,954 aioice.ice INFO Connection(7) Remote candidate "26188542-8de7-4b06-958b-501863b53393.local" could not be resolved
+2026-10-01 19:58:53,954 aioice.ice INFO Connection(7) Remote candidate "8c77a4bf-c1a2-4d69-8b6e-1435c90efc39.local" could not be resolved
+2026-10-01 19:58:53,970 aioice.ice INFO Connection(7) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 19:58:53,973 aioice.ice INFO Connection(7) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 19:58:58,980 airpods-bridge INFO Peer connection state: connecting
+2026-10-01 19:58:59,056 aioice.ice INFO Connection(7) Discovered peer reflexive candidate Candidate(O2ZHnDcPDD 1 udp 1845501695 172.20.10.1 64923 typ prflx)
+2026-10-01 19:58:59,056 aioice.ice INFO Connection(7) Check CandidatePair(('172.20.10.3', 53922) -> ('172.20.10.1', 64923)) State.WAITING -> State.IN_PROGRESS
+2026-10-01 19:58:59,062 aioice.ice INFO Connection(7) Check CandidatePair(('172.20.10.3', 53922) -> ('172.20.10.1', 64923)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-01 19:58:59,062 aioice.ice INFO Connection(7) ICE completed
+2026-10-01 19:58:59,073 airpods-bridge INFO Peer connection state: connected
+2026-10-01 20:39:00,261 aioice.ice INFO Connection(7) Consent to send expired
+2026-10-01 20:39:00,270 airpods-bridge INFO Peer connection state: closed
+2026-10-01 20:39:01,344 aioice.ice INFO Connection(6) Consent to send expired
+2026-10-01 20:39:01,352 airpods-bridge INFO Peer connection state: closed
+2026-10-01 21:06:19,899 airpods-bridge INFO New peer (1 active)
+2026-10-01 21:06:20,912 aioice.ice INFO Connection(8) Remote candidate "c6dc3ac4-9969-433c-a4e3-29820fec7007.local" could not be resolved
+2026-10-01 21:06:20,912 aioice.ice INFO Connection(8) Remote candidate "e728344a-4525-40ab-ae29-b1f3645384bd.local" could not be resolved
+2026-10-01 21:06:20,922 aioice.ice INFO Connection(8) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 21:06:20,923 aioice.ice INFO Connection(8) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 21:06:25,929 airpods-bridge INFO Peer connection state: connecting
+2026-10-01 21:06:26,056 aioice.ice INFO Connection(8) Discovered peer reflexive candidate Candidate(J1VmIBdB2j 1 udp 1845501695 172.20.10.1 53512 typ prflx)
+2026-10-01 21:06:26,056 aioice.ice INFO Connection(8) Check CandidatePair(('172.20.10.3', 50724) -> ('172.20.10.1', 53512)) State.WAITING -> State.IN_PROGRESS
+2026-10-01 21:06:26,144 aioice.ice INFO Connection(8) Discovered peer reflexive candidate Candidate(wNkvDgtswe 1 udp 1845501695 109.82.120.121 49777 typ prflx)
+2026-10-01 21:06:26,144 aioice.ice INFO Connection(8) Check CandidatePair(('172.20.10.3', 50724) -> ('109.82.120.121', 49777)) State.WAITING -> State.IN_PROGRESS
+2026-10-01 21:06:26,150 aioice.ice INFO Connection(8) Check CandidatePair(('172.20.10.3', 50724) -> ('172.20.10.1', 53512)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-01 21:06:26,150 aioice.ice INFO Connection(8) ICE completed
+2026-10-01 21:06:26,230 airpods-bridge INFO Peer connection state: connected
+2026-10-01 21:32:16,341 aioice.ice INFO Connection(8) Consent to send expired
+2026-10-01 21:32:16,345 airpods-bridge INFO Peer connection state: closed
+2026-10-01 21:35:20,518 airpods-bridge INFO New peer (1 active)
+2026-10-01 21:35:21,522 aioice.ice INFO Connection(9) Remote candidate "dad7e814-fd52-4d03-b2c5-1ac29d1efebe.local" could not be resolved
+2026-10-01 21:35:21,523 aioice.ice INFO Connection(9) Remote candidate "0d449df5-42b3-432f-811a-537ab87b9499.local" could not be resolved
+2026-10-01 21:35:21,530 aioice.ice INFO Connection(9) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 21:35:21,531 aioice.ice INFO Connection(9) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 21:35:26,534 airpods-bridge INFO Peer connection state: connecting
+2026-10-01 21:35:26,611 aioice.ice INFO Connection(9) Discovered peer reflexive candidate Candidate(E622eclQuJ 1 udp 1845501695 172.20.10.1 62517 typ prflx)
+2026-10-01 21:35:26,611 aioice.ice INFO Connection(9) Check CandidatePair(('172.20.10.3', 54397) -> ('172.20.10.1', 62517)) State.WAITING -> State.IN_PROGRESS
+2026-10-01 21:35:26,615 aioice.ice INFO Connection(9) Check CandidatePair(('172.20.10.3', 54397) -> ('172.20.10.1', 62517)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-01 21:35:26,616 aioice.ice INFO Connection(9) ICE completed
+2026-10-01 21:35:26,632 airpods-bridge INFO Peer connection state: connected
+2026-10-01 22:32:35,665 aioice.ice INFO Connection(9) Consent to send expired
+2026-10-01 22:32:35,673 airpods-bridge INFO Peer connection state: closed
+2026-10-01 23:05:40,739 airpods-bridge INFO New peer (1 active)
+2026-10-01 23:05:41,746 aioice.ice INFO Connection(10) Remote candidate "ff07aa60-6271-4bfe-8928-67beeb621e21.local" could not be resolved
+2026-10-01 23:05:41,746 aioice.ice INFO Connection(10) Remote candidate "61c1bd3b-b2e2-4e59-85b5-3f71efb42526.local" could not be resolved
+2026-10-01 23:05:41,759 aioice.ice INFO Connection(10) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 23:05:41,760 aioice.ice INFO Connection(10) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-01 23:05:46,766 airpods-bridge INFO Peer connection state: connecting
+2026-10-01 23:05:46,993 aioice.ice INFO Connection(10) Discovered peer reflexive candidate Candidate(mD6Rf6cvws 1 udp 1845501695 172.20.10.1 54352 typ prflx)
+2026-10-01 23:05:46,994 aioice.ice INFO Connection(10) Check CandidatePair(('172.20.10.3', 56843) -> ('172.20.10.1', 54352)) State.WAITING -> State.IN_PROGRESS
+2026-10-01 23:05:46,999 aioice.ice INFO Connection(10) Check CandidatePair(('172.20.10.3', 56843) -> ('172.20.10.1', 54352)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-01 23:05:47,000 aioice.ice INFO Connection(10) ICE completed
+2026-10-01 23:05:47,188 airpods-bridge INFO Peer connection state: connected
+2026-10-01 23:51:52,264 aioice.ice INFO Connection(10) Consent to send expired
+2026-10-01 23:51:52,270 airpods-bridge INFO Peer connection state: closed
+2026-10-02 00:01:30,702 airpods-bridge INFO New peer (1 active)
+2026-10-02 00:01:31,707 aioice.ice INFO Connection(11) Remote candidate "d05670a8-8563-40fd-9c78-074f5a0a5dab.local" could not be resolved
+2026-10-02 00:01:31,707 aioice.ice INFO Connection(11) Remote candidate "96a37b63-bdc7-4f34-8b6a-2ab6f1fd92d3.local" could not be resolved
+2026-10-02 00:01:31,718 aioice.ice INFO Connection(11) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 00:01:31,719 aioice.ice INFO Connection(11) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 00:01:36,724 airpods-bridge INFO Peer connection state: connecting
+2026-10-02 00:01:36,804 aioice.ice INFO Connection(11) Discovered peer reflexive candidate Candidate(vAzKqv64M6 1 udp 1845501695 172.20.10.1 51449 typ prflx)
+2026-10-02 00:01:36,805 aioice.ice INFO Connection(11) Check CandidatePair(('172.20.10.3', 64474) -> ('172.20.10.1', 51449)) State.WAITING -> State.IN_PROGRESS
+2026-10-02 00:01:36,811 aioice.ice INFO Connection(11) Check CandidatePair(('172.20.10.3', 64474) -> ('172.20.10.1', 51449)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-02 00:01:36,811 aioice.ice INFO Connection(11) ICE completed
+2026-10-02 00:01:36,856 airpods-bridge INFO Peer connection state: connected
+2026-10-02 00:07:21,291 aioice.ice INFO Connection(11) Consent to send expired
+2026-10-02 00:07:21,295 airpods-bridge INFO Peer connection state: closed
+2026-10-02 00:07:29,062 airpods-bridge INFO New peer (1 active)
+2026-10-02 00:07:30,066 aioice.ice INFO Connection(12) Remote candidate "1bdddde4-97a5-469a-892b-fa016e1ba242.local" could not be resolved
+2026-10-02 00:07:30,066 aioice.ice INFO Connection(12) Remote candidate "c001bce8-09bf-4740-ab6e-c2505e55b0d6.local" could not be resolved
+2026-10-02 00:07:30,075 aioice.ice INFO Connection(12) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 00:07:30,076 aioice.ice INFO Connection(12) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 00:07:35,084 airpods-bridge INFO Peer connection state: connecting
+2026-10-02 00:07:35,169 aioice.ice INFO Connection(12) Discovered peer reflexive candidate Candidate(6flkSA4YSA 1 udp 1845501695 172.20.10.1 50151 typ prflx)
+2026-10-02 00:07:35,170 aioice.ice INFO Connection(12) Check CandidatePair(('172.20.10.3', 60401) -> ('172.20.10.1', 50151)) State.WAITING -> State.IN_PROGRESS
+2026-10-02 00:07:35,174 aioice.ice INFO Connection(12) Check CandidatePair(('172.20.10.3', 60401) -> ('172.20.10.1', 50151)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-02 00:07:35,174 aioice.ice INFO Connection(12) ICE completed
+2026-10-02 00:07:35,216 airpods-bridge INFO Peer connection state: connected
+2026-10-02 00:30:07,135 aioice.ice INFO Connection(12) Consent to send expired
+2026-10-02 00:30:07,147 airpods-bridge INFO Peer connection state: closed
+2026-10-02 06:45:48,791 airpods-bridge INFO New peer (1 active)
+2026-10-02 06:45:49,803 aioice.ice INFO Connection(13) Remote candidate "a427ee47-f791-493a-a8b7-04e925516263.local" could not be resolved
+2026-10-02 06:45:49,804 aioice.ice INFO Connection(13) Remote candidate "b8460acb-7bc7-4910-8cb0-ad9e1217ee91.local" could not be resolved
+2026-10-02 06:45:49,814 aioice.ice INFO Connection(13) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 06:45:49,815 aioice.ice INFO Connection(13) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 06:45:54,821 airpods-bridge INFO Peer connection state: connecting
+2026-10-02 06:45:55,072 aioice.ice INFO Connection(13) Discovered peer reflexive candidate Candidate(9HKkt1qhlZ 1 udp 1845501695 172.20.10.1 58902 typ prflx)
+2026-10-02 06:45:55,072 aioice.ice INFO Connection(13) Check CandidatePair(('172.20.10.3', 58747) -> ('172.20.10.1', 58902)) State.WAITING -> State.IN_PROGRESS
+2026-10-02 06:45:55,081 aioice.ice INFO Connection(13) Discovered peer reflexive candidate Candidate(GXvCBsYx6Y 1 udp 1845501695 109.82.101.144 21423 typ prflx)
+2026-10-02 06:45:55,081 aioice.ice INFO Connection(13) Check CandidatePair(('172.20.10.3', 58747) -> ('109.82.101.144', 21423)) State.WAITING -> State.IN_PROGRESS
+2026-10-02 06:45:55,082 aioice.ice INFO Connection(13) Check CandidatePair(('172.20.10.3', 58747) -> ('172.20.10.1', 58902)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-02 06:45:55,082 aioice.ice INFO Connection(13) ICE completed
+2026-10-02 06:45:55,112 airpods-bridge INFO Peer connection state: connected
+2026-10-02 07:22:35,091 aioice.ice INFO Connection(13) Consent to send expired
+2026-10-02 07:22:35,108 airpods-bridge INFO Peer connection state: closed
+2026-10-02 07:25:10,614 airpods-bridge INFO New peer (1 active)
+2026-10-02 07:25:11,617 aioice.ice INFO Connection(14) Remote candidate "7721ef29-7844-4ac1-96d6-e8a356b6765f.local" could not be resolved
+2026-10-02 07:25:11,618 aioice.ice INFO Connection(14) Remote candidate "0bbe1d50-7764-4f44-b442-99a08de56ae9.local" could not be resolved
+2026-10-02 07:25:11,640 aioice.ice INFO Connection(14) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 07:25:11,642 aioice.ice INFO Connection(14) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 07:25:16,650 airpods-bridge INFO Peer connection state: connecting
+2026-10-02 07:25:16,721 aioice.ice INFO Connection(14) Discovered peer reflexive candidate Candidate(wdmYhEljkv 1 udp 1845501695 172.20.10.1 63031 typ prflx)
+2026-10-02 07:25:16,721 aioice.ice INFO Connection(14) Check CandidatePair(('172.20.10.3', 57144) -> ('172.20.10.1', 63031)) State.WAITING -> State.IN_PROGRESS
+2026-10-02 07:25:16,732 aioice.ice INFO Connection(14) Check CandidatePair(('172.20.10.3', 57144) -> ('172.20.10.1', 63031)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-02 07:25:16,733 aioice.ice INFO Connection(14) ICE completed
+2026-10-02 07:25:16,753 airpods-bridge INFO Peer connection state: connected
+2026-10-02 08:40:21,899 airpods-bridge INFO New peer (1 active)
+2026-10-02 08:40:22,905 aioice.ice INFO Connection(0) Remote candidate "7e554131-b9c6-4abb-8933-153c0ec0e4fd.local" could not be resolved
+2026-10-02 08:40:22,905 aioice.ice INFO Connection(0) Remote candidate "231b39db-4ea4-47a7-921c-5cb36470d96c.local" could not be resolved
+2026-10-02 08:40:22,913 aioice.ice INFO Connection(0) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 08:40:22,914 aioice.ice INFO Connection(0) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 08:40:27,919 airpods-bridge INFO Peer connection state: connecting
+2026-10-02 08:40:28,073 aioice.ice INFO Connection(0) Discovered peer reflexive candidate Candidate(S1wimlVqlv 1 udp 1845501695 172.20.10.1 52562 typ prflx)
+2026-10-02 08:40:28,073 aioice.ice INFO Connection(0) Check CandidatePair(('172.20.10.3', 60394) -> ('172.20.10.1', 52562)) State.WAITING -> State.IN_PROGRESS
+2026-10-02 08:40:28,076 aioice.ice INFO Connection(0) Check CandidatePair(('172.20.10.3', 60394) -> ('172.20.10.1', 52562)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-02 08:40:28,076 aioice.ice INFO Connection(0) ICE completed
+2026-10-02 08:40:28,114 airpods-bridge INFO Peer connection state: connected
+2026-10-02 09:17:57,688 aioice.ice INFO Connection(0) Consent to send expired
+2026-10-02 09:17:57,716 airpods-bridge INFO Peer connection state: closed
+2026-10-02 09:54:01,199 airpods-bridge INFO New peer (1 active)
+2026-10-02 09:54:02,204 aioice.ice INFO Connection(0) Remote candidate "078b0bc2-a3c0-460c-8131-675188f24f6b.local" could not be resolved
+2026-10-02 09:54:02,206 aioice.ice INFO Connection(0) Remote candidate "0249d581-b91e-45ad-a118-f81ff599aa5d.local" could not be resolved
+2026-10-02 09:54:02,229 aioice.ice INFO Connection(0) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 09:54:02,231 aioice.ice INFO Connection(0) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 09:54:07,240 airpods-bridge INFO Peer connection state: connecting
+2026-10-02 09:54:07,320 aioice.ice INFO Connection(0) Discovered peer reflexive candidate Candidate(ZVflGgjKIF 1 udp 1845501695 172.20.10.1 59322 typ prflx)
+2026-10-02 09:54:07,321 aioice.ice INFO Connection(0) Check CandidatePair(('172.20.10.3', 57079) -> ('172.20.10.1', 59322)) State.WAITING -> State.IN_PROGRESS
+2026-10-02 09:54:07,330 aioice.ice INFO Connection(0) Check CandidatePair(('172.20.10.3', 57079) -> ('172.20.10.1', 59322)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-02 09:54:07,330 aioice.ice INFO Connection(0) ICE completed
+2026-10-02 09:54:07,383 airpods-bridge INFO Peer connection state: connected
+2026-10-02 12:50:43,227 aioice.ice INFO Connection(0) Consent to send expired
+2026-10-02 12:50:43,249 airpods-bridge INFO Peer connection state: closed
+2026-10-02 13:46:17,939 airpods-bridge INFO New peer (1 active)
+2026-10-02 13:46:18,946 aioice.ice INFO Connection(0) Remote candidate "9301b0b7-4771-43ae-a4ff-0ba665c1d29f.local" could not be resolved
+2026-10-02 13:46:18,947 aioice.ice INFO Connection(0) Remote candidate "78d695a1-87f6-4349-a11f-2245383035af.local" could not be resolved
+2026-10-02 13:46:18,970 aioice.ice INFO Connection(0) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 13:46:18,972 aioice.ice INFO Connection(0) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 13:46:23,979 airpods-bridge INFO Peer connection state: connecting
+2026-10-02 13:46:24,112 aioice.ice INFO Connection(0) Discovered peer reflexive candidate Candidate(DAGEhVyEbR 1 udp 1845501695 172.20.10.1 63960 typ prflx)
+2026-10-02 13:46:24,113 aioice.ice INFO Connection(0) Check CandidatePair(('172.20.10.3', 61023) -> ('172.20.10.1', 63960)) State.WAITING -> State.IN_PROGRESS
+2026-10-02 13:46:24,132 aioice.ice INFO Connection(0) Check CandidatePair(('172.20.10.3', 61023) -> ('172.20.10.1', 63960)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-02 13:46:24,133 aioice.ice INFO Connection(0) ICE completed
+2026-10-02 13:46:24,464 airpods-bridge INFO Peer connection state: connected
+2026-10-02 15:58:10,520 aioice.ice INFO Connection(0) Consent to send expired
+2026-10-02 15:58:10,539 airpods-bridge INFO Peer connection state: closed
+2026-10-02 16:00:01,367 airpods-bridge INFO New peer (1 active)
+2026-10-02 16:00:02,375 aioice.ice INFO Connection(1) Remote candidate "f0c4fe63-3ebf-40a9-ac47-aa6507bcb60e.local" could not be resolved
+2026-10-02 16:00:02,375 aioice.ice INFO Connection(1) Remote candidate "af1f710a-a5e1-432d-826a-772ed5022385.local" could not be resolved
+2026-10-02 16:00:02,388 aioice.ice INFO Connection(1) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 16:00:02,389 aioice.ice INFO Connection(1) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 16:00:07,397 airpods-bridge INFO Peer connection state: connecting
+2026-10-02 16:00:07,494 aioice.ice INFO Connection(1) Discovered peer reflexive candidate Candidate(anqapsYhIK 1 udp 1845501695 172.20.10.1 54044 typ prflx)
+2026-10-02 16:00:07,494 aioice.ice INFO Connection(1) Check CandidatePair(('172.20.10.3', 54052) -> ('172.20.10.1', 54044)) State.WAITING -> State.IN_PROGRESS
+2026-10-02 16:00:07,500 aioice.ice INFO Connection(1) Check CandidatePair(('172.20.10.3', 54052) -> ('172.20.10.1', 54044)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-02 16:00:07,500 aioice.ice INFO Connection(1) ICE completed
+2026-10-02 16:00:07,521 airpods-bridge INFO Peer connection state: connected
+2026-10-02 17:06:19,929 aioice.ice INFO Connection(1) Consent to send expired
+2026-10-02 17:06:19,939 airpods-bridge INFO Peer connection state: closed
+2026-10-02 17:34:20,878 airpods-bridge INFO New peer (1 active)
+2026-10-02 17:34:21,883 aioice.ice INFO Connection(2) Remote candidate "dc7b78e7-7df0-4120-8aaf-a2a26828b636.local" could not be resolved
+2026-10-02 17:34:21,883 aioice.ice INFO Connection(2) Remote candidate "80df6c53-acf9-4578-ac49-2543b8fc6455.local" could not be resolved
+2026-10-02 17:34:21,895 aioice.ice INFO Connection(2) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 17:34:21,895 aioice.ice INFO Connection(2) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 17:34:26,899 airpods-bridge INFO Peer connection state: connecting
+2026-10-02 17:34:26,969 aioice.ice INFO Connection(2) Discovered peer reflexive candidate Candidate(FZn2NIAF6h 1 udp 1845501695 172.20.10.1 65413 typ prflx)
+2026-10-02 17:34:26,969 aioice.ice INFO Connection(2) Check CandidatePair(('172.20.10.3', 54375) -> ('172.20.10.1', 65413)) State.WAITING -> State.IN_PROGRESS
+2026-10-02 17:34:26,984 aioice.ice INFO Connection(2) Check CandidatePair(('172.20.10.3', 54375) -> ('172.20.10.1', 65413)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-02 17:34:26,984 aioice.ice INFO Connection(2) ICE completed
+2026-10-02 17:34:27,020 airpods-bridge INFO Peer connection state: connected
+2026-10-02 17:57:16,343 aioice.ice INFO Connection(2) Consent to send expired
+2026-10-02 17:57:16,346 airpods-bridge INFO Peer connection state: closed
+2026-10-02 19:16:38,512 airpods-bridge INFO New peer (1 active)
+2026-10-02 19:16:39,519 aioice.ice INFO Connection(3) Remote candidate "e9c4100e-4754-4d65-905c-d3756fa5980f.local" could not be resolved
+2026-10-02 19:16:39,519 aioice.ice INFO Connection(3) Remote candidate "1e2fd903-62b8-4e19-8a6e-c261a921a81a.local" could not be resolved
+2026-10-02 19:16:39,528 aioice.ice INFO Connection(3) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 19:16:39,529 aioice.ice INFO Connection(3) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 19:16:44,533 airpods-bridge INFO Peer connection state: connecting
+2026-10-02 19:16:44,609 aioice.ice INFO Connection(3) Discovered peer reflexive candidate Candidate(WBWdRcAB2S 1 udp 1845501695 172.20.10.1 57541 typ prflx)
+2026-10-02 19:16:44,609 aioice.ice INFO Connection(3) Check CandidatePair(('172.20.10.3', 61445) -> ('172.20.10.1', 57541)) State.WAITING -> State.IN_PROGRESS
+2026-10-02 19:16:44,635 aioice.ice INFO Connection(3) Check CandidatePair(('172.20.10.3', 61445) -> ('172.20.10.1', 57541)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-02 19:16:44,635 aioice.ice INFO Connection(3) ICE completed
+2026-10-02 19:16:44,661 airpods-bridge INFO Peer connection state: connected
+2026-10-02 19:41:43,474 aioice.ice INFO Connection(3) Consent to send expired
+2026-10-02 19:41:43,477 airpods-bridge INFO Peer connection state: closed
+2026-10-02 20:06:14,439 airpods-bridge ERROR Capture stream failed ([Errno -9999] Unanticipated host error). Restart the server if you changed the default output device.
+2026-10-02 20:09:12,185 airpods-bridge INFO New peer (1 active)
+2026-10-02 20:09:13,189 aioice.ice INFO Connection(4) Remote candidate "3a476c01-8aa7-4036-9080-7c6c01d4c400.local" could not be resolved
+2026-10-02 20:09:13,190 aioice.ice INFO Connection(4) Remote candidate "b374ec7f-5242-4924-a327-2d6f5232a316.local" could not be resolved
+2026-10-02 20:09:13,201 aioice.ice INFO Connection(4) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 20:09:13,202 aioice.ice INFO Connection(4) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 20:09:18,210 airpods-bridge INFO Peer connection state: connecting
+2026-10-02 20:09:18,275 aioice.ice INFO Connection(4) Discovered peer reflexive candidate Candidate(JMpi7f2fWJ 1 udp 1845501695 172.20.10.1 64114 typ prflx)
+2026-10-02 20:09:18,276 aioice.ice INFO Connection(4) Check CandidatePair(('172.20.10.3', 51673) -> ('172.20.10.1', 64114)) State.WAITING -> State.IN_PROGRESS
+2026-10-02 20:09:18,281 aioice.ice INFO Connection(4) Check CandidatePair(('172.20.10.3', 51673) -> ('172.20.10.1', 64114)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-02 20:09:18,282 aioice.ice INFO Connection(4) ICE completed
+2026-10-02 20:09:18,334 airpods-bridge INFO Peer connection state: connected
+2026-10-02 20:18:52,382 airpods-bridge INFO Peer connection state: closed
+2026-10-02 20:18:54,024 airpods-bridge INFO New peer (1 active)
+2026-10-02 20:18:55,027 aioice.ice INFO Connection(5) Remote candidate "fd7d53c7-5f11-44cf-b47a-97ad89597cee.local" could not be resolved
+2026-10-02 20:18:55,027 aioice.ice INFO Connection(5) Remote candidate "dc4bd3a1-94f2-49d7-b331-e1a8969c7cce.local" could not be resolved
+2026-10-02 20:18:55,033 aioice.ice INFO Connection(5) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 20:18:55,034 aioice.ice INFO Connection(5) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 20:19:00,037 airpods-bridge INFO Peer connection state: connecting
+2026-10-02 20:19:00,117 aioice.ice INFO Connection(5) Discovered peer reflexive candidate Candidate(LV6ZqzGsFZ 1 udp 1845501695 172.20.10.1 52884 typ prflx)
+2026-10-02 20:19:00,118 aioice.ice INFO Connection(5) Check CandidatePair(('172.20.10.3', 58511) -> ('172.20.10.1', 52884)) State.WAITING -> State.IN_PROGRESS
+2026-10-02 20:19:00,124 aioice.ice INFO Connection(5) Check CandidatePair(('172.20.10.3', 58511) -> ('172.20.10.1', 52884)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-02 20:19:00,124 aioice.ice INFO Connection(5) ICE completed
+2026-10-02 20:19:00,150 airpods-bridge INFO Peer connection state: connected
+Fri 10/02/2026 20:21:02.41 ERROR: Relay failed to bind port 8080
+2026-10-02 20:22:05,537 airpods-bridge INFO New peer (1 active)
+2026-10-02 20:22:06,545 aioice.ice INFO Connection(0) Remote candidate "bcb085c0-d8f8-4e67-873e-92d1c12086f1.local" could not be resolved
+2026-10-02 20:22:06,547 aioice.ice INFO Connection(0) Remote candidate "9015d266-3fc4-4d92-91b6-3375125628a5.local" could not be resolved
+2026-10-02 20:22:06,573 aioice.ice INFO Connection(0) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 20:22:06,575 aioice.ice INFO Connection(0) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 20:22:11,580 airpods-bridge INFO Peer connection state: connecting
+2026-10-02 20:22:11,658 aioice.ice INFO Connection(0) Discovered peer reflexive candidate Candidate(NmEMhO8ll4 1 udp 1845501695 172.20.10.1 62929 typ prflx)
+2026-10-02 20:22:11,658 aioice.ice INFO Connection(0) Check CandidatePair(('172.20.10.3', 54962) -> ('172.20.10.1', 62929)) State.WAITING -> State.IN_PROGRESS
+2026-10-02 20:22:11,665 aioice.ice INFO Connection(0) Check CandidatePair(('172.20.10.3', 54962) -> ('172.20.10.1', 62929)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-02 20:22:11,665 aioice.ice INFO Connection(0) ICE completed
+2026-10-02 20:22:11,730 airpods-bridge INFO Peer connection state: connected
+2026-10-02 21:44:44,758 aioice.ice INFO Connection(0) Consent to send expired
+2026-10-02 21:44:44,763 airpods-bridge INFO Peer connection state: closed
+2026-10-02 22:19:40,885 airpods-bridge INFO New peer (1 active)
+2026-10-02 22:19:41,895 aioice.ice INFO Connection(1) Remote candidate "ab7d2c4f-f9cb-40e3-87eb-f6ff6873353b.local" could not be resolved
+2026-10-02 22:19:41,895 aioice.ice INFO Connection(1) Remote candidate "9188b526-df81-4c17-b86e-5db1cf46ba49.local" could not be resolved
+2026-10-02 22:19:41,923 aioice.ice INFO Connection(1) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 22:19:41,925 aioice.ice INFO Connection(1) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 22:19:46,932 airpods-bridge INFO Peer connection state: connecting
+2026-10-02 22:19:47,042 aioice.ice INFO Connection(1) Discovered peer reflexive candidate Candidate(nFkWxqCFIS 1 udp 1845501695 172.20.10.1 62367 typ prflx)
+2026-10-02 22:19:47,042 aioice.ice INFO Connection(1) Check CandidatePair(('172.20.10.3', 58303) -> ('172.20.10.1', 62367)) State.WAITING -> State.IN_PROGRESS
+2026-10-02 22:19:47,058 aioice.ice INFO Connection(1) Check CandidatePair(('172.20.10.3', 58303) -> ('172.20.10.1', 62367)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-02 22:19:47,059 aioice.ice INFO Connection(1) ICE completed
+2026-10-02 22:19:47,103 airpods-bridge INFO Peer connection state: connected
+2026-10-02 22:57:06,934 aioice.ice INFO Connection(1) Consent to send expired
+2026-10-02 22:57:06,938 airpods-bridge INFO Peer connection state: closed
+2026-10-02 23:02:34,616 airpods-bridge INFO New peer (1 active)
+2026-10-02 23:02:35,622 aioice.ice INFO Connection(2) Remote candidate "9188b526-df81-4c17-b86e-5db1cf46ba49.local" could not be resolved
+2026-10-02 23:02:35,622 aioice.ice INFO Connection(2) Remote candidate "c629c54c-87c6-4ec5-813a-b56c8467aaee.local" could not be resolved
+2026-10-02 23:02:35,629 aioice.ice INFO Connection(2) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 23:02:35,629 aioice.ice INFO Connection(2) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 23:02:40,632 airpods-bridge INFO Peer connection state: connecting
+2026-10-02 23:02:40,700 aioice.ice INFO Connection(2) Discovered peer reflexive candidate Candidate(HymUwUUeyF 1 udp 1845501695 172.20.10.1 51503 typ prflx)
+2026-10-02 23:02:40,700 aioice.ice INFO Connection(2) Check CandidatePair(('172.20.10.3', 53239) -> ('172.20.10.1', 51503)) State.WAITING -> State.IN_PROGRESS
+2026-10-02 23:02:40,702 aioice.ice INFO Connection(2) Check CandidatePair(('172.20.10.3', 53239) -> ('172.20.10.1', 51503)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-02 23:02:40,703 aioice.ice INFO Connection(2) ICE completed
+2026-10-02 23:02:40,731 airpods-bridge INFO Peer connection state: connected
+2026-10-02 23:14:51,833 aioice.ice INFO Connection(2) Consent to send expired
+2026-10-02 23:14:51,838 airpods-bridge INFO Peer connection state: closed
+2026-10-02 23:15:32,065 airpods-bridge INFO New peer (1 active)
+2026-10-02 23:15:33,068 aioice.ice INFO Connection(3) Remote candidate "537e3343-da47-47cb-bff0-c899ee803dfc.local" could not be resolved
+2026-10-02 23:15:33,069 aioice.ice INFO Connection(3) Remote candidate "7d5fa6e3-904b-4d85-89f7-7e0e367cb870.local" could not be resolved
+2026-10-02 23:15:33,077 aioice.ice INFO Connection(3) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 23:15:33,077 aioice.ice INFO Connection(3) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-02 23:15:38,081 airpods-bridge INFO Peer connection state: connecting
+2026-10-02 23:15:38,158 aioice.ice INFO Connection(3) Discovered peer reflexive candidate Candidate(vfNHPAg2kx 1 udp 1845501695 172.20.10.1 62220 typ prflx)
+2026-10-02 23:15:38,159 aioice.ice INFO Connection(3) Check CandidatePair(('172.20.10.3', 54587) -> ('172.20.10.1', 62220)) State.WAITING -> State.IN_PROGRESS
+2026-10-02 23:15:38,162 aioice.ice INFO Connection(3) Check CandidatePair(('172.20.10.3', 54587) -> ('172.20.10.1', 62220)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-02 23:15:38,162 aioice.ice INFO Connection(3) ICE completed
+2026-10-02 23:15:38,187 airpods-bridge INFO Peer connection state: connected
+2026-10-02 23:58:53,323 aioice.ice INFO Connection(3) Consent to send expired
+2026-10-02 23:58:53,331 airpods-bridge INFO Peer connection state: closed
+2026-10-03 03:39:22,484 airpods-bridge INFO New peer (1 active)
+2026-10-03 03:39:23,496 aioice.ice INFO Connection(4) Remote candidate "403cca4a-9f04-4688-9d99-c17c55a94cf7.local" could not be resolved
+2026-10-03 03:39:23,498 aioice.ice INFO Connection(4) Remote candidate "09598277-5833-490b-86ee-53780d867546.local" could not be resolved
+2026-10-03 03:39:23,508 aioice.ice INFO Connection(4) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-03 03:39:23,509 aioice.ice INFO Connection(4) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-03 03:39:28,519 airpods-bridge INFO Peer connection state: connecting
+2026-10-03 03:39:28,604 aioice.ice INFO Connection(4) Discovered peer reflexive candidate Candidate(NkNdF9bmMx 1 udp 1845501695 172.20.10.1 51464 typ prflx)
+2026-10-03 03:39:28,605 aioice.ice INFO Connection(4) Check CandidatePair(('172.20.10.3', 54394) -> ('172.20.10.1', 51464)) State.WAITING -> State.IN_PROGRESS
+2026-10-03 03:39:28,611 aioice.ice INFO Connection(4) Check CandidatePair(('172.20.10.3', 54394) -> ('172.20.10.1', 51464)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-03 03:39:28,611 aioice.ice INFO Connection(4) ICE completed
+2026-10-03 03:39:28,676 airpods-bridge INFO Peer connection state: connected
+2026-10-03 04:52:29,533 aioice.ice INFO Connection(4) Consent to send expired
+2026-10-03 04:52:29,547 airpods-bridge INFO Peer connection state: closed
+2026-10-03 05:28:32,187 airpods-bridge INFO New peer (1 active)
+2026-10-03 05:28:33,196 aioice.ice INFO Connection(5) Remote candidate "c5166964-7188-4a25-82c1-5e42964d631a.local" could not be resolved
+2026-10-03 05:28:33,196 aioice.ice INFO Connection(5) Remote candidate "0bd67db1-5a88-48ef-acaa-d32a357b4887.local" could not be resolved
+2026-10-03 05:28:33,208 aioice.ice INFO Connection(5) Could not bind to 169.254.103.90 - [WinError 10049] The requested address is not valid in its context
+2026-10-03 05:28:33,209 aioice.ice INFO Connection(5) Could not bind to 169.254.197.169 - [WinError 10049] The requested address is not valid in its context
+2026-10-03 05:28:38,214 airpods-bridge INFO Peer connection state: connecting
+2026-10-03 05:28:38,287 aioice.ice INFO Connection(5) Discovered peer reflexive candidate Candidate(vDIhDcL98t 1 udp 1845501695 172.20.10.1 55338 typ prflx)
+2026-10-03 05:28:38,287 aioice.ice INFO Connection(5) Check CandidatePair(('172.20.10.3', 53664) -> ('172.20.10.1', 55338)) State.WAITING -> State.IN_PROGRESS
+2026-10-03 05:28:38,346 aioice.ice INFO Connection(5) Check CandidatePair(('172.20.10.3', 53664) -> ('172.20.10.1', 55338)) State.IN_PROGRESS -> State.SUCCEEDED
+2026-10-03 05:28:38,347 aioice.ice INFO Connection(5) ICE completed
+2026-10-03 05:28:38,377 airpods-bridge INFO Peer connection state: connected
+2026-10-04 10:53:32,598 aioice.ice INFO Connection(5) Consent to send expired
+2026-10-04 10:53:32,606 airpods-bridge INFO Peer connection state: closed

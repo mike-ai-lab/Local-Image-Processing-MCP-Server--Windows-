@@ -114,11 +114,16 @@ def _cached(key: str, ttl: float = _CACHE_TTL):
 def _api_call_with_retry(fn, *args, max_retries=3, **kwargs):
     """Execute a Google API call with exponential backoff on 429/quota errors."""
     from googleapiclient.errors import HttpError
+    from google.auth.exceptions import RefreshError
     for attempt in range(max_retries + 1):
         try:
             _check_rate_limit()
             _check_daily_quota()
             return fn(*args, **kwargs).execute()
+        except RefreshError:
+            # Token revoked mid-session — bust the cache and let _get_service re-raise
+            _invalidate_service_cache()
+            raise
         except HttpError as e:
             status = e.resp.status if hasattr(e, 'resp') else 0
             if status in (429, 403) and attempt < max_retries:
@@ -137,6 +142,17 @@ def _api_call_with_retry(fn, *args, max_retries=3, **kwargs):
 _service_cache: dict = {"svc": None, "ts": 0}
 _SERVICE_TTL = 3600  # reuse service client for 1 hour
 
+_KIRO_DIR = Path("C:/Users/Administrator/.kiro")
+_TOKEN_PATH = Path(os.environ.get("GDRIVE_TOKEN_PATH", str(_KIRO_DIR / "gdrive_token.json")))
+_CREDS_PATH = Path(os.environ.get("GDRIVE_CREDENTIALS_PATH", str(_KIRO_DIR / "gdrive_credentials.json")))
+
+
+def _invalidate_service_cache():
+    """Clear the cached service so the next call forces a fresh auth."""
+    with _lock:
+        _service_cache["svc"] = None
+        _service_cache["ts"] = 0
+
 
 def _get_service():
     """Build and return an authenticated Google Drive service client (cached)."""
@@ -145,6 +161,7 @@ def _get_service():
         from google.auth.transport.requests import Request
         from google_auth_oauthlib.flow import InstalledAppFlow
         from googleapiclient.discovery import build
+        from google.auth.exceptions import RefreshError
     except ImportError as e:
         raise ImportError(
             f"Google Drive dependencies not installed: {e}. "
@@ -156,32 +173,46 @@ def _get_service():
         return _service_cache["svc"]
 
     SCOPES = ["https://www.googleapis.com/auth/drive"]
-    default_kiro = Path("C:/Users/Administrator/.kiro")
-    token_path = Path(os.environ.get("GDRIVE_TOKEN_PATH", str(default_kiro / "gdrive_token.json")))
-    creds_path = Path(os.environ.get("GDRIVE_CREDENTIALS_PATH", str(default_kiro / "gdrive_credentials.json")))
 
     creds = None
-    if token_path.exists():
-        creds = Credentials.from_authorized_user_file(str(token_path), SCOPES)
+    if _TOKEN_PATH.exists():
+        creds = Credentials.from_authorized_user_file(str(_TOKEN_PATH), SCOPES)
 
     if not creds or not creds.valid:
         if creds and creds.expired and creds.refresh_token:
-            creds.refresh(Request())
-            token_path.write_text(creds.to_json())
+            try:
+                creds.refresh(Request())
+                _TOKEN_PATH.write_text(creds.to_json())
+            except RefreshError as e:
+                # Token is permanently revoked (invalid_grant). Delete it so
+                # the next call doesn't loop, and surface a clear error.
+                logger.error("Google Drive token refresh failed (invalid_grant). Deleting stale token: %s", _TOKEN_PATH)
+                _invalidate_service_cache()
+                try:
+                    _TOKEN_PATH.unlink(missing_ok=True)
+                except Exception:
+                    pass
+                raise RuntimeError(
+                    "Google Drive token has been revoked or expired (invalid_grant). "
+                    "Re-run the auth script to get a new token:\n"
+                    "  python C:/Users/Administrator/.kiro/gdrive_auth.py\n"
+                    f"Original error: {e}"
+                ) from e
         else:
-            if not creds_path.exists():
+            if not _CREDS_PATH.exists():
                 raise FileNotFoundError(
-                    f"Google Drive credentials not found at {creds_path}. "
+                    f"Google Drive credentials not found at {_CREDS_PATH}. "
                     "Run the auth script: python C:/Users/Administrator/.kiro/gdrive_auth.py"
                 )
-            flow = InstalledAppFlow.from_client_secrets_file(str(creds_path), SCOPES)
+            flow = InstalledAppFlow.from_client_secrets_file(str(_CREDS_PATH), SCOPES)
             creds = flow.run_local_server(port=0)
-            token_path.parent.mkdir(parents=True, exist_ok=True)
-            token_path.write_text(creds.to_json())
+            _TOKEN_PATH.parent.mkdir(parents=True, exist_ok=True)
+            _TOKEN_PATH.write_text(creds.to_json())
 
     svc = build("drive", "v3", credentials=creds)
-    _service_cache["svc"] = svc
-    _service_cache["ts"] = now
+    with _lock:
+        _service_cache["svc"] = svc
+        _service_cache["ts"] = time.monotonic()
     return svc
 
 
@@ -385,3 +416,78 @@ def gdrive_list_shared_drives() -> dict[str, Any]:
 def gdrive_quota_status() -> dict[str, Any]:
     """Return current Drive API quota usage stats (no API call made)."""
     return _get_quota_status()
+
+
+# ---------------------------------------------------------------------------
+# gdrive_delete_file  — trash or permanently delete a single file
+# ---------------------------------------------------------------------------
+
+class GDriveDeleteFileInput(BaseModel):
+    file_id: str = Field(..., description="The Google Drive file ID to delete.")
+    permanent: bool = Field(False, description="If True, permanently delete (bypass Trash). If False (default), move to Trash.")
+
+
+def gdrive_delete_file(params: GDriveDeleteFileInput) -> dict[str, Any]:
+    """Trash or permanently delete a file from Google Drive.
+
+    By default moves to Trash (recoverable). Set permanent=True to skip Trash entirely.
+    """
+    service = _get_service()
+    _check_rate_limit()
+    _check_daily_quota()
+
+    # Fetch name for confirmation output
+    try:
+        meta = _api_call_with_retry(service.files().get, fileId=params.file_id, fields="name,mimeType")
+        name = meta.get("name", params.file_id)
+        mime = meta.get("mimeType", "")
+    except Exception:
+        name = params.file_id
+        mime = ""
+
+    if params.permanent:
+        service.files().delete(fileId=params.file_id).execute()
+        action = "permanently_deleted"
+    else:
+        service.files().update(fileId=params.file_id, body={"trashed": True}).execute()
+        action = "trashed"
+
+    # Bust any cached results that may include this file
+    keys_to_drop = [k for k in list(_cache.keys()) if k.startswith(("list:", "search:", f"info:{params.file_id}"))]
+    for k in keys_to_drop:
+        _cache.pop(k, None)
+
+    return {
+        "file_id": params.file_id,
+        "file_name": name,
+        "mime_type": mime,
+        "action": action,
+        "status": "ok",
+        "quota": _get_quota_status(),
+    }
+
+
+# ---------------------------------------------------------------------------
+# gdrive_empty_trash  — permanently delete ALL trashed files
+# ---------------------------------------------------------------------------
+
+def gdrive_empty_trash() -> dict[str, Any]:
+    """Permanently delete ALL files currently in Google Drive Trash.
+
+    This is irreversible. Use with caution.
+    """
+    service = _get_service()
+    _check_rate_limit()
+    _check_daily_quota()
+
+    service.files().emptyTrash().execute()
+
+    # Clear entire cache since Trash state has changed globally
+    _cache.clear()
+
+    return {
+        "action": "empty_trash",
+        "status": "ok",
+        "note": "All files in Google Drive Trash have been permanently deleted.",
+        "quota": _get_quota_status(),
+    }

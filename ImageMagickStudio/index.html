@@ -1,0 +1,1176 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-slate-900 text-slate-100">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ImageMagick GUI Studio</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script>
+  tailwind.config = {
+    theme: { extend: { colors: { brand: { 400:'#818cf8',500:'#6366f1',600:'#4f46e5',700:'#4338ca' } } } }
+  }
+</script>
+<script src="https://unpkg.com/lucide@latest"></script>
+<style>
+  ::-webkit-scrollbar{width:6px;height:6px}
+  ::-webkit-scrollbar-track{background:#0f172a}
+  ::-webkit-scrollbar-thumb{background:#334155;border-radius:3px}
+  ::-webkit-scrollbar-thumb:hover{background:#475569}
+  .drop-active{border-color:#6366f1!important;background:rgba(99,102,241,.08)!important}
+  .spinner{border:2px solid #334155;border-top-color:#6366f1;border-radius:50%;width:18px;height:18px;animation:spin .7s linear infinite;display:inline-block}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  dialog::backdrop{background:rgba(2,6,23,.75)}
+</style>
+</head>
+<body class="h-full flex flex-col overflow-hidden font-sans antialiased">
+
+<!-- HEADER -->
+<header class="h-14 border-b border-slate-800 bg-slate-950 px-4 flex items-center justify-between shrink-0">
+  <div class="flex items-center space-x-3">
+    <div class="bg-brand-600 p-1.5 rounded-lg">
+      <i data-lucide="wand-2" class="w-5 h-5 text-white"></i>
+    </div>
+    <h1 class="font-bold text-base tracking-wide bg-gradient-to-r from-white to-slate-400 bg-clip-text text-transparent">
+      ImageMagick GUI Studio
+    </h1>
+    <span class="text-xs bg-slate-800 text-slate-400 px-2 py-0.5 rounded border border-slate-700">v1.0</span>
+  </div>
+
+  <div class="flex bg-slate-900 p-1 rounded-lg border border-slate-800">
+    <button id="mode-single" onclick="setMode('single')"
+      class="px-3 py-1 text-xs font-medium rounded-md bg-brand-600 text-white shadow-sm flex items-center space-x-1.5">
+      <i data-lucide="image" class="w-3.5 h-3.5"></i><span>Single Image</span>
+    </button>
+    <button id="mode-batch" onclick="setMode('batch')"
+      class="px-3 py-1 text-xs font-medium rounded-md text-slate-400 hover:text-slate-200 flex items-center space-x-1.5">
+      <i data-lucide="folder-archive" class="w-3.5 h-3.5"></i><span>Batch</span>
+    </button>
+  </div>
+
+  <div class="flex items-center space-x-2">
+    <button id="btn-exif" onclick="openExif()"
+      class="px-3 py-1.5 text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-md border border-slate-700 flex items-center space-x-1.5">
+      <i data-lucide="info" class="w-3.5 h-3.5"></i><span>EXIF</span>
+    </button>
+    <button id="btn-export" onclick="exportResult()"
+      class="px-4 py-1.5 text-xs bg-brand-600 hover:bg-brand-500 text-white font-medium rounded-md shadow-lg flex items-center space-x-1.5">
+      <i data-lucide="download" class="w-3.5 h-3.5"></i><span>Export</span>
+    </button>
+  </div>
+</header>
+
+<!-- MAIN -->
+<div class="flex-1 flex overflow-hidden">
+
+  <!-- LEFT SIDEBAR -->
+  <aside class="w-[300px] border-r border-slate-800 bg-slate-950 flex flex-col shrink-0">
+
+    <!-- Tabs -->
+    <div class="grid grid-cols-4 border-b border-slate-800 bg-slate-900/50 p-1 gap-1 text-xs font-medium text-slate-400 shrink-0">
+      <button class="tab-btn active py-1.5 rounded-md bg-slate-800 text-white text-center truncate" data-target="tab-core">Transform</button>
+      <button class="tab-btn py-1.5 rounded-md hover:bg-slate-800/50 text-center truncate" data-target="tab-adjust">Adjust</button>
+      <button class="tab-btn py-1.5 rounded-md hover:bg-slate-800/50 text-center truncate" data-target="tab-draw">Annotate</button>
+      <button class="tab-btn py-1.5 rounded-md hover:bg-slate-800/50 text-center truncate" data-target="tab-pdf">PDF</button>
+    </div>
+
+    <!-- Controls scroll -->
+    <div class="flex-1 overflow-y-auto p-4 space-y-5">
+
+      <!-- TAB: TRANSFORM -->
+      <div id="tab-core" class="tab-content space-y-5">
+
+        <!-- Resize -->
+        <div class="space-y-2">
+          <div class="flex justify-between items-center">
+            <label class="text-xs font-semibold text-slate-300">Resize &amp; Scale</label>
+            <button id="btn-aspect" onclick="toggleAspect()"
+              class="text-brand-400 text-xs flex items-center gap-1">
+              <i data-lucide="lock" class="w-3 h-3"></i><span id="aspect-label">Locked</span>
+            </button>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <span class="text-[10px] text-slate-500 uppercase">Width (px)</span>
+              <input type="number" id="resize-w" placeholder="e.g. 1920"
+                class="w-full bg-slate-900 border border-slate-800 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-brand-500">
+            </div>
+            <div>
+              <span class="text-[10px] text-slate-500 uppercase">Height (px)</span>
+              <input type="number" id="resize-h" placeholder="e.g. 1080"
+                class="w-full bg-slate-900 border border-slate-800 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-brand-500">
+            </div>
+          </div>
+        </div>
+
+        <hr class="border-slate-800">
+
+        <!-- Rotate / Flip -->
+        <div class="space-y-2">
+          <label class="text-xs font-semibold text-slate-300">Orientation</label>
+          <div class="grid grid-cols-4 gap-2">
+            <button onclick="quickOp('rotate',-90)" title="Rotate -90"
+              class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded flex justify-center text-slate-300">
+              <i data-lucide="rotate-ccw" class="w-4 h-4"></i></button>
+            <button onclick="quickOp('rotate',90)" title="Rotate +90"
+              class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded flex justify-center text-slate-300">
+              <i data-lucide="rotate-cw" class="w-4 h-4"></i></button>
+            <button onclick="quickOp('flip','h')" title="Flip Horizontal"
+              class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded flex justify-center text-slate-300">
+              <i data-lucide="flip-horizontal" class="w-4 h-4"></i></button>
+            <button onclick="quickOp('flip','v')" title="Flip Vertical"
+              class="p-2 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded flex justify-center text-slate-300">
+              <i data-lucide="flip-vertical" class="w-4 h-4"></i></button>
+          </div>
+        </div>
+
+        <hr class="border-slate-800">
+
+        <!-- Format & Quality -->
+        <div class="space-y-3">
+          <div>
+            <label class="text-xs font-semibold text-slate-300 block mb-1">Output Format</label>
+            <select id="export-format"
+              class="w-full bg-slate-900 border border-slate-800 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-brand-500">
+              <option value="jpg">JPEG (.jpg)</option>
+              <option value="png">PNG (.png)</option>
+              <option value="webp" selected>WebP (.webp)</option>
+              <option value="avif">AVIF (.avif)</option>
+              <option value="tiff">TIFF (.tiff)</option>
+              <option value="bmp">BMP (.bmp)</option>
+            </select>
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="font-semibold text-slate-300">Quality</span>
+              <span id="quality-val" class="text-brand-400">85%</span>
+            </div>
+            <input type="range" id="quality-slider" min="1" max="100" value="85"
+              class="w-full accent-brand-500 h-1 bg-slate-800 rounded">
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: ADJUST -->
+      <div id="tab-adjust" class="tab-content hidden space-y-4">
+        <div class="space-y-3">
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Brightness</span>
+              <span class="slider-val text-slate-500">100%</span>
+            </div>
+            <input type="range" data-key="brightness" min="0" max="200" value="100"
+              class="adj-slider w-full accent-brand-500 h-1 bg-slate-800 rounded">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Saturation</span>
+              <span class="slider-val text-slate-500">100%</span>
+            </div>
+            <input type="range" data-key="saturation" min="0" max="200" value="100"
+              class="adj-slider w-full accent-brand-500 h-1 bg-slate-800 rounded">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Contrast</span>
+              <span class="slider-val text-slate-500">100</span>
+            </div>
+            <input type="range" data-key="contrast" min="0" max="200" value="100"
+              class="adj-slider w-full accent-brand-500 h-1 bg-slate-800 rounded">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Hue</span>
+              <span class="slider-val text-slate-500">0 deg</span>
+            </div>
+            <input type="range" data-key="hue" min="-180" max="180" value="0"
+              class="adj-slider w-full accent-brand-500 h-1 bg-slate-800 rounded">
+          </div>
+          <div>
+            <div class="flex justify-between text-xs mb-1">
+              <span class="text-slate-300">Gamma</span>
+              <span class="slider-val text-slate-500">1.0</span>
+            </div>
+            <input type="range" data-key="gamma" min="0.1" max="3.0" step="0.1" value="1.0"
+              class="adj-slider w-full accent-brand-500 h-1 bg-slate-800 rounded">
+          </div>
+        </div>
+
+        <hr class="border-slate-800">
+
+        <div class="space-y-2">
+          <label class="text-xs font-semibold text-slate-300">Enhance</label>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="toggleEffect('sharpen')" id="eff-sharpen"
+              class="eff-btn px-3 py-1.5 bg-slate-900 border border-slate-800 hover:border-brand-600 rounded text-xs text-slate-300 flex items-center space-x-2">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-brand-400"></i><span>Sharpen</span>
+            </button>
+            <button onclick="toggleEffect('blur')" id="eff-blur"
+              class="eff-btn px-3 py-1.5 bg-slate-900 border border-slate-800 hover:border-brand-600 rounded text-xs text-slate-300 flex items-center space-x-2">
+              <i data-lucide="droplet" class="w-3.5 h-3.5 text-brand-400"></i><span>Blur</span>
+            </button>
+            <button onclick="toggleEffect('denoise')" id="eff-denoise"
+              class="eff-btn px-3 py-1.5 bg-slate-900 border border-slate-800 hover:border-brand-600 rounded text-xs text-slate-300 flex items-center space-x-2">
+              <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-brand-400"></i><span>Denoise</span>
+            </button>
+            <button onclick="toggleEffect('autolevel')" id="eff-autolevel"
+              class="eff-btn px-3 py-1.5 bg-slate-900 border border-slate-800 hover:border-brand-600 rounded text-xs text-slate-300 flex items-center space-x-2">
+              <i data-lucide="sun-medium" class="w-3.5 h-3.5 text-brand-400"></i><span>Auto-Level</span>
+            </button>
+          </div>
+        </div>
+
+        <hr class="border-slate-800">
+
+        <div class="space-y-2">
+          <label class="text-xs font-semibold text-slate-300">Color Presets</label>
+          <div class="grid grid-cols-3 gap-1.5">
+            <button onclick="toggleEffect('grayscale')" id="eff-grayscale"
+              class="eff-btn px-2 py-1 bg-slate-900 border border-slate-800 hover:bg-slate-800 rounded text-xs text-slate-300">Grayscale</button>
+            <button onclick="toggleEffect('sepia')" id="eff-sepia"
+              class="eff-btn px-2 py-1 bg-slate-900 border border-slate-800 hover:bg-slate-800 rounded text-xs text-slate-300">Sepia</button>
+            <button onclick="toggleEffect('invert')" id="eff-invert"
+              class="eff-btn px-2 py-1 bg-slate-900 border border-slate-800 hover:bg-slate-800 rounded text-xs text-slate-300">Invert</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: ANNOTATE -->
+      <div id="tab-draw" class="tab-content hidden space-y-4">
+        <div class="space-y-3">
+          <label class="text-xs font-semibold text-slate-300 block">Text Overlay / Watermark</label>
+          <input type="text" id="ann-text" placeholder="Enter text or watermark..."
+            class="w-full bg-slate-900 border border-slate-800 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-brand-500">
+          <div class="grid grid-cols-2 gap-2">
+            <select id="ann-font"
+              class="bg-slate-900 border border-slate-800 rounded px-2 py-1 text-xs text-slate-300">
+              <option>Arial</option><option>Helvetica</option><option>Courier</option>
+              <option>Times-New-Roman</option><option>Verdana</option>
+            </select>
+            <input type="number" id="ann-size" value="32"
+              class="bg-slate-900 border border-slate-800 rounded px-2 py-1 text-xs text-slate-300" placeholder="Size">
+          </div>
+          <div class="flex items-center space-x-2">
+            <input type="color" id="ann-color" value="#ffffff"
+              class="w-8 h-7 bg-transparent border border-slate-700 rounded cursor-pointer">
+            <select id="ann-pos"
+              class="flex-1 bg-slate-900 border border-slate-800 rounded px-2 py-1 text-xs text-slate-300">
+              <option value="SouthEast">Bottom Right</option>
+              <option value="SouthWest">Bottom Left</option>
+              <option value="NorthEast">Top Right</option>
+              <option value="NorthWest">Top Left</option>
+              <option value="Center">Center</option>
+              <option value="South">Bottom Center</option>
+            </select>
+          </div>
+          <button onclick="applyAnnotate()"
+            class="w-full py-1.5 bg-brand-700 hover:bg-brand-600 text-xs text-white rounded font-medium">
+            Apply Text
+          </button>
+        </div>
+      </div>
+
+      <!-- TAB: PDF -->
+      <div id="tab-pdf" class="tab-content hidden space-y-4">
+        <div class="space-y-2">
+          <label class="text-xs font-semibold text-slate-300">PDF Tools</label>
+          <button onclick="imageToPdf()"
+            class="w-full py-2 bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs text-slate-200 rounded text-left px-3 flex items-center justify-between">
+            <span>Loaded Image(s) to PDF</span>
+            <i data-lucide="file-text" class="w-4 h-4 text-slate-500"></i>
+          </button>
+          <button onclick="openPdfToImg()"
+            class="w-full py-2 bg-slate-900 border border-slate-800 hover:bg-slate-800 text-xs text-slate-200 rounded text-left px-3 flex items-center justify-between">
+            <span>PDF to Raster Images</span>
+            <i data-lucide="file-image" class="w-4 h-4 text-slate-500"></i>
+          </button>
+        </div>
+        <div id="pdf-opts" class="hidden space-y-2 bg-slate-900 border border-slate-800 rounded p-3">
+          <label class="text-xs text-slate-400">DPI</label>
+          <input type="number" id="pdf-dpi" value="150"
+            class="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs text-slate-200">
+          <label class="text-xs text-slate-400">Output format</label>
+          <select id="pdf-fmt"
+            class="w-full bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs text-slate-200">
+            <option value="png">PNG</option><option value="jpg">JPEG</option>
+          </select>
+          <button onclick="pdfToImages()"
+            class="w-full py-1.5 bg-brand-700 hover:bg-brand-600 text-white text-xs rounded">Convert PDF</button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Output dir -->
+    <div class="p-3 border-t border-slate-800 bg-slate-900/50 space-y-2">
+      <label class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Output Directory</label>
+      <div class="flex gap-1.5">
+        <input type="text" id="output-dir" value="./output"
+          class="flex-1 bg-slate-950 border border-slate-800 rounded px-2 py-1 text-xs text-slate-300">
+        <button class="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded text-xs text-slate-300">
+          <i data-lucide="folder-open" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- CANVAS AREA -->
+  <main class="flex-1 bg-slate-900 flex flex-col overflow-hidden">
+
+    <!-- View control bar -->
+    <div class="h-10 border-b border-slate-800/80 bg-slate-950/40 px-3 flex items-center justify-between text-xs text-slate-400 shrink-0">
+      <!-- View mode buttons -->
+      <div class="flex items-center bg-slate-900 rounded-md border border-slate-800 p-0.5">
+        <button onclick="setView('split')" id="vbtn-split"
+          class="px-2.5 py-1 rounded text-[11px] font-medium bg-brand-600 text-white">Split</button>
+        <button onclick="setView('result')" id="vbtn-result"
+          class="px-2.5 py-1 rounded text-[11px] font-medium text-slate-400 hover:text-slate-200">Result</button>
+        <button onclick="setView('original')" id="vbtn-original"
+          class="px-2.5 py-1 rounded text-[11px] font-medium text-slate-400 hover:text-slate-200">Original</button>
+      </div>
+
+      <!-- Zoom controls -->
+      <div class="flex items-center space-x-1">
+        <button onclick="zoomStep(-1)" class="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200" title="Zoom out">
+          <i data-lucide="zoom-out" class="w-3.5 h-3.5"></i>
+        </button>
+        <span id="zoom-label" class="text-[11px] text-slate-500 w-10 text-center">100%</span>
+        <button onclick="zoomStep(1)" class="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200" title="Zoom in">
+          <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+        </button>
+        <button onclick="resetZoom()" class="px-1.5 py-0.5 rounded hover:bg-slate-800 text-[11px] text-slate-500 hover:text-slate-200" title="Reset zoom">Fit</button>
+      </div>
+
+      <!-- Undo / Redo + History -->
+      <div class="flex items-center space-x-1.5">
+        <button id="btn-undo" onclick="travelHistory(-1)" title="Undo (Ctrl+Z)"
+          class="p-1 rounded hover:bg-slate-800 text-slate-600 hover:text-slate-300">
+          <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
+        </button>
+        <button id="btn-redo" onclick="travelHistory(1)" title="Redo (Ctrl+Y)"
+          class="p-1 rounded hover:bg-slate-800 text-slate-600 hover:text-slate-300">
+          <i data-lucide="redo-2" class="w-3.5 h-3.5"></i>
+        </button>
+        <div class="h-3 w-px bg-slate-800"></div>
+        <i data-lucide="history" class="w-3 h-3 text-slate-600 shrink-0"></i>
+        <div class="flex items-center space-x-1 overflow-x-auto max-w-[220px]" id="history-bar"></div>
+      </div>
+    </div>
+
+    <!-- Canvas: the outer viewport clips, the inner wrapper transforms -->
+    <div id="canvas-area"
+      class="flex-1 relative overflow-hidden bg-[radial-gradient(#1e293b_1px,transparent_1px)] [background-size:16px_16px]"
+      ondragover="event.preventDefault(); event.currentTarget.classList.add('drop-active')"
+      ondragleave="event.currentTarget.classList.remove('drop-active')"
+      ondrop="handleDrop(event)">
+
+      <!-- Dropzone (shown when no image) -->
+      <div id="dropzone"
+        class="absolute inset-0 flex items-center justify-center"
+        onclick="document.getElementById('file-input').click()">
+        <div class="border-2 border-dashed border-slate-700 hover:border-brand-500/60 rounded-2xl p-12 text-center max-w-md bg-slate-950/50 transition cursor-pointer">
+          <div class="w-14 h-14 bg-slate-800 text-brand-400 rounded-full flex items-center justify-center mx-auto mb-4">
+            <i data-lucide="upload-cloud" class="w-7 h-7"></i>
+          </div>
+          <h3 class="text-sm font-semibold text-slate-200 mb-1">Drop image or click to browse</h3>
+          <p class="text-xs text-slate-500 mb-4">PNG, JPG, WebP, AVIF, TIFF, PDF</p>
+          <span class="px-4 py-2 bg-brand-600 text-white rounded-md text-xs font-medium pointer-events-none">Browse</span>
+          <input type="file" id="file-input" class="hidden" accept="image/*,.pdf"
+            onchange="handleFileSelect(event)">
+        </div>
+      </div>
+
+      <!-- Zoom/Pan wrapper: transform origin always top-left, JS moves it -->
+      <div id="zoom-pan-wrap" class="hidden absolute inset-0">
+        <!-- The transformable inner container -->
+        <div id="zoom-inner" style="transform-origin:0 0; will-change:transform; position:absolute; top:0; left:0; width:100%; height:100%;">
+
+          <!-- SPLIT VIEW -->
+          <div id="view-split" class="absolute inset-0 flex gap-3 p-4">
+            <div class="flex flex-col flex-1 bg-slate-950/80 border border-slate-800 rounded-lg overflow-hidden min-w-0">
+              <div class="h-7 shrink-0 bg-slate-900 border-b border-slate-800 px-3 flex items-center justify-between text-[11px] text-slate-400">
+                <span>Original</span><span id="orig-info">--</span>
+              </div>
+              <div class="flex-1 flex items-center justify-center p-2 overflow-hidden">
+                <img id="img-original" class="max-w-full max-h-full object-contain rounded select-none" alt="Original" draggable="false">
+              </div>
+            </div>
+            <div class="flex flex-col flex-1 bg-slate-950/80 border border-slate-800 rounded-lg overflow-hidden min-w-0 relative">
+              <div class="h-7 shrink-0 bg-slate-900 border-b border-slate-800 px-3 flex items-center justify-between text-[11px] text-slate-400">
+                <span class="text-brand-400">Processed</span><span id="result-info">--</span>
+              </div>
+              <div class="flex-1 flex items-center justify-center p-2 overflow-hidden">
+                <img id="img-result" class="max-w-full max-h-full object-contain rounded select-none" alt="Processed" draggable="false">
+              </div>
+              <div id="processing-overlay" class="hidden absolute inset-0 bg-slate-950/70 flex items-center justify-center rounded">
+                <div class="flex flex-col items-center gap-2">
+                  <div class="spinner"></div>
+                  <span class="text-xs text-slate-400">Processing...</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- RESULT VIEW -->
+          <div id="view-result" class="hidden absolute inset-0 flex items-center justify-center p-4">
+            <img id="img-result-solo" class="max-w-full max-h-full object-contain rounded shadow-2xl select-none" alt="Result" draggable="false">
+          </div>
+
+          <!-- ORIGINAL VIEW -->
+          <div id="view-original-solo" class="hidden absolute inset-0 flex items-center justify-center p-4">
+            <img id="img-orig-solo" class="max-w-full max-h-full object-contain rounded shadow-2xl select-none" alt="Original" draggable="false">
+          </div>
+
+        </div><!-- /zoom-inner -->
+      </div><!-- /zoom-pan-wrap -->
+
+      <!-- Batch panel (outside zoom) -->
+      <div id="batch-panel" class="hidden absolute inset-0 p-4 flex flex-col gap-3 overflow-y-auto">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-semibold text-slate-200">Batch Queue (<span id="batch-count">0</span> files)</span>
+          <button onclick="runBatch()"
+            class="px-4 py-1.5 text-xs bg-brand-600 hover:bg-brand-500 text-white rounded-md font-medium flex items-center space-x-1.5">
+            <i data-lucide="play" class="w-3.5 h-3.5"></i><span>Run Batch</span>
+          </button>
+        </div>
+        <div id="batch-list" class="space-y-1.5"></div>
+      </div>
+
+    </div>
+
+    <!-- Status footer -->
+    <footer class="h-8 border-t border-slate-800 bg-slate-950 px-4 flex items-center justify-between text-[11px] text-slate-500 shrink-0">
+      <div class="flex items-center space-x-4">
+        <span>File: <strong id="footer-file" class="text-slate-300 font-normal">--</strong></span>
+        <span id="footer-meta"></span>
+      </div>
+      <div id="footer-status">Ready</div>
+    </footer>
+  </main>
+
+</div>
+
+<!-- EXIF MODAL -->
+<dialog id="exif-modal" class="bg-slate-950 border border-slate-800 text-slate-200 rounded-xl p-6 max-w-lg w-full">
+  <div class="flex justify-between items-center mb-4">
+    <h3 class="font-bold text-sm flex items-center gap-2">
+      <i data-lucide="info" class="w-4 h-4 text-brand-400"></i> EXIF / Metadata
+    </h3>
+    <button onclick="document.getElementById('exif-modal').close()" class="text-slate-500 hover:text-slate-300">
+      <i data-lucide="x" class="w-4 h-4"></i>
+    </button>
+  </div>
+  <div id="exif-body" class="space-y-1.5 text-xs font-mono max-h-64 overflow-y-auto bg-slate-900 p-3 rounded border border-slate-800">
+    <span class="text-slate-500">No image loaded.</span>
+  </div>
+  <div class="mt-4 flex justify-between items-center">
+    <button onclick="stripMeta()"
+      class="px-3 py-1.5 bg-red-900/30 text-red-400 border border-red-800/50 hover:bg-red-900/50 rounded text-xs flex items-center space-x-1.5">
+      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i><span>Strip Metadata</span>
+    </button>
+    <button onclick="document.getElementById('exif-modal').close()"
+      class="px-4 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-xs">Close</button>
+  </div>
+</dialog>
+
+<!-- TOAST -->
+<div id="toast-container" class="fixed bottom-6 right-6 flex flex-col gap-2 z-50"></div>
+
+<script>
+lucide.createIcons();
+
+// ---- State ----------------------------------------------------------------
+const state = {
+  mode: 'single',
+  view: 'split',
+  aspectLocked: true,
+  currentFile: null,
+  effects: {},
+  batchFiles: [],
+  history: [],      // [{label, result_path, result_name}, ...]
+  histCursor: -1,
+  _autoTimer: null,
+};
+
+// ---- Auto-process debounce ------------------------------------------------
+function scheduleAutoProcess() {
+  if (!state.currentFile) return;
+  clearTimeout(state._autoTimer);
+  state._autoTimer = setTimeout(() => applyOps(true), 600);
+}
+
+// ---- Mode -----------------------------------------------------------------
+function setMode(m) {
+  state.mode = m;
+  const s = document.getElementById('mode-single');
+  const b = document.getElementById('mode-batch');
+  const bp = document.getElementById('batch-panel');
+  const dz = document.getElementById('dropzone');
+  if (m === 'single') {
+    s.className = 'px-3 py-1 text-xs font-medium rounded-md bg-brand-600 text-white shadow-sm flex items-center space-x-1.5';
+    b.className = 'px-3 py-1 text-xs font-medium rounded-md text-slate-400 hover:text-slate-200 flex items-center space-x-1.5';
+    bp.classList.add('hidden');
+    document.getElementById('file-input').removeAttribute('multiple');
+    if (state.currentFile) { dz.classList.add('hidden'); document.getElementById('zoom-pan-wrap').classList.remove('hidden'); }
+    else dz.classList.remove('hidden');
+  } else {
+    b.className = 'px-3 py-1 text-xs font-medium rounded-md bg-brand-600 text-white shadow-sm flex items-center space-x-1.5';
+    s.className = 'px-3 py-1 text-xs font-medium rounded-md text-slate-400 hover:text-slate-200 flex items-center space-x-1.5';
+    dz.classList.add('hidden'); pw.classList.add('hidden');
+    bp.classList.remove('hidden');
+    document.getElementById('file-input').setAttribute('multiple', '');
+    renderBatchList();
+  }
+  lucide.createIcons();
+}
+
+// ---- Tabs -----------------------------------------------------------------
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach(b => {
+      b.classList.remove('bg-slate-800', 'text-white');
+      b.classList.add('hover:bg-slate-800/50');
+    });
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.add('hidden'));
+    btn.classList.add('bg-slate-800', 'text-white');
+    document.getElementById(btn.dataset.target).classList.remove('hidden');
+  });
+});
+
+// ---- View -----------------------------------------------------------------
+function setView(v) {
+  state.view = v;
+  ['view-split','view-result','view-original-solo'].forEach(id => document.getElementById(id).classList.add('hidden'));
+  var btns = { split:'vbtn-split', result:'vbtn-result', original:'vbtn-original' };
+  Object.keys(btns).forEach(k => {
+    var el = document.getElementById(btns[k]);
+    el.className = k === v
+      ? 'px-2.5 py-1 rounded text-[11px] font-medium bg-brand-600 text-white'
+      : 'px-2.5 py-1 rounded text-[11px] font-medium text-slate-400 hover:text-slate-200';
+  });
+  var target = v === 'result' ? 'view-result' : v === 'original' ? 'view-original-solo' : 'view-split';
+  document.getElementById(target).classList.remove('hidden');
+  resetZoom();
+}
+
+// ---- Aspect lock ----------------------------------------------------------
+function toggleAspect() {
+  state.aspectLocked = !state.aspectLocked;
+  document.getElementById('aspect-label').textContent = state.aspectLocked ? 'Locked' : 'Free';
+  document.querySelector('#btn-aspect i').setAttribute('data-lucide', state.aspectLocked ? 'lock' : 'unlock');
+  lucide.createIcons();
+}
+document.getElementById('resize-w').addEventListener('input', e => {
+  if (state.aspectLocked && state.currentFile) {
+    const w = parseInt(e.target.value);
+    if (w) document.getElementById('resize-h').value = Math.round(w * state.currentFile.height / state.currentFile.width);
+  }
+  scheduleAutoProcess();
+});
+document.getElementById('resize-h').addEventListener('input', e => {
+  if (state.aspectLocked && state.currentFile) {
+    const h = parseInt(e.target.value);
+    if (h) document.getElementById('resize-w').value = Math.round(h * state.currentFile.width / state.currentFile.height);
+  }
+  scheduleAutoProcess();
+});
+
+// ---- Quality & format -----------------------------------------------------
+document.getElementById('quality-slider').addEventListener('input', e => {
+  document.getElementById('quality-val').textContent = e.target.value + '%';
+  scheduleAutoProcess();
+});
+document.getElementById('export-format').addEventListener('change', () => scheduleAutoProcess());
+
+// ---- Adjustment sliders ---------------------------------------------------
+document.querySelectorAll('.adj-slider').forEach(s => {
+  s.addEventListener('input', () => {
+    const key = s.dataset.key;
+    const v   = parseFloat(s.value);
+    const span = s.parentElement.querySelector('.slider-val');
+    if (span) {
+      if (key === 'hue')        span.textContent = v + ' deg';
+      else if (key === 'gamma') span.textContent = v.toFixed(1);
+      else                      span.textContent = v + '%';
+    }
+    scheduleAutoProcess();
+  });
+});
+
+// ---- Effects toggle -------------------------------------------------------
+function toggleEffect(name) {
+  state.effects[name] = !state.effects[name];
+  const btn = document.getElementById('eff-' + name);
+  if (state.effects[name]) {
+    btn.classList.add('border-brand-500', 'bg-brand-950/40', 'text-brand-300');
+  } else {
+    btn.classList.remove('border-brand-500', 'bg-brand-950/40', 'text-brand-300');
+  }
+  if (['grayscale','sepia','invert'].includes(name) && state.effects[name]) {
+    ['grayscale','sepia','invert'].forEach(n => {
+      if (n !== name) {
+        state.effects[n] = false;
+        const b = document.getElementById('eff-' + n);
+        if (b) b.classList.remove('border-brand-500', 'bg-brand-950/40', 'text-brand-300');
+      }
+    });
+  }
+  scheduleAutoProcess();
+}
+
+// ---- File upload ----------------------------------------------------------
+function handleDrop(e) {
+  e.preventDefault();
+  e.currentTarget.classList.remove('drop-active');
+  const files = Array.from(e.dataTransfer.files);
+  if (state.mode === 'batch') addToBatch(files);
+  else if (files.length) uploadFile(files[0]);
+}
+function handleFileSelect(e) {
+  const files = Array.from(e.target.files);
+  if (state.mode === 'batch') addToBatch(files);
+  else if (files.length) uploadFile(files[0]);
+  e.target.value = '';
+}
+
+async function uploadFile(file) {
+  setStatus('Uploading...');
+  const form = new FormData();
+  form.append('file', file);
+  try {
+    const r = await fetch('/upload', { method:'POST', body: form });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error);
+    state.currentFile = data;
+    const fname = data.path.split('/').pop().split('\\').pop();
+    state.history    = [{ label:'Original', result_path: data.path, result_name: fname }];
+    state.histCursor = 0;
+    showOriginal(data);
+    renderHistoryBar();
+    setStatus('Ready');
+    toast('Loaded ' + file.name, 'ok');
+  } catch(err) {
+    toast('Upload failed: ' + err.message, 'err');
+    setStatus('Error');
+  }
+}
+
+function showOriginal(data) {
+  document.getElementById('dropzone').classList.add('hidden');
+  document.getElementById('zoom-pan-wrap').classList.remove('hidden');
+  const fname = data.path.split('/').pop().split('\\').pop();
+  const url = '/preview/' + fname;
+  ['img-original','img-orig-solo','img-result','img-result-solo'].forEach(id => {
+    document.getElementById(id).src = url;
+  });
+  document.getElementById('footer-file').textContent = data.filename;
+  const w = data.width, h = data.height;
+  const geo = w ? (w + 'x' + h) : (data.geometry || '');
+  const size = data.filesize ? (' ' + data.filesize) : '';
+  document.getElementById('orig-info').textContent = geo + size;
+  document.getElementById('footer-meta').textContent = data.colorspace ? (data.colorspace + ' ' + (data.depth || '')) : '';
+  if (w && h) {
+    document.getElementById('resize-w').value = w;
+    document.getElementById('resize-h').value = h;
+    document.getElementById('resize-w').placeholder = w;
+    document.getElementById('resize-h').placeholder = h;
+    state.currentFile.width  = w;
+    state.currentFile.height = h;
+  }
+  setView('split');
+}
+
+// ---- Collect ops ----------------------------------------------------------
+function collectOps() {
+  const ops = {};
+  const rw = parseInt(document.getElementById('resize-w').value);
+  const rh = parseInt(document.getElementById('resize-h').value);
+  if (rw && rw !== state.currentFile.width)  ops.resize_w = rw;
+  if (rh && rh !== state.currentFile.height) ops.resize_h = rh;
+  ops.aspect_lock = state.aspectLocked;
+  document.querySelectorAll('.adj-slider').forEach(s => {
+    ops[s.dataset.key] = parseFloat(s.value);
+  });
+  Object.entries(state.effects).forEach(([k, v]) => { if (v) ops[k] = true; });
+  ops.quality = parseInt(document.getElementById('quality-slider').value);
+  return ops;
+}
+
+// ---- Apply / Process ------------------------------------------------------
+async function applyOps(isAuto) {
+  if (!state.currentFile) return;
+  document.getElementById('processing-overlay').classList.remove('hidden');
+  setStatus('Processing...');
+  const ops = collectOps();
+  const fmt = document.getElementById('export-format').value;
+  const src = state.currentFile.path;
+  try {
+    const r = await fetch('/process', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ path: src, ops, format: fmt })
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error);
+
+    const url = '/preview/' + data.result_name + '?t=' + Date.now();
+    document.getElementById('img-result').src      = url;
+    document.getElementById('img-result-solo').src = url;
+
+    const geo  = data.width ? (data.width + 'x' + data.height) : '';
+    const size = data.filesize ? (' ' + data.filesize) : '';
+    document.getElementById('result-info').textContent = geo + size;
+
+    const label = describeOps(ops);
+    state.history    = state.history.slice(0, state.histCursor + 1);
+    state.history.push({ label, result_path: data.result_path, result_name: data.result_name });
+    state.histCursor = state.history.length - 1;
+    renderHistoryBar();
+    setStatus('Ready');
+    if (!isAuto) toast('Applied', 'ok');
+  } catch(err) {
+    toast('Error: ' + err.message, 'err');
+    setStatus('Error');
+  } finally {
+    document.getElementById('processing-overlay').classList.add('hidden');
+  }
+}
+
+function describeOps(ops) {
+  const parts = [];
+  if (ops.resize_w || ops.resize_h) parts.push('Resize ' + (ops.resize_w||'') + 'x' + (ops.resize_h||''));
+  if (ops.rotate)    parts.push('Rotate ' + ops.rotate);
+  if (ops.flip)      parts.push('Flip');
+  if (ops.grayscale) parts.push('Grayscale');
+  if (ops.sepia)     parts.push('Sepia');
+  if (ops.invert)    parts.push('Invert');
+  if (ops.sharpen)   parts.push('Sharpen');
+  if (ops.blur)      parts.push('Blur');
+  const bri = ops.brightness; if (bri && bri !== 100) parts.push('Bri ' + bri + '%');
+  const sat = ops.saturation; if (sat && sat !== 100) parts.push('Sat ' + sat + '%');
+  const con = ops.contrast;   if (con && con !== 100) parts.push('Con ' + con);
+  return parts.join(' + ') || 'Adjusted';
+}
+
+// ---- Undo / Redo ----------------------------------------------------------
+async function travelHistory(dir) {
+  const next = state.histCursor + dir;
+  if (next < 0 || next >= state.history.length) return;
+  state.histCursor = next;
+  const entry = state.history[next];
+  const url = '/preview/' + entry.result_name + '?t=' + Date.now();
+  document.getElementById('img-result').src      = url;
+  document.getElementById('img-result-solo').src = url;
+  renderHistoryBar();
+  setStatus('Restored: ' + entry.label);
+}
+
+function renderHistoryBar() {
+  const bar = document.getElementById('history-bar');
+  bar.innerHTML = '';
+  state.history.forEach((entry, i) => {
+    if (i > 0) {
+      const sep = document.createElement('span');
+      sep.className   = 'text-slate-700 text-[10px] shrink-0';
+      sep.textContent = '>';
+      bar.appendChild(sep);
+    }
+    const chip = document.createElement('button');
+    const cur  = i === state.histCursor;
+    chip.className   = 'text-[11px] px-1.5 py-0.5 rounded shrink-0 transition ' +
+      (cur ? 'bg-brand-700/60 text-brand-200 border border-brand-600/50'
+           : 'bg-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-700');
+    chip.textContent = entry.label.slice(0, 22);
+    chip.title       = entry.label;
+    chip.onclick     = () => { state.histCursor = i; travelHistory(0); };
+    bar.appendChild(chip);
+  });
+  const undo = document.getElementById('btn-undo');
+  const redo = document.getElementById('btn-redo');
+  undo.disabled = state.histCursor <= 0;
+  redo.disabled = state.histCursor >= state.history.length - 1;
+  undo.style.opacity = undo.disabled ? '0.3' : '1';
+  redo.style.opacity = redo.disabled ? '0.3' : '1';
+  bar.scrollLeft = bar.scrollWidth;
+}
+
+// ---- Quick single ops (rotate / flip) ------------------------------------
+async function quickOp(type, val) {
+  if (!state.currentFile) { toast('Load an image first', 'warn'); return; }
+  document.getElementById('processing-overlay').classList.remove('hidden');
+  const fmt = document.getElementById('export-format').value;
+  const ops = { quality: parseInt(document.getElementById('quality-slider').value) };
+  if (type === 'rotate') ops.rotate = val;
+  if (type === 'flip')   ops.flip   = val;
+  try {
+    const r = await fetch('/process', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ path: state.currentFile.path, ops, format: fmt })
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error);
+    // rotate/flip becomes the new base
+    state.currentFile.path   = data.result_path;
+    state.currentFile.width  = data.width  || state.currentFile.width;
+    state.currentFile.height = data.height || state.currentFile.height;
+    const url = '/preview/' + data.result_name + '?t=' + Date.now();
+    ['img-original','img-orig-solo','img-result','img-result-solo'].forEach(id => {
+      document.getElementById(id).src = url;
+    });
+    document.getElementById('orig-info').textContent =
+      (data.width ? data.width + 'x' + data.height : '') + (data.filesize ? ' ' + data.filesize : '');
+    if (data.width) {
+      document.getElementById('resize-w').value = data.width;
+      document.getElementById('resize-h').value = data.height;
+    }
+    const label = type === 'rotate' ? ('Rotate ' + val) : ('Flip ' + (val === 'h' ? 'H' : 'V'));
+    state.history    = state.history.slice(0, state.histCursor + 1);
+    state.history.push({ label, result_path: data.result_path, result_name: data.result_name });
+    state.histCursor = state.history.length - 1;
+    renderHistoryBar();
+    toast(label, 'ok');
+  } catch(err) { toast(err.message, 'err'); }
+  finally { document.getElementById('processing-overlay').classList.add('hidden'); }
+}
+
+// ---- Annotate ------------------------------------------------------------
+async function applyAnnotate() {
+  if (!state.currentFile) { toast('Load an image first', 'warn'); return; }
+  const text = document.getElementById('ann-text').value.trim();
+  if (!text) { toast('Enter text first', 'warn'); return; }
+  const currentEntry = state.history[state.histCursor];
+  const src = currentEntry ? currentEntry.result_path : state.currentFile.path;
+  document.getElementById('processing-overlay').classList.remove('hidden');
+  try {
+    const r = await fetch('/annotate', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({
+        path: src, text,
+        font:     document.getElementById('ann-font').value,
+        size:     parseInt(document.getElementById('ann-size').value),
+        color:    document.getElementById('ann-color').value,
+        position: document.getElementById('ann-pos').value,
+      })
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error);
+    const url = '/preview/' + data.result_name + '?t=' + Date.now();
+    document.getElementById('img-result').src      = url;
+    document.getElementById('img-result-solo').src = url;
+    const label = 'Text: ' + text.slice(0, 15);
+    state.history    = state.history.slice(0, state.histCursor + 1);
+    state.history.push({ label, result_path: data.result_path, result_name: data.result_name });
+    state.histCursor = state.history.length - 1;
+    renderHistoryBar();
+    toast('Text applied', 'ok');
+  } catch(err) { toast(err.message, 'err'); }
+  finally { document.getElementById('processing-overlay').classList.add('hidden'); }
+}
+
+// ---- Strip metadata -------------------------------------------------------
+async function stripMeta() {
+  if (!state.currentFile) return;
+  const currentEntry = state.history[state.histCursor];
+  const src = currentEntry ? currentEntry.result_path : state.currentFile.path;
+  const r = await fetch('/strip-meta', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ path: src })
+  });
+  const data = await r.json();
+  if (!r.ok) { toast(data.error, 'err'); return; }
+  const url = '/preview/' + data.result_name + '?t=' + Date.now();
+  document.getElementById('img-result').src      = url;
+  document.getElementById('img-result-solo').src = url;
+  state.history    = state.history.slice(0, state.histCursor + 1);
+  state.history.push({ label:'Strip Meta', result_path: data.result_path, result_name: data.result_name });
+  state.histCursor = state.history.length - 1;
+  renderHistoryBar();
+  document.getElementById('exif-modal').close();
+  toast('Metadata stripped', 'ok');
+}
+
+// ---- EXIF modal -----------------------------------------------------------
+async function openExif() {
+  if (!state.currentFile) { toast('Load an image first', 'warn'); return; }
+  const currentEntry = state.history[state.histCursor];
+  const src = currentEntry ? currentEntry.result_path : state.currentFile.path;
+  document.getElementById('exif-body').innerHTML = '<span class="text-slate-500">Loading...</span>';
+  document.getElementById('exif-modal').showModal();
+  lucide.createIcons();
+  try {
+    const r = await fetch('/metadata', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ path: src })
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(data.error);
+    const p = data.parsed;
+    const rows = [
+      ['Dimensions',    p.geometry],
+      ['Format',        p.format],
+      ['Color Space',   p.colorspace],
+      ['Bit Depth',     p.depth],
+      ['File Size',     p.filesize],
+      ['Resolution',    p.resolution],
+      ['Camera Make',   p.camera_make],
+      ['Camera Model',  p.camera_model],
+      ['Focal Length',  p.focal_length],
+      ['ISO Speed',     p.iso],
+      ['Aperture',      p.aperture],
+      ['Exposure Time', p.exposure],
+      ['Date/Time',     p.datetime],
+      ['GPS Latitude',  p.gps_lat],
+      ['GPS Longitude', p.gps_lon],
+    ].filter(function(row){ return !!row[1]; });
+    if (!rows.length) {
+      document.getElementById('exif-body').innerHTML = '<span class="text-slate-500">No metadata found.</span>';
+      return;
+    }
+    document.getElementById('exif-body').innerHTML = rows.map(function(row){
+      return '<div class="flex justify-between gap-4"><span class="text-slate-500 shrink-0">' + row[0] + ':</span><span class="text-slate-200 text-right truncate">' + row[1] + '</span></div>';
+    }).join('');
+  } catch(err) {
+    document.getElementById('exif-body').innerHTML = '<span class="text-red-400">' + err.message + '</span>';
+  }
+}
+
+// ---- Export ---------------------------------------------------------------
+function exportResult() {
+  const entry = state.history[state.histCursor];
+  if (!entry || entry.label === 'Original') { toast('Apply an operation first', 'warn'); return; }
+  const a = document.createElement('a');
+  a.href = '/download/' + entry.result_name;
+  a.download = entry.result_name;
+  a.click();
+  toast('Download started', 'ok');
+}
+
+// ---- PDF tools ------------------------------------------------------------
+async function imageToPdf() {
+  if (!state.currentFile) { toast('Load an image first', 'warn'); return; }
+  const entry = state.history[state.histCursor];
+  const src = entry ? entry.result_path : state.currentFile.path;
+  setStatus('Creating PDF...');
+  const r = await fetch('/to-pdf', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ paths: [src] })
+  });
+  const data = await r.json();
+  if (!r.ok) { toast(data.error, 'err'); setStatus('Error'); return; }
+  const a = document.createElement('a');
+  a.href = '/download/' + data.result_name; a.download = data.result_name; a.click();
+  toast('PDF downloading', 'ok');
+  setStatus('Ready');
+}
+function openPdfToImg() {
+  document.getElementById('pdf-opts').classList.toggle('hidden');
+}
+async function pdfToImages() {
+  if (!state.currentFile) { toast('Load a PDF first', 'warn'); return; }
+  setStatus('Rasterizing PDF...');
+  const r = await fetch('/from-pdf', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({
+      path:   state.currentFile.path,
+      dpi:    parseInt(document.getElementById('pdf-dpi').value) || 150,
+      format: document.getElementById('pdf-fmt').value
+    })
+  });
+  const data = await r.json();
+  if (!r.ok) { toast(data.error, 'err'); setStatus('Error'); return; }
+  toast('Generated ' + data.count + ' page image(s) in ./output', 'ok');
+  setStatus('Ready');
+}
+
+// ---- Batch ----------------------------------------------------------------
+function addToBatch(files) {
+  files.forEach(f => state.batchFiles.push(f));
+  document.getElementById('batch-count').textContent = state.batchFiles.length;
+  renderBatchList();
+}
+function renderBatchList() {
+  const list = document.getElementById('batch-list');
+  list.innerHTML = '';
+  if (!state.batchFiles.length) {
+    list.innerHTML = '<div class="text-center text-slate-600 text-xs py-6 border border-dashed border-slate-800 rounded">Drop files here or click Browse</div>';
+    return;
+  }
+  state.batchFiles.forEach(function(f, i) {
+    const row = document.createElement('div');
+    row.className = 'flex items-center justify-between bg-slate-900 border border-slate-800 rounded px-3 py-2 text-xs text-slate-300';
+    row.innerHTML = '<span class="truncate flex-1">' + f.name + '</span>' +
+      '<span class="text-slate-500 mx-2">' + (f.size/1024).toFixed(0) + ' KB</span>' +
+      '<button onclick="removeBatch(' + i + ')" class="text-slate-600 hover:text-red-400"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>';
+    list.appendChild(row);
+  });
+  lucide.createIcons();
+}
+function removeBatch(i) {
+  state.batchFiles.splice(i, 1);
+  document.getElementById('batch-count').textContent = state.batchFiles.length;
+  renderBatchList();
+}
+async function runBatch() {
+  if (!state.batchFiles.length) { toast('No files in queue', 'warn'); return; }
+  setStatus('Uploading batch...');
+  const paths = [];
+  for (const f of state.batchFiles) {
+    const form = new FormData(); form.append('file', f);
+    const r = await fetch('/upload', { method:'POST', body: form });
+    const d = await r.json();
+    if (r.ok) paths.push(d.path);
+  }
+  setStatus('Processing batch...');
+  const r = await fetch('/batch', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ paths, ops: collectOps(), format: document.getElementById('export-format').value })
+  });
+  const data = await r.json();
+  if (!r.ok) { toast(data.error, 'err'); setStatus('Error'); return; }
+  toast('Batch done: ' + data.processed + ' processed, ' + data.errors.length + ' errors', 'ok');
+  setStatus('Batch complete');
+  state.batchFiles = [];
+  renderBatchList();
+  document.getElementById('batch-count').textContent = 0;
+}
+
+// ---- Status / Toast -------------------------------------------------------
+function setStatus(msg) { document.getElementById('footer-status').textContent = msg; }
+function toast(msg, type) {
+  type = type || 'ok';
+  var colors = { ok:'bg-slate-800 border-slate-700', warn:'bg-yellow-950 border-yellow-800 text-yellow-300', err:'bg-red-950 border-red-800 text-red-300' };
+  var el = document.createElement('div');
+  el.className = 'px-4 py-2.5 rounded-lg border text-xs shadow-xl ' + (colors[type] || colors.ok);
+  el.textContent = msg;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(function(){ el.remove(); }, 3000);
+}
+
+// ---- Zoom / Pan -----------------------------------------------------------
+var vp = {
+  scale: 1, tx: 0, ty: 0,
+  dragging: false, lastX: 0, lastY: 0
+};
+var MIN_SCALE = 0.1, MAX_SCALE = 10;
+
+function applyTransform(animate) {
+  var inner = document.getElementById('zoom-inner');
+  if (!inner) return;
+  inner.style.transition = animate ? 'transform 0.15s ease' : 'none';
+  inner.style.transform = 'translate(' + vp.tx + 'px,' + vp.ty + 'px) scale(' + vp.scale + ')';
+  document.getElementById('zoom-label').textContent = Math.round(vp.scale * 100) + '%';
+}
+
+function resetZoom() {
+  vp.scale = 1; vp.tx = 0; vp.ty = 0;
+  applyTransform(true);
+}
+
+function zoomStep(dir) {
+  var steps = [0.1,0.15,0.2,0.25,0.33,0.5,0.67,0.75,1,1.25,1.5,2,2.5,3,4,5,6,8,10];
+  var cur = vp.scale;
+  var idx = steps.findIndex(s => s >= cur);
+  if (dir > 0) idx = Math.min(steps.length - 1, idx + 1);
+  else         idx = Math.max(0, (idx <= 0 ? 0 : idx) - 1);
+  var canvas = document.getElementById('canvas-area');
+  var cx = canvas.clientWidth / 2, cy = canvas.clientHeight / 2;
+  zoomAt(cx, cy, steps[idx]);
+}
+
+function zoomAt(clientX, clientY, newScale) {
+  var canvas = document.getElementById('canvas-area');
+  var rect = canvas.getBoundingClientRect();
+  var ox = clientX - rect.left, oy = clientY - rect.top;
+  // point under cursor in content space
+  var contentX = (ox - vp.tx) / vp.scale;
+  var contentY = (oy - vp.ty) / vp.scale;
+  vp.scale = Math.max(MIN_SCALE, Math.min(MAX_SCALE, newScale));
+  // keep same content point under cursor
+  vp.tx = ox - contentX * vp.scale;
+  vp.ty = oy - contentY * vp.scale;
+  applyTransform(false);
+}
+
+// Mouse wheel zoom
+document.getElementById('canvas-area').addEventListener('wheel', function(e) {
+  if (!state.currentFile) return;
+  e.preventDefault();
+  var factor = e.deltaY < 0 ? 1.1 : 0.9;
+  zoomAt(e.clientX, e.clientY, vp.scale * factor);
+}, { passive: false });
+
+// Drag to pan
+document.getElementById('canvas-area').addEventListener('mousedown', function(e) {
+  if (!state.currentFile) return;
+  if (e.button !== 0) return;
+  // skip if clicking inside a control element
+  if (e.target.closest('button,input,select,a')) return;
+  vp.dragging = true;
+  vp.lastX = e.clientX;
+  vp.lastY = e.clientY;
+  document.getElementById('canvas-area').style.cursor = 'grabbing';
+  e.preventDefault();
+});
+document.addEventListener('mousemove', function(e) {
+  if (!vp.dragging) return;
+  vp.tx += e.clientX - vp.lastX;
+  vp.ty += e.clientY - vp.lastY;
+  vp.lastX = e.clientX;
+  vp.lastY = e.clientY;
+  applyTransform(false);
+});
+document.addEventListener('mouseup', function() {
+  if (!vp.dragging) return;
+  vp.dragging = false;
+  document.getElementById('canvas-area').style.cursor = '';
+});
+
+// Pinch-to-zoom (touch)
+var _touches = {};
+document.getElementById('canvas-area').addEventListener('touchstart', function(e) {
+  Array.from(e.changedTouches).forEach(t => { _touches[t.identifier] = {x: t.clientX, y: t.clientY}; });
+}, { passive: true });
+document.getElementById('canvas-area').addEventListener('touchmove', function(e) {
+  if (!state.currentFile) return;
+  if (e.touches.length === 2) {
+    e.preventDefault();
+    var t0 = e.touches[0], t1 = e.touches[1];
+    var prev0 = _touches[t0.identifier] || {x: t0.clientX, y: t0.clientY};
+    var prev1 = _touches[t1.identifier] || {x: t1.clientX, y: t1.clientY};
+    var prevDist = Math.hypot(prev1.x - prev0.x, prev1.y - prev0.y);
+    var newDist  = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+    if (prevDist > 0) {
+      var cx = (t0.clientX + t1.clientX) / 2;
+      var cy = (t0.clientY + t1.clientY) / 2;
+      zoomAt(cx, cy, vp.scale * (newDist / prevDist));
+    }
+    _touches[t0.identifier] = {x: t0.clientX, y: t0.clientY};
+    _touches[t1.identifier] = {x: t1.clientX, y: t1.clientY};
+  } else if (e.touches.length === 1 && !vp.dragging) {
+    var t = e.touches[0];
+    var prev = _touches[t.identifier];
+    if (prev) {
+      vp.tx += t.clientX - prev.x;
+      vp.ty += t.clientY - prev.y;
+      applyTransform(false);
+    }
+    _touches[t.identifier] = {x: t.clientX, y: t.clientY};
+  }
+}, { passive: false });
+document.getElementById('canvas-area').addEventListener('touchend', function(e) {
+  Array.from(e.changedTouches).forEach(t => delete _touches[t.identifier]);
+}, { passive: true });
+
+// ---- Keyboard shortcuts ---------------------------------------------------
+document.addEventListener('keydown', function(e) {
+  if ((e.ctrlKey||e.metaKey) && e.key === 'z') { e.preventDefault(); travelHistory(-1); }
+  if ((e.ctrlKey||e.metaKey) && (e.key === 'y' || (e.shiftKey && e.key === 'z'))) { e.preventDefault(); travelHistory(1); }
+  if ((e.ctrlKey||e.metaKey) && e.key === 's') { e.preventDefault(); exportResult(); }
+  if ((e.ctrlKey||e.metaKey) && e.key === 'o') { e.preventDefault(); document.getElementById('file-input').click(); }
+  if ((e.ctrlKey||e.metaKey) && (e.key === '=' || e.key === '+')) { e.preventDefault(); zoomStep(1); }
+  if ((e.ctrlKey||e.metaKey) && e.key === '-') { e.preventDefault(); zoomStep(-1); }
+  if ((e.ctrlKey||e.metaKey) && e.key === '0') { e.preventDefault(); resetZoom(); }
+});
+</script>
+</body>
+</html>

@@ -62,3 +62,9 @@ ImageMagickStudio/output/
 
 # Dist/build output
 **/dist/
+
+# Local TLS/runtime files
+*.cert.pem
+*.key.pem
+*.open_widget
+*.err

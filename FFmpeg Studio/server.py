@@ -47,6 +47,19 @@ def fmt_time(sec):
 
 def build_args(op,inp,out,v):
     val=lambda k,d='':v.get(k,d)
+    if op=='volume':
+        gain=val('volgain','10')
+        fmt=val('volfmt','mp3')
+        br=val('volbr','192k')
+        # volume filter: gain in dB using volume= filter
+        af=f'volume={gain}dB'
+        # codec selection per format
+        lossless={'wav','flac','aiff'}
+        codec_map={'mp3':['libmp3lame','-b:a',br],'aac':['aac','-b:a',br],'m4a':['aac','-b:a',br],
+                   'ogg':['libvorbis','-b:a',br],'opus':['libopus','-b:a',br],
+                   'wma':['wmav2','-b:a',br],'wav':['pcm_s16le'],'flac':['flac'],'aiff':['pcm_s16le']}
+        codec=codec_map.get(fmt,['libmp3lame','-b:a',br])
+        return ['-i',inp,'-vn','-af',af,'-c:a']+codec+[out]
     if op=='trim': return ['-ss',val('start','00:00:00'),'-to',val('end','00:00:10'),'-i',inp,'-c','copy',out]
     if op=='compress': return ['-i',inp,'-c:v','libx264','-crf',val('crf','26'),'-preset','medium','-c:a','aac','-b:a',val('abr','192k'),out]
     if op=='resize':
@@ -70,7 +83,7 @@ def worker(job,files,v):
             with open(inp,'wb') as fh: fh.write(data)
             base=os.path.splitext(os.path.basename(filename))[0]
             op=v.get('op','convert')
-            ext={'convert':v.get('fmt','mp4'),'compress':'mp4','trim':os.path.splitext(filename)[1].lstrip('.') or 'mp4','resize':'mp4','audio':v.get('afmt','mp3'),'gif':'gif'}.get(op,'mp4')
+            ext={'volume':v.get('volfmt','mp3'),'convert':v.get('fmt','mp4'),'compress':'mp4','trim':os.path.splitext(filename)[1].lstrip('.') or 'mp4','resize':'mp4','audio':v.get('afmt','mp3'),'gif':'gif'}.get(op,'mp4')
             out=os.path.join(tempfile.gettempdir(),base+'_ffmpeg_'+next(tempfile._get_candidate_names())+'.'+ext)
             dur=duration(inp)
             args=[FFMPEG,'-y','-hide_banner','-loglevel','error','-nostats','-progress','pipe:1']+build_args(op,inp,out,v)

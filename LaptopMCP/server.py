@@ -1615,6 +1615,167 @@ def gdrive_quota_status() -> dict:
     return _fn()
 
 
+@mcp.tool()
+def gdrive_delete_file(file_id: str, permanent: bool = False) -> dict:
+    """Trash or permanently delete a file from Google Drive.
+
+    file_id: The Drive file ID to delete.
+    permanent: If False (default), moves to Trash (recoverable). If True, deletes forever — no undo.
+    """
+    from gdrive_tools import GDriveDeleteFileInput, gdrive_delete_file as _fn
+    return _fn(GDriveDeleteFileInput(file_id=file_id, permanent=permanent))
+
+
+@mcp.tool()
+def gdrive_empty_trash() -> dict:
+    """Permanently delete ALL files currently in Google Drive Trash.
+
+    This is irreversible and frees up storage immediately. Use with caution.
+    """
+    from gdrive_tools import gdrive_empty_trash as _fn
+    return _fn()
+
+
+# ---------------------------------------------------------------------------
+# Gmail tools
+# ---------------------------------------------------------------------------
+
+@mcp.tool()
+def gmail_search_messages(
+    query: str,
+    max_results: int = 50,
+    page_token: str | None = None,
+) -> dict:
+    """Search Gmail messages using Gmail query operators.
+
+    query: Gmail search syntax e.g. 'has:attachment larger:10M', 'from:noreply', 'in:spam', 'older_than:1y'.
+    max_results: up to 500.
+    page_token: for pagination (from previous response next_page_token).
+    """
+    from gmail_tools import GmailSearchInput, gmail_search_messages as _fn
+    return _fn(GmailSearchInput(query=query, max_results=max_results, page_token=page_token))
+
+
+@mcp.tool()
+def gmail_search_threads(
+    query: str,
+    max_results: int = 50,
+    page_token: str | None = None,
+) -> dict:
+    """Search Gmail threads (conversations) using Gmail query operators."""
+    from gmail_tools import GmailSearchThreadsInput, gmail_search_threads as _fn
+    return _fn(GmailSearchThreadsInput(query=query, max_results=max_results, page_token=page_token))
+
+
+@mcp.tool()
+def gmail_get_message(message_id: str, include_body: bool = False) -> dict:
+    """Get full metadata (and optionally plain-text body) of a single Gmail message.
+
+    include_body: if True, returns decoded text body (capped at 4000 chars) and attachment list.
+    """
+    from gmail_tools import GmailGetMessageInput, gmail_get_message as _fn
+    return _fn(GmailGetMessageInput(message_id=message_id, include_body=include_body))
+
+
+@mcp.tool()
+def gmail_list_labels() -> dict:
+    """List all Gmail labels (system + user-created) with message/thread counts."""
+    from gmail_tools import gmail_list_labels as _fn
+    return _fn()
+
+
+@mcp.tool()
+def gmail_modify_labels(
+    message_ids: list[str],
+    add_labels: list[str] = [],
+    remove_labels: list[str] = [],
+) -> dict:
+    """Bulk-modify labels on Gmail messages.
+
+    message_ids: list of message IDs.
+    add_labels: label IDs to add e.g. ['STARRED'].
+    remove_labels: label IDs to remove e.g. ['UNREAD', 'INBOX'].
+    """
+    from gmail_tools import GmailModifyLabelsInput, gmail_modify_labels as _fn
+    return _fn(GmailModifyLabelsInput(message_ids=message_ids, add_labels=add_labels, remove_labels=remove_labels))
+
+
+@mcp.tool()
+def gmail_trash_message(message_id: str) -> dict:
+    """Move a single Gmail message to Trash (recoverable)."""
+    from gmail_tools import GmailTrashInput, gmail_trash_message as _fn
+    return _fn(GmailTrashInput(message_id=message_id))
+
+
+@mcp.tool()
+def gmail_trash_thread(thread_id: str) -> dict:
+    """Move an entire Gmail thread (conversation) to Trash (recoverable)."""
+    from gmail_tools import GmailTrashThreadInput, gmail_trash_thread as _fn
+    return _fn(GmailTrashThreadInput(thread_id=thread_id))
+
+
+@mcp.tool()
+def gmail_delete_message_permanently(message_id: str) -> dict:
+    """Permanently delete a Gmail message — bypasses Trash, no undo."""
+    from gmail_tools import GmailDeleteInput, gmail_delete_message_permanently as _fn
+    return _fn(GmailDeleteInput(message_id=message_id))
+
+
+@mcp.tool()
+def gmail_delete_thread_permanently(thread_id: str) -> dict:
+    """Permanently delete an entire Gmail thread — bypasses Trash, no undo."""
+    from gmail_tools import GmailDeleteThreadInput, gmail_delete_thread_permanently as _fn
+    return _fn(GmailDeleteThreadInput(thread_id=thread_id))
+
+
+@mcp.tool()
+def gmail_empty_trash() -> dict:
+    """Permanently delete ALL messages in Gmail Trash. Irreversible."""
+    from gmail_tools import gmail_empty_trash as _fn
+    return _fn()
+
+
+@mcp.tool()
+def gmail_empty_spam() -> dict:
+    """Permanently delete ALL messages in Gmail Spam. Irreversible."""
+    from gmail_tools import gmail_empty_spam as _fn
+    return _fn()
+
+
+@mcp.tool()
+def gmail_get_storage() -> dict:
+    """Get Google account storage breakdown — total used vs available (Gmail + Drive + Photos combined)."""
+    from gmail_tools import gmail_get_storage as _fn
+    return _fn()
+
+
+@mcp.tool()
+def gmail_send_message(
+    to: str,
+    subject: str,
+    body: str,
+    cc: str | None = None,
+    bcc: str | None = None,
+    reply_to_message_id: str | None = None,
+    attachment_paths: list[str] = [],
+    gdrive_attachment_ids: list[str] = [],
+) -> dict:
+    """Send an email immediately via Gmail. Actually sends — not a draft.
+
+    to: recipient address(es), comma-separated for multiple.
+    attachment_paths: list of local file paths to attach.
+    gdrive_attachment_ids: list of Drive file IDs to download and attach.
+    reply_to_message_id: optional Gmail message ID to thread the reply correctly.
+    """
+    from gmail_tools import GmailSendInput, gmail_send_message as _fn
+    return _fn(GmailSendInput(
+        to=to, subject=subject, body=body,
+        cc=cc, bcc=bcc, reply_to_message_id=reply_to_message_id,
+        attachment_paths=attachment_paths,
+        gdrive_attachment_ids=gdrive_attachment_ids,
+    ))
+
+
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------

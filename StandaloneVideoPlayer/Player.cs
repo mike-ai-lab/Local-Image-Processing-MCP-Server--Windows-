@@ -55,10 +55,18 @@ public sealed class PlayerWindow : Window
         { ".mp3", ".m4a", ".aac", ".flac", ".wav", ".ogg", ".wma", ".opus" };
 
     // ── Playback ──────────────────────────────────────────────
-    private readonly MediaElement _media = new();
+    private readonly MediaPlayer _player = new();
+    private readonly System.Windows.Shapes.Rectangle _videoRect = new();
+    private VideoDrawing? _videoDrawing;   // kept as field so we can update Rect after open
     private bool   _playing;
+    private bool   _hasSource;
     private bool   _muted;
     private double _savedVol = 1.0;
+
+    // ── Color correction ──────────────────────────────────────
+    private readonly ColorCorrectionEffect _colorFx = new();
+    private Border?    _colorPanel;
+    private TextBlock? _colorLog;          // on-screen log line inside the panel
 
     // ── Custom seek bar ───────────────────────────────────────
     private readonly Grid   _seekOuter       = new();
@@ -148,8 +156,7 @@ public sealed class PlayerWindow : Window
         KeyboardNavigation.SetDirectionalNavigation(this, KeyboardNavigationMode.None);
         KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.None);
 
-        _dataDir = System.IO.Path.GetDirectoryName(
-            System.Reflection.Assembly.GetExecutingAssembly().Location) ?? ".";
+        _dataDir = System.AppContext.BaseDirectory;
         _log = System.IO.Path.Combine(_dataDir, "player.log");
         Log("=== App started (Phase 2) ===");
 
@@ -180,16 +187,35 @@ public sealed class PlayerWindow : Window
         _rootGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // col 1: video
         Content = _rootGrid;
 
-        // ── Media element in col 1 ────────────────────────────
-        _media.LoadedBehavior   = MediaState.Manual;
-        _media.UnloadedBehavior = MediaState.Manual;
-        _media.ScrubbingEnabled = true;
-        _media.Stretch             = Stretch.Uniform;
-        _media.HorizontalAlignment = WpfHAlign.Stretch;
-        _media.VerticalAlignment   = WpfVAlign.Stretch;
-        _media.Focusable           = false;
-        Grid.SetColumn(_media, 1);
-        _rootGrid.Children.Add(_media);
+        // ── Media display via VideoDrawing → DrawingBrush → Rectangle ──
+        // VideoDrawing renders through WPF's compositor visual tree, avoiding
+        // the EVR HWND overlay that MediaElement uses. Critically, VideoDrawing.Rect
+        // must match the video's natural pixel dimensions (set in OnMediaOpened) so
+        // DrawingBrush.Stretch=Uniform can correctly compute the aspect ratio.
+        // Using a 1×1 placeholder here — gets replaced once MediaOpened fires.
+        _videoDrawing = new VideoDrawing
+        {
+            Player = _player,
+            Rect   = new Rect(0, 0, 1920, 1080), // default 16:9 — overwritten after open
+        };
+        var drawingBrush = new DrawingBrush(_videoDrawing)
+        {
+            Stretch    = Stretch.Uniform,
+            AlignmentX = AlignmentX.Center,
+            AlignmentY = AlignmentY.Center,
+        };
+
+        _videoRect.Fill                = drawingBrush;
+        _videoRect.HorizontalAlignment = WpfHAlign.Stretch;
+        _videoRect.VerticalAlignment   = WpfVAlign.Stretch;
+        // Disable layout rounding on the video rect so sub-pixel sizing doesn't
+        // shift the aspect-ratio calculation.
+        RenderOptions.SetBitmapScalingMode(_videoRect, BitmapScalingMode.HighQuality);
+        // Attach the color-correction shader — off by default (identity values).
+        // User can adjust via the color panel (⚙ button in footer).
+        _videoRect.Effect = _colorFx;
+        Grid.SetColumn(_videoRect, 1);
+        _rootGrid.Children.Add(_videoRect);
 
         // ── Overlay sits on col 1 ─────────────────────────────
         _overlay.HorizontalAlignment = WpfHAlign.Stretch;
@@ -207,6 +233,7 @@ public sealed class PlayerWindow : Window
         _overlay.Children.Add(_hint);
 
         BuildFooter();
+        BuildColorCorrectionPanel();
 
         // ── Music mode view (audio-only, centered) ────────────
         BuildMusicView();
@@ -297,13 +324,201 @@ public sealed class PlayerWindow : Window
         _vol.Template          = BuildVolTemplate();
         _vol.ValueChanged      += (_, _) =>
         {
-            if (!_muted) { _savedVol = _vol.Value; _media.Volume = _vol.Value; }
+            if (!_muted) { _savedVol = _vol.Value; _player.Volume = _vol.Value; }
             _volIcon.Text = _vol.Value < 0.01 ? "🔇" : _vol.Value < 0.5 ? "🔉" : "🔊";
         };
         right.Children.Add(_vol);
         right.Children.Add(MakeIconBtn(Icons.Fullscreen, "Fullscreen F", ToggleFullscreen));
 
         stack.Children.Add(btnRow);
+    }
+
+    // ─────────────────────────────────────────────────────────
+    //  Color correction controls
+    // ─────────────────────────────────────────────────────────
+    private void BuildColorCorrectionPanel()
+    {
+        _colorPanel = new Border
+        {
+            Width = 330,
+            Padding = new Thickness(14),
+            CornerRadius = new CornerRadius(8),
+            Background = new SolidColorBrush(WpfColor.FromArgb(235, 22, 22, 22)),
+            BorderBrush = new SolidColorBrush(WpfColor.FromArgb(70, 255, 255, 255)),
+            BorderThickness = new Thickness(1),
+            HorizontalAlignment = WpfHAlign.Right,
+            VerticalAlignment = WpfVAlign.Bottom,
+            Margin = new Thickness(0, 0, 18, 86),
+            Visibility = Visibility.Collapsed,
+            Effect = null
+        };
+
+        var panel = new StackPanel();
+        _colorPanel.Child = panel;
+
+        var titleRow = new Grid { Margin = new Thickness(0, 0, 0, 10) };
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition());
+        titleRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        var title = new TextBlock
+        {
+            Text = "Video Color",
+            Foreground = WpfBrushes.White,
+            FontSize = 13,
+            FontWeight = FontWeights.SemiBold
+        };
+        Grid.SetColumn(title, 0);
+        titleRow.Children.Add(title);
+
+        var reset = MakeTextBtn("Reset", ResetColorCorrection);
+        reset.Height = 26;
+        reset.Margin = new Thickness(0);
+        Grid.SetColumn(reset, 1);
+        titleRow.Children.Add(reset);
+        panel.Children.Add(titleRow);
+
+        var enable = new CheckBox
+        {
+            Content = "Enable correction",
+            IsChecked = true,
+            Foreground = WpfBrushes.White,
+            FontSize = 11,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        enable.Checked += (_, _) => { _videoRect.Effect = _colorFx; LogColorChange("Correction enabled"); };
+        enable.Unchecked += (_, _) => { _videoRect.Effect = null; LogColorChange("Correction disabled"); };
+        panel.Children.Add(enable);
+
+        AddColorSlider(panel, "Saturation", 0.70, 1.20, _colorFx.Saturation,
+            v => _colorFx.Saturation = v,
+            v => $"Saturation {v:0.00}");
+
+        AddColorSlider(panel, "Brightness", -0.12, 0.12, _colorFx.Brightness,
+            v => _colorFx.Brightness = v,
+            v => $"Brightness {v:+0.00;-0.00;0.00}");
+
+        AddColorSlider(panel, "Contrast", 0.75, 1.25, _colorFx.Contrast,
+            v => _colorFx.Contrast = v,
+            v => $"Contrast {v:0.00}");
+
+        var range = new CheckBox
+        {
+            Content = "Expand limited video range (16-235)",
+            IsChecked = false,
+            Foreground = WpfBrushes.White,
+            FontSize = 11,
+            Margin = new Thickness(0, 5, 0, 6)
+        };
+        range.Checked += (_, _) => { _colorFx.EnableLimitedRange = 1.0; LogColorChange("Limited range expansion ON"); };
+        range.Unchecked += (_, _) => { _colorFx.EnableLimitedRange = 0.0; LogColorChange("Limited range expansion OFF"); };
+        panel.Children.Add(range);
+
+        _colorLog = new TextBlock
+        {
+            Text = "Identity / no range expansion",
+            Foreground = new SolidColorBrush(WpfColor.FromRgb(150, 150, 150)),
+            FontSize = 10,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(0, 4, 0, 0)
+        };
+        panel.Children.Add(_colorLog);
+
+        Grid.SetColumn(_colorPanel, 1);
+        _rootGrid.Children.Add(_colorPanel);
+
+        // Keep the shader identity until the user enables a correction.
+        _colorFx.Saturation = 1.0;
+        _colorFx.Brightness = 0.0;
+        _colorFx.Contrast = 1.0;
+        _colorFx.EnableLimitedRange = 0.0;
+
+        // Footer control: compact text button, no dependency on an icon font.
+        var colorButton = MakeTextBtn("Color", ToggleColorPanel);
+        colorButton.Margin = new Thickness(0, 0, 6, 0);
+        colorButton.Height = 28;
+
+        // Add the button to the footer's right control row by finding the volume slider parent.
+        if (_vol.Parent is Panel rightPanel)
+            rightPanel.Children.Insert(Math.Max(0, rightPanel.Children.Count - 1), colorButton);
+    }
+
+    private void AddColorSlider(
+        Panel panel, string label, double min, double max, double value,
+        Action<double> setter, Func<double, string> formatter)
+    {
+        var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(78) });
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) });
+
+        var text = new TextBlock
+        {
+            Text = label,
+            Foreground = new SolidColorBrush(WpfColor.FromRgb(205, 205, 205)),
+            FontSize = 10,
+            VerticalAlignment = WpfVAlign.Center
+        };
+        Grid.SetColumn(text, 0);
+        row.Children.Add(text);
+
+        var slider = new Slider
+        {
+            Minimum = min,
+            Maximum = max,
+            Value = value,
+            VerticalAlignment = WpfVAlign.Center,
+            Focusable = false,
+            IsMoveToPointEnabled = true,
+            Margin = new Thickness(4, 0, 8, 0)
+        };
+        slider.ValueChanged += (_, _) =>
+        {
+            setter(slider.Value);
+            string msg = formatter(slider.Value);
+            if (_colorLog != null) _colorLog.Text = msg;
+            LogColorChange(msg);
+        };
+        Grid.SetColumn(slider, 1);
+        row.Children.Add(slider);
+
+        var valueText = new TextBlock
+        {
+            Text = formatter(value),
+            Foreground = new SolidColorBrush(WpfColor.FromRgb(150, 150, 150)),
+            FontSize = 10,
+            HorizontalAlignment = WpfHAlign.Right,
+            VerticalAlignment = WpfVAlign.Center
+        };
+        slider.ValueChanged += (_, _) => valueText.Text = formatter(slider.Value);
+        Grid.SetColumn(valueText, 2);
+        row.Children.Add(valueText);
+
+        panel.Children.Add(row);
+    }
+
+    private void ToggleColorPanel()
+    {
+        if (_colorPanel == null) return;
+        _colorPanel.Visibility = _colorPanel.Visibility == Visibility.Visible
+            ? Visibility.Collapsed
+            : Visibility.Visible;
+        BumpOverlay();
+    }
+
+    private void ResetColorCorrection()
+    {
+        _colorFx.Saturation = 1.0;
+        _colorFx.Brightness = 0.0;
+        _colorFx.Contrast = 1.0;
+        _colorFx.EnableLimitedRange = 0.0;
+        _videoRect.Effect = _colorFx;
+        if (_colorLog != null) _colorLog.Text = "Reset: identity / no range expansion";
+        LogColorChange("Reset");
+    }
+
+    private void LogColorChange(string message)
+    {
+        Log("ColorCorrection: " + message);
     }
 
     // ─────────────────────────────────────────────────────────
@@ -315,7 +530,7 @@ public sealed class PlayerWindow : Window
         _musicView.VerticalAlignment   = WpfVAlign.Stretch;
         _musicView.Visibility          = Visibility.Collapsed;
         Grid.SetColumn(_musicView, 1);
-        _rootGrid.Children.Insert(1, _musicView); // between _media and _overlay
+        _rootGrid.Children.Insert(1, _musicView); // between video display and overlay
 
         // Centered content column
         var centerCol = new StackPanel
@@ -448,13 +663,13 @@ public sealed class PlayerWindow : Window
         catch (Exception ex) { Log("TagLib error: " + ex.Message); }
 
         _musicView.Visibility = Visibility.Visible;
-        _media.Visibility     = Visibility.Collapsed;
+        _videoRect.Visibility = Visibility.Collapsed;
     }
 
     private void HideMusicView()
     {
         _musicView.Visibility = Visibility.Collapsed;
-        _media.Visibility     = Visibility.Visible;
+        _videoRect.Visibility = Visibility.Visible;
     }
 
     // ─────────────────────────────────────────────────────────
@@ -1033,14 +1248,14 @@ public sealed class PlayerWindow : Window
 
     private void SeekMouseDown(object s, System.Windows.Input.MouseButtonEventArgs e)
     {
-        if (_seekDur <= 0 || _media.Source == null) return;
+        if (_seekDur <= 0 || !_hasSource) return;
         _seekActive     = true;
         _seekFinalizing = false;
         _seekWasPlaying = _playing;
         _seekDispatch.Stop();
         _seekFinalize.Stop();
         Focus();
-        if (_seekWasPlaying) _media.Pause();
+        if (_seekWasPlaying) _player.Pause();
         _seekOuter.CaptureMouse();
         AnimSeekRail(5);
         double ratio = SeekRatioFromMouse(e.GetPosition(_seekOuter).X);
@@ -1082,14 +1297,14 @@ public sealed class PlayerWindow : Window
         Mouse.RemovePreviewMouseUpHandler(_seekOuter, SeekMouseUp);
         _seekOuter.MouseMove -= SeekDragMove;
         _seekOuter.MouseMove += SeekMouseMove;
-        _media.Position = TimeSpan.FromSeconds(ratio * _seekDur);
+        _player.Position = TimeSpan.FromSeconds(ratio * _seekDur);
         _seekFinalize.Start();
         AnimSeekRail(3);
     }
 
     private void DispatchPendingSeek(bool force = false)
     {
-        if (!_seekActive || !_seekPending || _media.Source == null || _seekDur <= 0) return;
+        if (!_seekActive || !_seekPending || !_hasSource || _seekDur <= 0) return;
         DateTime now = DateTime.UtcNow;
         if (!force && (now - _seekLastDispatchUtc).TotalMilliseconds < 50)
         {
@@ -1098,7 +1313,7 @@ public sealed class PlayerWindow : Window
         }
         _seekPending         = false;
         _seekLastDispatchUtc = now;
-        _media.Position      = TimeSpan.FromSeconds(_seekTargetRatio * _seekDur);
+        _player.Position     = TimeSpan.FromSeconds(_seekTargetRatio * _seekDur);
         _seekDispatch.Stop();
     }
 
@@ -1106,9 +1321,9 @@ public sealed class PlayerWindow : Window
     {
         _seekFinalize.Stop();
         if (!_seekFinalizing) return;
-        _media.Position = TimeSpan.FromSeconds(_seekReleaseRatio * _seekDur);
+        _player.Position = TimeSpan.FromSeconds(_seekReleaseRatio * _seekDur);
         _seekFinalizing = false;
-        if (_seekWasPlaying) _media.Play();
+        if (_seekWasPlaying) _player.Play();
     }
 
     private double SeekRatioFromMouse(double mouseX)
@@ -1193,14 +1408,15 @@ public sealed class PlayerWindow : Window
         MouseDown += (_, _) => Focus();
         MouseMove += (_, _) => BumpOverlay();
 
-        _media.MediaOpened += OnMediaOpened;
-        _media.MediaEnded  += (_, _) => { Log("MediaEnded"); SetPlaying(false); };
-        _media.MediaFailed += (_, e) =>
+        // MediaPlayer events fire on a worker thread — marshal to UI thread
+        _player.MediaOpened += (_, _) => Dispatcher.Invoke(OnMediaOpened);
+        _player.MediaEnded  += (_, _) => Dispatcher.Invoke(() => { Log("MediaEnded"); SetPlaying(false); });
+        _player.MediaFailed += (_, e) => Dispatcher.Invoke(() =>
         {
             string msg = e.ErrorException?.Message ?? "unknown";
             Log("MediaFailed: " + msg);
             WpfMsgBox.Show("Playback error: " + msg, "Error");
-        };
+        });
 
         KeyDown      += OnKey;
         StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) FadeOverlay(false); };
@@ -1211,6 +1427,7 @@ public sealed class PlayerWindow : Window
             _autoPlay.Stop();
             _seekDispatch.Stop();
             _seekFinalize.Stop();
+            _player.Close();
             Log("=== Closed ===");
         };
 
@@ -1220,7 +1437,7 @@ public sealed class PlayerWindow : Window
                 LoadFile(f[0]);
         };
 
-        _media.MouseLeftButtonDown += (_, e) =>
+        _videoRect.MouseLeftButtonDown += (_, e) =>
         {
             Focus();
             if (e.ClickCount == 1) { TogglePlay(); BumpOverlay(); }
@@ -1228,21 +1445,31 @@ public sealed class PlayerWindow : Window
         };
     }
 
-    private void OnMediaOpened(object? s, RoutedEventArgs e)
+    private void OnMediaOpened()
     {
         // Stop the polling timer — MediaOpened is the authoritative signal
         _autoPlay.Stop();
 
-        _seekDur  = _media.NaturalDuration.HasTimeSpan
-            ? _media.NaturalDuration.TimeSpan.TotalSeconds : 0;
-        Log($"MediaOpened dur={_seekDur:F2}");
+        _seekDur  = _player.NaturalDuration.HasTimeSpan
+            ? _player.NaturalDuration.TimeSpan.TotalSeconds : 0;
+
+        // ── Fix aspect ratio ──────────────────────────────────────────────────
+        // VideoDrawing.Rect must equal the video's natural pixel dimensions so
+        // DrawingBrush.Stretch=Uniform can compute the correct aspect ratio.
+        // Without this, any non-1:1 Rect (e.g. 1×1) causes the video to appear
+        // squished or stretched regardless of the Stretch setting.
+        int natW = _player.NaturalVideoWidth;
+        int natH = _player.NaturalVideoHeight;
+        if (natW > 0 && natH > 0 && _videoDrawing != null)
+            _videoDrawing.Rect = new Rect(0, 0, natW, natH);
+
+        Log($"MediaOpened dur={_seekDur:F2} videoSize={natW}x{natH}");
         _dur.Text        = Fmt(_seekDur);
-        _media.Volume    = _muted ? 0 : _vol.Value;
+        _player.Volume   = _muted ? 0 : _vol.Value;
         _hint.Visibility = Visibility.Collapsed;
 
-        // Play immediately. We are already on the UI thread inside MediaOpened.
-        // The media engine IS ready at this point — this is the correct place to call Play().
-        _media.Play();
+        // Play immediately — MediaOpened signals the media engine is ready.
+        _player.Play();
         SetPlaying(true);
         Log("Play() called from MediaOpened");
 
@@ -1257,14 +1484,14 @@ public sealed class PlayerWindow : Window
     {
         _autoPlayAttempts++;
         if (_autoPlayAttempts > 50) { _autoPlay.Stop(); Log("AutoPlay timeout"); return; }
-        if (_media.Source == null)  { _autoPlay.Stop(); return; }
+        if (!_hasSource)  { _autoPlay.Stop(); return; }
         if (_playing) { _autoPlay.Stop(); return; } // already playing via MediaOpened path
 
-        if (_media.NaturalDuration.HasTimeSpan)
+        if (_player.NaturalDuration.HasTimeSpan)
         {
             _autoPlay.Stop();
-            _media.Volume = _muted ? 0 : _vol.Value;
-            _media.Play();
+            _player.Volume = _muted ? 0 : _vol.Value;
+            _player.Play();
             SetPlaying(true);
             Log($"AutoPlay backup fired after {_autoPlayAttempts} polls");
         }
@@ -1312,10 +1539,10 @@ public sealed class PlayerWindow : Window
     // ─────────────────────────────────────────────────────────
     private void TickUI()
     {
-        if (_media.Source == null || !_media.NaturalDuration.HasTimeSpan) return;
+        if (!_hasSource || !_player.NaturalDuration.HasTimeSpan) return;
         if (_seekActive || _seekFinalizing) return;
-        double pos = _media.Position.TotalSeconds;
-        double dur = _media.NaturalDuration.TimeSpan.TotalSeconds;
+        double pos = _player.Position.TotalSeconds;
+        double dur = _player.NaturalDuration.TimeSpan.TotalSeconds;
         _elapsed.Text = Fmt(pos);
         _dur.Text     = Fmt(dur);
         UpdateSeekFromPos(pos);
@@ -1335,8 +1562,9 @@ public sealed class PlayerWindow : Window
         _seekDispatch.Stop();
         _seekFinalize.Stop();
         _seekOuter.ReleaseMouseCapture();
-        _media.Stop();
-        _media.Close();
+        _player.Stop();
+        _player.Close();
+        _hasSource = false;
         SetPlaying(false);
 
         _seekDur          = 0;
@@ -1353,7 +1581,8 @@ public sealed class PlayerWindow : Window
         if (isAudio) ShowMusicView(path);
         else         HideMusicView();
 
-        _media.Source     = new Uri(path);
+        _player.Open(new Uri(path));
+        _hasSource = true;
         // Start polling for when media is ready to play
         _autoPlayAttempts = 0;
         _autoPlay.Stop();
@@ -1373,9 +1602,9 @@ public sealed class PlayerWindow : Window
 
     private void TogglePlay()
     {
-        if (_media.Source == null) return;
-        if (_playing) { _media.Pause(); SetPlaying(false); }
-        else          { _media.Play();  SetPlaying(true);  }
+        if (!_hasSource) return;
+        if (_playing) { _player.Pause(); SetPlaying(false); }
+        else          { _player.Play();  SetPlaying(true);  }
     }
 
     private void SetPlaying(bool v)
@@ -1387,16 +1616,16 @@ public sealed class PlayerWindow : Window
 
     private void Seek(double sec)
     {
-        if (_media.Source == null || _seekDur <= 0) return;
-        double p = Math.Clamp(_media.Position.TotalSeconds + sec, 0, _seekDur);
-        _media.Position = TimeSpan.FromSeconds(p);
+        if (!_hasSource || _seekDur <= 0) return;
+        double p = Math.Clamp(_player.Position.TotalSeconds + sec, 0, _seekDur);
+        _player.Position = TimeSpan.FromSeconds(p);
     }
 
     private void ToggleMute()
     {
         _muted = !_muted;
-        if (_muted) { _savedVol = _vol.Value; _media.Volume = 0; _volIcon.Text = "🔇"; }
-        else        { _media.Volume = _savedVol; _vol.Value = _savedVol; _volIcon.Text = "🔊"; }
+        if (_muted) { _savedVol = _vol.Value; _player.Volume = 0; _volIcon.Text = "🔇"; }
+        else        { _player.Volume = _savedVol; _vol.Value = _savedVol; _volIcon.Text = "🔊"; }
     }
 
     private void ToggleFullscreen()
