@@ -1,0 +1,73 @@
+{
+  "count": 5,
+  "center_diameter": 80,
+  "spread_angle": 180,
+  "base_z": 5620,
+  "tip_z": 4390,
+  "length": 1000,
+  "max_width": 250,
+  "curvature": 1250,
+  "cupping": 0,
+  "border_size": 12,
+  "segments": 40,
+  "is_flat": true,
+  "avoid_collision": true,
+  "custom_per_leaf": true,
+  "leaves": [
+    {
+      "center_diameter": 100,
+      "base_z": 5620,
+      "tip_z": 8390,
+      "length": 3780,
+      "max_width": 1695,
+      "curvature": 800,
+      "cupping": 0,
+      "border_size": 40,
+      "segments": 40
+    },
+    {
+      "center_diameter": 100,
+      "base_z": 5620,
+      "tip_z": 8390,
+      "length": 4440,
+      "max_width": 2130,
+      "curvature": 800,
+      "cupping": 0,
+      "border_size": 40,
+      "segments": 40
+    },
+    {
+      "center_diameter": 100,
+      "base_z": 5620,
+      "tip_z": 8390,
+      "length": 4890,
+      "max_width": 2250,
+      "curvature": 870,
+      "cupping": 0,
+      "border_size": 40,
+      "segments": 40
+    },
+    {
+      "center_diameter": 100,
+      "base_z": 5620,
+      "tip_z": 8390,
+      "length": 5230,
+      "max_width": 2200,
+      "curvature": 800,
+      "cupping": 0,
+      "border_size": 40,
+      "segments": 40
+    },
+    {
+      "center_diameter": 100,
+      "base_z": 5620,
+      "tip_z": 8390,
+      "length": 4410,
+      "max_width": 1915,
+      "curvature": 800,
+      "cupping": 0,
+      "border_size": 40,
+      "segments": 40
+    }
+  ]
+}
