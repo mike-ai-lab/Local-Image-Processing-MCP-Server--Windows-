@@ -1,4 +1,4 @@
-"""
+﻿"""
 PhoneAudioRelay — System Tray Manager
 - Launches server.py via the venv python
 - Tray icon: waveform/audio shape, purple tones
@@ -99,7 +99,7 @@ def start_server():
         if _proc and _proc.poll() is None:
             return
         _proc = subprocess.Popen(
-            [PY, str(SERVER)],
+            [PY, str(SERVER), "--device", "13"],
             cwd=str(ROOT),
             creationflags=subprocess.CREATE_NO_WINDOW,
             stdout=subprocess.DEVNULL,

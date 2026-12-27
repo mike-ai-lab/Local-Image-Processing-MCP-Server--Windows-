@@ -37,6 +37,83 @@ except ImportError as e:
 mcp = FastMCP(name="laptop-mcp", version="1.0.0")
 
 # ---------------------------------------------------------------------------
+# Tool call logging middleware — writes structured markers to agent.log so
+# the tray Live Tool Viewer can stream them without truncation.
+#
+# Markers emitted:
+#   [TOOL_CALL]   <name> <full_args_json>
+#   [TOOL_STDOUT] <name> <line>          — live subprocess output lines
+#   [TOOL_RESULT] <name> ok|error <full_result_json>  (<elapsed>s)
+#   [TOOL_ERROR]  <name> <exception>     (<elapsed>s)
+# ---------------------------------------------------------------------------
+import json as _json_mw
+import time as _time_mw
+import threading as _threading_mw
+import subprocess as _subprocess_mw
+from fastmcp.server.middleware.middleware import Middleware, MiddlewareContext, CallNext
+from fastmcp.tools.base import ToolResult
+
+# Sentinel so the stdout-streamer knows which tool is currently running
+_active_tool: dict = {"name": None, "lock": _threading_mw.Lock()}
+
+
+def _stream_proc_output(proc: "_subprocess_mw.Popen", tool_name: str, log_fn) -> None:
+    """Read lines from a process stdout/stderr and emit [TOOL_STDOUT] log entries."""
+    try:
+        for raw_line in iter(proc.stdout.readline, b""):
+            line = raw_line.decode("utf-8", errors="replace").rstrip("\r\n")
+            if line:
+                log_fn("[TOOL_STDOUT] %s %s", tool_name, line)
+    except Exception:
+        pass
+
+
+class _ToolCallLogger(Middleware):
+    """Intercepts tool/call to log full structured markers into agent.log."""
+
+    async def on_call_tool(self, context: MiddlewareContext, call_next: CallNext) -> ToolResult:
+        params    = context.message
+        tool_name = getattr(params, "name", "unknown")
+
+        # Serialize full arguments — no truncation
+        try:
+            raw_args  = getattr(params, "arguments", {}) or {}
+            args_json = _json_mw.dumps(raw_args, ensure_ascii=False, default=str)
+        except Exception:
+            args_json = "{}"
+
+        logger.info("[TOOL_CALL] %s %s", tool_name, args_json)
+
+        t0 = _time_mw.perf_counter()
+        try:
+            result: ToolResult = await call_next(context)
+            elapsed = _time_mw.perf_counter() - t0
+
+            # Extract full result text — no truncation
+            try:
+                content = getattr(result, "content", None)
+                if content and isinstance(content, list) and len(content) > 0:
+                    first    = content[0]
+                    text_val = getattr(first, "text", None)
+                    result_json = text_val if text_val else _json_mw.dumps(
+                        {"type": type(first).__name__}, default=str)
+                else:
+                    result_json = _json_mw.dumps(result, default=str)
+            except Exception:
+                result_json = "{}"
+
+            logger.info("[TOOL_RESULT] %s ok %s  (%.2fs)", tool_name, result_json, elapsed)
+            return result
+
+        except Exception as exc:
+            elapsed = _time_mw.perf_counter() - t0
+            logger.error("[TOOL_ERROR] %s %s  (%.2fs)", tool_name, str(exc), elapsed)
+            raise
+
+
+mcp.add_middleware(_ToolCallLogger())
+
+# ---------------------------------------------------------------------------
 # Image tools
 # ---------------------------------------------------------------------------
 
@@ -821,22 +898,35 @@ def run_command(
 
   try:
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    result = subprocess.run(
+    proc = subprocess.Popen(
         command,
         shell=True,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         cwd=cwd,
         creationflags=creationflags,
     )
+    stdout_lines = []
+    # Stream stdout live so the viewer sees lines as they arrive
+    try:
+      for raw in iter(proc.stdout.readline, b""):
+        line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+        stdout_lines.append(line)
+        if line.strip():
+          logger.info("[TOOL_STDOUT] run_command %s", line)
+      proc.stdout.close()
+      stderr_bytes = proc.stderr.read()
+      proc.stderr.close()
+      proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+      proc.kill()
+      proc.wait()
+      return {"error": f"Timed out after {timeout}s"}
     return {
-        "stdout": result.stdout,
-        "stderr": result.stderr,
-        "returncode": result.returncode,
+        "stdout": "\n".join(stdout_lines),
+        "stderr": stderr_bytes.decode("utf-8", errors="replace"),
+        "returncode": proc.returncode,
     }
-  except subprocess.TimeoutExpired:
-    return {"error": f"Timed out after {timeout}s"}
   except Exception as e:
     return {"error": str(e)}
 
@@ -862,21 +952,34 @@ def run_script(
     else:
       cmd = f'cmd /c "{tmp}"'
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    result = subprocess.run(
+    proc = subprocess.Popen(
         cmd,
         shell=True,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
         creationflags=creationflags,
     )
+    stdout_lines = []
+    # Stream stdout live so the viewer sees lines as they arrive
+    try:
+      for raw in iter(proc.stdout.readline, b""):
+        line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+        stdout_lines.append(line)
+        if line.strip():
+          logger.info("[TOOL_STDOUT] run_script %s", line)
+      proc.stdout.close()
+      stderr_bytes = proc.stderr.read()
+      proc.stderr.close()
+      proc.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+      proc.kill()
+      proc.wait()
+      return {"error": f"Timed out after {timeout}s"}
     return {
-        "stdout": result.stdout,
-        "stderr": result.stderr,
-        "returncode": result.returncode,
+        "stdout": "\n".join(stdout_lines),
+        "stderr": stderr_bytes.decode("utf-8", errors="replace"),
+        "returncode": proc.returncode,
     }
-  except subprocess.TimeoutExpired:
-    return {"error": f"Timed out after {timeout}s"}
   except Exception as e:
     return {"error": str(e)}
   finally:
@@ -1782,7 +1885,7 @@ def gmail_send_message(
 if __name__ == "__main__":
   try:
     logger.info("LaptopMCP starting on http://127.0.0.1:8766")
-    mcp.run(transport="sse", host="127.0.0.1", port=8766, path="/mcp")
+    mcp.run(transport="streamable-http", host="127.0.0.1", port=8766, path="/mcp")
   except Exception as err:
     logger.error("Error launching LaptopMCP server: %s", err)
     print("\n" + "=" * 60)

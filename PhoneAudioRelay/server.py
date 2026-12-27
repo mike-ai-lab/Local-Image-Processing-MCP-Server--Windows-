@@ -54,17 +54,41 @@ log = logging.getLogger("airpods-bridge")
 # --------------------------------------------------------------------------- #
 # Audio capture
 # --------------------------------------------------------------------------- #
-def _boost_capture_thread_priority() -> None:
-    """THREAD_PRIORITY_TIME_CRITICAL for the capture thread: the 20 ms reads
-    must keep their cadence even under heavy CPU load (a game running is the
-    typical use case for this program)."""
+def _boost_capture_thread_priority():
+    """Use Windows MMCSS Pro Audio scheduling for the WASAPI capture thread.
+
+    MMCSS is designed for real-time multimedia work and is safer than setting
+    a normal thread to THREAD_PRIORITY_TIME_CRITICAL, which can starve other
+    system threads. Fall back to THREAD_PRIORITY_HIGHEST if MMCSS is unavailable.
+    The returned handle must be released when the capture thread exits.
+    """
     try:
         import ctypes
 
-        kernel32 = ctypes.windll.kernel32
-        kernel32.SetThreadPriority(kernel32.GetCurrentThread(), 15)
+        avrt = ctypes.WinDLL("avrt", use_last_error=True)
+        task_index = ctypes.c_ulong(0)
+        avrt.AvSetMmThreadCharacteristicsW.argtypes = [
+            ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_ulong)
+        ]
+        avrt.AvSetMmThreadCharacteristicsW.restype = ctypes.c_void_p
+        handle = avrt.AvSetMmThreadCharacteristicsW("Pro Audio", ctypes.byref(task_index))
+        if handle:
+            avrt.AvSetMmThreadPriority.argtypes = [ctypes.c_void_p, ctypes.c_int]
+            avrt.AvSetMmThreadPriority.restype = ctypes.c_int
+            avrt.AvRevertMmThreadCharacteristics.argtypes = [ctypes.c_void_p]
+            avrt.AvRevertMmThreadCharacteristics.restype = ctypes.c_int
+            avrt.AvSetMmThreadPriority(handle, 1)  # AVRT_PRIORITY_HIGH
+            log.info("WASAPI capture thread registered with Windows MMCSS (Pro Audio).")
+            return avrt, handle
+    except Exception as exc:
+        log.debug("MMCSS unavailable; using high thread priority: %s", exc)
+
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetThreadPriority(ctypes.windll.kernel32.GetCurrentThread(), 2)
     except Exception:
         pass
+    return None
 
 
 class LoopbackCapture:
@@ -72,8 +96,8 @@ class LoopbackCapture:
     in a background thread and fans the PCM chunks out to per-connection
     asyncio queues.
 
-    LATENCY / SMOOTHNESS KNOB: every subscriber has a bounded 4-chunk jitter
-    buffer (80 ms at the 20 ms packet size). Short scheduler or WASAPI timing
+    LATENCY / SMOOTHNESS KNOB: every subscriber has a bounded 6-chunk jitter
+    buffer (120 ms at the 20 ms packet size). Short scheduler or WASAPI timing
     hiccups are absorbed instead of immediately becoming audible packet gaps.
     If the buffer is genuinely exhausted, only the oldest frame is dropped,
     keeping latency bounded rather than allowing delay to grow indefinitely.
@@ -87,10 +111,9 @@ class LoopbackCapture:
         # Opus is mono/stereo only; take the first 2 channels of >2ch devices.
         self.channels = min(int(self.device["maxInputChannels"]), 2)
         self.samples_per_chunk = self.rate * CHUNK_MS // 1000
-        # Keep a small jitter cushion between WASAPI and the WebRTC encoder.
-        # A depth-1 queue made a single scheduler hiccup audible as a dropped
-        # 20 ms packet. Four chunks gives us 80 ms of burst tolerance without
-        # allowing unbounded latency.
+        # Keep a bounded jitter cushion between WASAPI and the WebRTC encoder.
+        # Six chunks absorb short scheduling bursts; oldest audio is discarded
+        # if the queue fills, preventing latency from growing indefinitely.
         self._subscribers: set[asyncio.Queue] = set()
         self._sub_lock = threading.Lock()
         self._running = False
@@ -130,26 +153,32 @@ class LoopbackCapture:
         self._thread.start()
 
     def _run(self) -> None:
-        """Blocking read loop; runs in its own thread so the event loop never waits on audio I/O."""
-        _boost_capture_thread_priority()
-        while self._running:
-            try:
-                chunk = self._stream.read(self.samples_per_chunk, exception_on_overflow=False)
-            except OSError as exc:
-                # Typically the captured device was removed/changed. Subscribers
-                # keep the connection alive with silence; a restart re-binds.
-                log.error("Capture stream failed (%s). Restart the server if you "
-                          "changed the default output device.", exc)
-                break
-            with self._sub_lock:
-                subscribers = list(self._subscribers)
-            for queue in subscribers:
-                self._loop.call_soon_threadsafe(self._offer_chunk, queue, chunk)
+        """Blocking WASAPI read loop, isolated from the asyncio event loop."""
+        mmcss = _boost_capture_thread_priority()
+        try:
+            while self._running:
+                try:
+                    chunk = self._stream.read(self.samples_per_chunk, exception_on_overflow=False)
+                except OSError as exc:
+                    # Usually the captured device was removed or reconfigured.
+                    log.error("Capture stream failed (%s). Restart the server if you "
+                              "changed the default output device.", exc)
+                    break
+                with self._sub_lock:
+                    subscribers = list(self._subscribers)
+                for queue in subscribers:
+                    self._loop.call_soon_threadsafe(self._offer_chunk, queue, chunk)
+        finally:
+            if mmcss:
+                try:
+                    mmcss[0].AvRevertMmThreadCharacteristics(mmcss[1])
+                except Exception:
+                    pass
 
     @staticmethod
     def _offer_chunk(queue: asyncio.Queue, chunk: bytes) -> None:
         # Bounded jitter buffer: discard only the oldest frame when the full
-        # 80 ms cushion is genuinely exhausted. Under normal operation this
+        # 120 ms cushion is genuinely exhausted. Under normal operation this
         # path is never hit, so short timing jitter no longer creates a gap.
         if queue.full():
             try:
@@ -159,10 +188,10 @@ class LoopbackCapture:
         queue.put_nowait(chunk)
 
     def subscribe(self) -> asyncio.Queue:
-        # Four 20 ms chunks = 80 ms maximum queued audio. The sender consumes
-        # at the media clock rate, so this absorbs short Windows scheduler /
-        # WASAPI read hiccups while keeping latency bounded.
-        queue: asyncio.Queue = asyncio.Queue(maxsize=4)
+        # Six 20 ms chunks = 120 ms maximum queued audio. This absorbs short
+        # WASAPI / Windows scheduling bursts; old audio is still discarded
+        # when full, so latency cannot grow without bound.
+        queue: asyncio.Queue = asyncio.Queue(maxsize=6)
         with self._sub_lock:
             self._subscribers.add(queue)
         return queue
@@ -195,11 +224,9 @@ class LoopbackAudioTrack(MediaStreamTrack):
     # jitter (~1 ms once fine timers are enabled) so a merely-late capture
     # chunk is never displaced by silence mid-music â€” displacement is audible
     # as stutter. The resulting offset is constant, so it adds NO latency.
-    GRACE_CHUNKS = 2
-    # re-anchor: if we fall further than this behind schedule (event-loop
-    # stall), slide the whole schedule forward instead of machine-gunning
-    # catch-up frames. Must exceed grace, or steady silence re-anchors forever.
-    REANCHOR_CHUNKS = 3
+    GRACE_CHUNKS = 3
+    # Re-anchor only after a longer event-loop stall; keep this above grace.
+    REANCHOR_CHUNKS = 5
 
     def __init__(self, capture: LoopbackCapture):
         super().__init__()

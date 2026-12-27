@@ -40,6 +40,10 @@ if (-not $ready) {
 
 Write-Host "Port $port ready"
 
+# Ensure only one endpoint owns the configured ngrok domain.
+Get-Process ngrok -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+Start-Sleep -Milliseconds 500
+
 # Start ngrok as detached hidden process
 $ngrokProc = Start-Process -FilePath $ngrok -ArgumentList "http $port --domain=$domain --request-header-add=ngrok-skip-browser-warning:true" -PassThru -WindowStyle Hidden
 Write-Host "ngrok started (PID $($ngrokProc.Id))"

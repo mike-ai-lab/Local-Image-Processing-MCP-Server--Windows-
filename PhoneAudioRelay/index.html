@@ -178,11 +178,12 @@ async function start() {
       player.play().catch(() => {});
 
       const transceiver = pc.addTransceiver("audio", { direction: "recvonly" });
-      // LATENCY KNOB: ask for the minimum receive jitter buffer (0 = as low as
-      // the browser dares; it keeps an internal floor and adapts up on bad WiFi).
+      // Favor stable playout over an aggressively minimized buffer. A small
+      // 60 ms target absorbs ordinary Wi-Fi scheduling jitter without creating
+      // the large delay of a traditional deep audio buffer. Unsupported Safari
+      // versions retain their native adaptive jitter-buffer behavior.
       const receiver = transceiver.receiver;
-      try { if ("playoutDelayHint" in receiver) receiver.playoutDelayHint = 0; } catch (e) {}
-      try { if ("jitterBufferTarget" in receiver) receiver.jitterBufferTarget = 0; } catch (e) {}
+      try { if ("jitterBufferTarget" in receiver) receiver.jitterBufferTarget = 60; } catch (e) {}
 
       pc.addEventListener("track", (evt) => {
         player.srcObject = evt.streams[0];

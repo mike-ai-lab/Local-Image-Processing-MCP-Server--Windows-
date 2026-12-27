@@ -68,6 +68,9 @@ module DynamicLeafGenerator
     spread_angle = params['spread_angle'].to_f
     avoid_collision  = params['avoid_collision']
     custom_per_leaf  = params['custom_per_leaf']
+    double_stem      = params['double_stem']
+    stem_spacing_mm  = params['stem_spacing'].to_f   # mm, global fallback
+    stem_depth_mm    = params['stem_depth'].to_f     # mm, how far stems hang DOWN from leaf base
 
     # Global defaults (all values from UI are in mm)
     g = {
@@ -80,11 +83,18 @@ module DynamicLeafGenerator
       'segments'        => params['segments'].to_i,
       'is_flat'         => params['is_flat'],
       'base_z'          => params['base_z'].to_f,
-      'tip_z'           => params['tip_z'].to_f
+      'tip_z'           => params['tip_z'].to_f,
+      'stem_spacing'    => stem_spacing_mm,
+      'stem_depth'      => stem_depth_mm
     }
 
     # Per-leaf overrides (array of hashes, may be nil/empty when custom mode off)
     leaf_overrides = params['leaves'] || []
+
+    # Overlap order: array of leaf indices specifying draw order (index 0 = bottom, last = top).
+    # When not provided, default to natural order.
+    leaf_order = params['leaf_order']
+    leaf_order = (leaf_order && leaf_order.length == count) ? leaf_order.map(&:to_i) : (0...count).to_a
 
     # Material setup — gold metallic theme, leaf surface at 70% opacity
     materials = model.materials
@@ -110,7 +120,9 @@ module DynamicLeafGenerator
         'segments'        => (ov['segments']         || g['segments']).to_i,
         'is_flat'         => ov.key?('is_flat')      ? ov['is_flat'] : g['is_flat'],
         'base_z'          => (ov['base_z']           || g['base_z']).to_f,
-        'tip_z'           => (ov['tip_z']            || g['tip_z']).to_f
+        'tip_z'           => (ov['tip_z']            || g['tip_z']).to_f,
+        'stem_spacing'    => (ov['stem_spacing']     || g['stem_spacing']).to_f,
+        'stem_depth'      => (ov['stem_depth']       || g['stem_depth']).to_f
       }
     end
 
@@ -185,7 +197,11 @@ module DynamicLeafGenerator
         arch_offset = Math.sin(t * Math::PI) * curvature
         y        = base_y   + arch_offset * perp_y
         z_center = base_z_t + arch_offset * perp_z
-        w        = Math.sin(t * Math::PI) * max_width
+        # Double-stem mode: bake stem_spacing into base width so edge pts at t=0
+        # are already at ±half_s — stems then drop straight down from those pts.
+        # Same formula as leaf-double-stem.rb: stem_spacing*(1-t) + sin(t*PI)*max_width
+        stem_base_w = double_stem ? (stem_spacing_mm.mm * (1.0 - t)) : 0.0
+        w        = stem_base_w + Math.sin(t * Math::PI) * max_width
 
         cross_segments = is_flat ? 2 : 8
         row = []
@@ -216,26 +232,78 @@ module DynamicLeafGenerator
       end
 
       if border_size > 0
-        stem_base = Geom::Point3d.new(0, eff_center_radius, 0)
-        stem_top  = Geom::Point3d.new(0, eff_center_radius, eff_base_z)
-        has_stem  = eff_base_z > 0.1.mm
+        if double_stem
+          # ── Double-stem mode: continuous hairpin border ─────────────────────────
+          # In the main extension, eff_base_z is the UPWARD stem height (positive Z).
+          # The leaf grid starts at y=eff_center_radius, z=eff_base_z (the stem top).
+          # Stems go from z=0 (ground) UP to z=eff_base_z where the leaf attaches.
+          # half_s is the X offset between the two stems.
+          half_s = stem_spacing_mm.mm / 2.0
 
-        # ── 1. Leaf border: U-shaped path left_edge → tip → right_edge reversed ──
-        # This matches the standalone script exactly — no stem segment included,
-        # so the first vector is along the leaf curve (not vertical Z).
-        leaf_left_path = []
-        left_edge_pts.each { |pt| leaf_left_path << pt unless leaf_left_path.last && pt.distance(leaf_left_path.last) < 0.001 }
+          # Leaf base edge points are grid row [0] — already at (±w/2, eff_center_radius, eff_base_z).
+          # For double stem we replace the X spread with fixed ±half_s at the base.
+          leaf_base_y = eff_center_radius
 
-        leaf_right_path = []
-        right_edge_pts.each { |pt| leaf_right_path << pt unless leaf_right_path.last && pt.distance(leaf_right_path.last) < 0.001 }
+          log_path = File.join(File.dirname(__FILE__), 'double_stem_debug.log')
+          File.open(log_path, 'a') do |f|
+            f.puts "=== Leaf #{k} double_stem ==="
+            f.puts "  eff_base_z=#{eff_base_z.round(4)}  eff_center_radius=#{eff_center_radius.round(4)}"
+            f.puts "  half_s=#{half_s.round(4)}  stem_spacing_mm=#{stem_spacing_mm}"
+            f.puts "  right_edge_pts[0]=#{right_edge_pts[0].inspect}"
+            f.puts "  left_edge_pts[0]=#{left_edge_pts[0].inspect}"
+            f.puts "  right_edge_pts.length=#{right_edge_pts.length}"
+          end
 
-        leaf_continuous = leaf_left_path + leaf_right_path.reverse[1..-1]
-        puts "[LEAF #{k}] leaf_continuous=#{leaf_continuous.length} pts  first_vec_len=#{leaf_continuous.length > 1 ? leaf_continuous[0].distance(leaf_continuous[1]).to_s : 'n/a'}"
-        create_square_border(border_entities, leaf_continuous, border_size, border_mat) if leaf_continuous.length >= 2
+          if eff_base_z.abs > 0.1.mm
+            # With stem_base_w baked into the grid, right_edge_pts[0] is already at
+            # (+half_s, leaf_base_y, eff_base_z) and left_edge_pts[0] at (-half_s, ...).
+            # So stems drop straight from those points to ground — no bridging needed.
+            stem_ground_right = Geom::Point3d.new( half_s, leaf_base_y, 0)
+            stem_ground_left  = Geom::Point3d.new(-half_s, leaf_base_y, 0)
 
-        # ── 2. Stem border: simple vertical tube stem_base → stem_top ─────────────
-        if has_stem
-          create_stem_border(border_entities, stem_base, stem_top, border_size, border_mat)
+            continuous_path = []
+            continuous_path << stem_ground_right
+            continuous_path.concat(right_edge_pts)              # base→tip (right edge)
+            continuous_path.concat(left_edge_pts.reverse)       # tip→base (left edge)
+            continuous_path << stem_ground_left
+
+            File.open(log_path, 'a') do |f|
+              f.puts "  path_len=#{continuous_path.length}"
+              f.puts "  path[0]=#{continuous_path[0].inspect}"
+              f.puts "  path[1]=#{continuous_path[1].inspect}"
+              f.puts "  path[2]=#{continuous_path[2].inspect}"
+              f.puts "  path[-2]=#{continuous_path[-2].inspect}"
+              f.puts "  path[-1]=#{continuous_path[-1].inspect}"
+            end
+
+            create_continuous_square_border(border_entities, continuous_path, border_size, border_mat)
+          else
+            # No stem — just U-path along leaf edges
+            leaf_continuous = left_edge_pts + right_edge_pts.reverse[1..-1]
+            File.open(log_path, 'a') do |f|
+              f.puts "  no stem — leaf_continuous=#{leaf_continuous.length}"
+            end
+            create_continuous_square_border(border_entities, leaf_continuous, border_size, border_mat) if leaf_continuous.length >= 2
+          end
+        else
+          # ── Single-stem mode (original behaviour) ──────────────────────────────
+          stem_base = Geom::Point3d.new(0, eff_center_radius, 0)
+          stem_top  = Geom::Point3d.new(0, eff_center_radius, eff_base_z)
+          has_stem  = eff_base_z > 0.1.mm
+
+          leaf_left_path = []
+          left_edge_pts.each { |pt| leaf_left_path << pt unless leaf_left_path.last && pt.distance(leaf_left_path.last) < 0.001 }
+
+          leaf_right_path = []
+          right_edge_pts.each { |pt| leaf_right_path << pt unless leaf_right_path.last && pt.distance(leaf_right_path.last) < 0.001 }
+
+          leaf_continuous = leaf_left_path + leaf_right_path.reverse[1..-1]
+          puts "[LEAF #{k}] leaf_continuous=#{leaf_continuous.length} pts  first_vec_len=#{leaf_continuous.length > 1 ? leaf_continuous[0].distance(leaf_continuous[1]).to_s : 'n/a'}"
+          create_square_border(border_entities, leaf_continuous, border_size, border_mat) if leaf_continuous.length >= 2
+
+          if has_stem
+            create_stem_border(border_entities, stem_base, stem_top, border_size, border_mat)
+          end
         end
       end
 
@@ -343,16 +411,91 @@ module DynamicLeafGenerator
 
     puts "[BORDER] entities after followme: #{pg.length} items"
 
-    exploded = profile_group.explode
-    puts "[BORDER] explode returned #{exploded.length} items"
+    # Apply material inside group — keep as solid, do not explode
     faces_found = 0
-    exploded.each do |item|
-      next unless item.is_a?(Sketchup::Face)
+    pg.grep(Sketchup::Face).each do |item|
       faces_found += 1
-      item.material = material
+      item.material      = material
       item.back_material = material
     end
+    profile_group.name = "Leaf Border Tube"
     puts "[BORDER] applied material to #{faces_found} faces"
+  end
+
+  # Continuous border tube: square profile swept along path via followme.
+  # Kept as a named solid group — NOT exploded.
+  # Both open ends are capped so the result is watertight / 3D-printable.
+  def self.create_continuous_square_border(entities, path_pts, size, material)
+    log_path = File.join(File.dirname(__FILE__), 'double_stem_debug.log')
+
+    clean_pts = [path_pts.first]
+    path_pts.each { |pt| clean_pts << pt if pt.distance(clean_pts.last) > 0.001 }
+
+    File.open(log_path, 'a') do |f|
+      f.puts "  [CSB] input=#{path_pts.length} dedup=#{clean_pts.length} size=#{size.round(4)}"
+    end
+
+    return if clean_pts.length < 2
+
+    border_group = entities.add_group
+    border_group.name = "Border Tube"
+    bg = border_group.entities
+
+    curve_edges = []
+    (0...clean_pts.length - 1).each do |i|
+      e = bg.add_line(clean_pts[i], clean_pts[i + 1])
+      curve_edges << e if e
+    end
+
+    return if curve_edges.empty?
+
+    # ── Helper: compute profile square at a point along a direction ───────────
+    make_sq = lambda do |pt, dir|
+      n  = dir.normalize
+      up = n.parallel?(Z_AXIS) ? X_AXIS : Z_AXIS
+      a  = n.cross(up).normalize
+      b  = n.cross(a).normalize
+      h  = size / 2.0
+      [
+        pt + Geom::Vector3d.linear_combination( h, a,  h, b),
+        pt + Geom::Vector3d.linear_combination(-h, a,  h, b),
+        pt + Geom::Vector3d.linear_combination(-h, a, -h, b),
+        pt + Geom::Vector3d.linear_combination( h, a, -h, b)
+      ]
+    end
+
+    # Start profile
+    start_vec = clean_pts[1] - clean_pts[0]
+    return if start_vec.length < 0.0001
+
+    start_sq     = make_sq.call(clean_pts.first, start_vec)
+    profile_face = bg.add_face(start_sq)
+    return unless profile_face
+
+    begin
+      profile_face.followme(curve_edges)
+      File.open(log_path, 'a') { |f| f.puts "  [CSB] followme: SUCCESS" }
+    rescue => e
+      File.open(log_path, 'a') { |f| f.puts "  [CSB] followme ERROR: #{e.message}" }
+      return
+    end
+
+    # ── Cap the far end to close the tube ────────────────────────────────────
+    end_vec = clean_pts[-1] - clean_pts[-2]
+    if end_vec.length > 0.0001
+      end_sq = make_sq.call(clean_pts.last, end_vec)
+      bg.add_face(end_sq) rescue nil
+    end
+
+    # ── Apply material ────────────────────────────────────────────────────────
+    faces_found = 0
+    bg.grep(Sketchup::Face).each do |f|
+      faces_found += 1
+      f.material      = material
+      f.back_material = material
+    end
+
+    File.open(log_path, 'a') { |f| f.puts "  [CSB] faces=#{faces_found} solid=#{border_group.manifold? rescue 'n/a'}" }
   end
 
   # Stem border: square profile extruded along stem_base → stem_top (vertical).
@@ -390,11 +533,12 @@ module DynamicLeafGenerator
       puts "[STEM] followme EXCEPTION: #{e.message}"
     end
 
-    stem_group.explode.each do |item|
-      next unless item.is_a?(Sketchup::Face)
-      item.material = material
+    # Apply material inside group — keep as solid, do not explode
+    sg.grep(Sketchup::Face).each do |item|
+      item.material      = material
       item.back_material = material
     end
+    stem_group.name = "Stem Tube"
   end
 
   # ── Leaf highlight ────────────────────────────────────────────────────────────
@@ -1039,6 +1183,19 @@ document.addEventListener('keydown',function(e){
     <label for="avoid_collision">Avoid Leaf Collision (stagger tiers)</label>
   </div>
   <div class="toggle-row">
+    <input type="checkbox" id="double_stem" onchange="toggleDoubleStem()">
+    <label for="double_stem">Double Stem</label>
+  </div>
+  <div id="stem_spacing_container" style="display:none;">
+    <div class="control" style="margin-top:4px;">
+      <div class="ctrl-header"><span class="lname">Stem-to-Stem Spacing</span>
+        <input type="number" class="ctrl-num" id="stem_spacing_num" min="1" max="99999" value="80" onchange="numChanged('stem_spacing','stem_spacing_num','mm')">
+        <span class="ctrl-unit">mm</span>
+      </div>
+      <input type="range" id="stem_spacing" min="5" max="3000" step="5" value="80" oninput="sliderChanged('stem_spacing','stem_spacing_num','mm')">
+    </div>
+  </div>
+  <div class="toggle-row">
     <input type="checkbox" id="custom_per_leaf" onchange="toggleCustomPerLeaf()">
     <label for="custom_per_leaf">Custom Settings Per Leaf</label>
   </div>
@@ -1123,7 +1280,7 @@ document.addEventListener('keydown',function(e){
   /* Called by Ruby after preset load: receives a plain JS object (not a JSON string) */
   function applyParams(p) {
     var simple = ['count','center_diameter','spread_angle','base_z','tip_z',
-                  'length','max_width','curvature','cupping','border_size','segments'];
+                  'length','max_width','curvature','cupping','border_size','segments','stem_spacing'];
     simple.forEach(function(k) {
       if (p[k] !== undefined) {
         var sl  = document.getElementById(k);
@@ -1134,6 +1291,7 @@ document.addEventListener('keydown',function(e){
     });
     if (p['is_flat']         !== undefined) document.getElementById('is_flat').checked         = p['is_flat'];
     if (p['avoid_collision'] !== undefined) document.getElementById('avoid_collision').checked = p['avoid_collision'];
+    if (p['double_stem']     !== undefined) { document.getElementById('double_stem').checked   = p['double_stem']; toggleDoubleStem(); }
     if (p['custom_per_leaf'] !== undefined) document.getElementById('custom_per_leaf').checked = p['custom_per_leaf'];
 
     // Rebuild per-leaf panels if needed
@@ -1298,6 +1456,12 @@ document.addEventListener('keydown',function(e){
     update();
   }
 
+  function toggleDoubleStem() {
+    var on = document.getElementById('double_stem').checked;
+    document.getElementById('stem_spacing_container').style.display = on ? 'block' : 'none';
+    update();
+  }
+
   function toggleCustomPerLeaf() {
     var on = document.getElementById('custom_per_leaf').checked;
     document.getElementById('leaf_tabs_container').classList.toggle('active', on);
@@ -1398,6 +1562,8 @@ document.addEventListener('keydown',function(e){
       segments:        parseInt(fieldVal('segments')),
       is_flat:         document.getElementById('is_flat').checked,
       avoid_collision: document.getElementById('avoid_collision').checked,
+      double_stem:     document.getElementById('double_stem').checked,
+      stem_spacing:    fieldVal('stem_spacing'),
       custom_per_leaf: document.getElementById('custom_per_leaf').checked,
       leaves:          getLeafOverrides(count)
     };

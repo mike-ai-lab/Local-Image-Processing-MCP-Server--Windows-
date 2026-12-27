@@ -9,7 +9,7 @@ set "LOG=%~dp0relay_bat.log"
 set "ERR=%~dp0relay_bat.err"
 if not exist "%PYTHON%" goto NO_PYTHON
 for /f "tokens=5" %%P in ('netstat -ano ^| findstr ":8080 .*LISTENING"') do taskkill /PID %%P /F >nul 2>&1
-start "Phone Audio Relay" /b "%PYTHON%" "%SERVER%" 1>>"%LOG%" 2>>"%ERR%"
+start "Phone Audio Relay" /b "%PYTHON%" "%SERVER%" --device 13 1>>"%LOG%" 2>>"%ERR%"
 set /a N=0
 :WAIT
 set /a N+=1
