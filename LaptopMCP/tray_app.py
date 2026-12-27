@@ -1,5 +1,5 @@
 """
-LaptopMCP System Tray App
+HP Laptop MCP — System Tray App
 - Tray icon: green=up, yellow=starting, red=down (reflected within 10 s)
 - Right-click menu: Restart, Stop, Live Tool Viewer, Open Logs, Exit
 - Live Tool Viewer:
@@ -24,7 +24,7 @@ import json
 
 # ── Single-instance mutex ─────────────────────────────────────────────────────
 # Use a versioned name so a stale handle from an older session doesn't block us.
-_mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\LaptopMCP_TrayApp_v2")
+_mutex = ctypes.windll.kernel32.CreateMutexW(None, False, "Local\\HpLaptopMCP_TrayApp_v2")
 if ctypes.windll.kernel32.GetLastError() == 183:
     sys.exit(0)
 
@@ -44,11 +44,21 @@ BASE         = Path(__file__).parent
 PYTHON       = BASE / ".venv" / "Scripts" / "python.exe"
 SERVER_PY    = BASE / "server.py"
 NGROK_EXE    = BASE / "ngrok" / "ngrok.exe"
-NGROK_TOKEN  = "3HkdvaWKWXmNyh9KTEC18C5cViA_68HjRPvsBj9cY4YUX5hKG"
-NGROK_DOMAIN = "earful-sandal-reoccupy.ngrok-free.dev"
-PORT         = 8766
 SERVER_LOG   = BASE / "server.log"
 AGENT_LOG    = BASE / "agent.log"
+
+# Load tray_config.json if present — allows per-machine overrides without editing this file
+_tray_cfg_path = BASE / "tray_config.json"
+if _tray_cfg_path.exists():
+    import json as _jcfg
+    _tray_cfg = _jcfg.loads(_tray_cfg_path.read_text(encoding="utf-8"))
+else:
+    _tray_cfg = {}
+
+NGROK_TOKEN  = _tray_cfg.get("ngrok_token",  os.environ.get("NGROK_AUTHTOKEN", "3HkdvaWKWXmNyh9KTEC18C5cViA_68HjRPvsBj9cY4YUX5hKG"))
+NGROK_DOMAIN = _tray_cfg.get("ngrok_domain", os.environ.get("MCP_NGROK_DOMAIN", "earful-sandal-reoccupy.ngrok-free.dev"))
+DEVICE_NAME  = _tray_cfg.get("device_name",  os.environ.get("MCP_DEVICE_NAME",  "HP Laptop"))
+PORT         = int(_tray_cfg.get("port",     os.environ.get("MCP_PORT",         8766)))
 
 logging.basicConfig(filename=str(BASE / "tray_app.log"), level=logging.INFO,
                     format="%(asctime)s %(levelname)s %(message)s")
@@ -78,10 +88,10 @@ def set_status(status: str):
     _current_status = status
     tray_icon.icon  = {"green": ICON_GREEN, "yellow": ICON_YELLOW, "red": ICON_RED}.get(status, ICON_RED)
     tray_icon.title = {
-        "green":  "LaptopMCP ● Running",
-        "yellow": "LaptopMCP ⟳ Starting…",
-        "red":    "LaptopMCP ✖ Stopped",
-    }.get(status, "LaptopMCP")
+        "green":  f"{DEVICE_NAME} MCP ● Running",
+        "yellow": f"{DEVICE_NAME} MCP ⟳ Starting…",
+        "red":    f"{DEVICE_NAME} MCP ✖ Stopped",
+    }.get(status, f"{DEVICE_NAME} MCP")
 
 # ── Port check ────────────────────────────────────────────────────────────────
 def is_port_open(port: int, timeout: float = 1.0) -> bool:
@@ -307,7 +317,7 @@ def open_tool_viewer():
         global _viewer_window
 
         root = tk.Tk()
-        root.title("LaptopMCP — Live Tool Viewer")
+        root.title(f"{DEVICE_NAME} MCP — Live Tool Viewer")
         root.geometry("980x640")
         root.configure(bg=BG)
         root.resizable(True, True)
@@ -730,8 +740,8 @@ def open_log(p):
 
 def get_status_text():
     if is_port_open(PORT):
-        return "● Running — https://" + NGROK_DOMAIN + "/mcp"
-    return "✖ Stopped — click Restart Server"
+        return f"{DEVICE_NAME} MCP ● Running — https://{NGROK_DOMAIN}/mcp"
+    return f"{DEVICE_NAME} MCP ✖ Stopped — click Restart Server"
 
 def update_menu():
     if tray_icon:
@@ -761,9 +771,9 @@ def on_exit(icon, item):
 def main():
     global tray_icon
     tray_icon = pystray.Icon(
-        name="LaptopMCP",
+        name=f"{DEVICE_NAME.replace(' ', '')}MCP",
         icon=ICON_RED,
-        title="LaptopMCP ✖ Stopped",
+        title=f"{DEVICE_NAME} MCP ✖ Stopped",
         menu=build_menu(),
     )
     threading.Thread(target=start_server, daemon=True).start()

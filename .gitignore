@@ -68,3 +68,6 @@ ImageMagickStudio/output/
 *.key.pem
 *.open_widget
 *.err
+
+# Per-machine tray config (each device has its own, not shared via git)
+LaptopMCP/tray_config.json

@@ -34,7 +34,18 @@ except ImportError as e:
     input("\nPress Enter to exit...")
   sys.exit(1)
 
-mcp = FastMCP(name="laptop-mcp", version="1.0.0")
+mcp = FastMCP(name="hp-laptop-mcp", version="1.0.0")
+
+# ---------------------------------------------------------------------------
+# Load tray_config.json if present to get the device name for this server
+# ---------------------------------------------------------------------------
+_tray_cfg_path = SCRIPT_DIR / "tray_config.json"
+_device_name = "HP Laptop"
+if _tray_cfg_path.exists():
+    import json as _jc
+    _device_name = _jc.loads(_tray_cfg_path.read_text(encoding="utf-8")).get("device_name", "HP Laptop")
+_mcp_server_name = _device_name.lower().replace(" ", "-") + "-mcp"
+mcp._name = _mcp_server_name  # patch the server name after creation
 
 # ---------------------------------------------------------------------------
 # Tool call logging middleware — writes structured markers to agent.log so
